@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http/httptest"
 	"net/textproto"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +102,30 @@ func TestUploadVocal_NoMicFieldsNoMetadata(t *testing.T) {
 		t.Errorf("meta = %v, want none", m)
 	}
 	if m := uploadWithMic(t, map[string]string{"micKind": "", "micName": " \x01 "}); len(m) != 0 {
+		t.Errorf("meta = %v, want none", m)
+	}
+}
+
+func TestUploadVocal_DeviceModelStored(t *testing.T) {
+	m := uploadWithMic(t, map[string]string{"deviceModel": "  iPhone 15 Pro\x07 "})
+	if m["device-model"] != "iPhone%2015%20Pro" {
+		t.Errorf("meta = %v", m)
+	}
+}
+
+func TestUploadVocal_DeviceModelTruncated(t *testing.T) {
+	m := uploadWithMic(t, map[string]string{"deviceModel": strings.Repeat("ç", 100)})
+	want := url.PathEscape(strings.Repeat("ç", 64))
+	if m["device-model"] != want {
+		t.Errorf("meta = %v", m)
+	}
+}
+
+func TestUploadVocal_DeviceModelAbsentOrBlank(t *testing.T) {
+	if m := uploadWithMic(t, map[string]string{"micKind": "usb"}); m["device-model"] != "" || len(m) != 1 {
+		t.Errorf("meta = %v", m)
+	}
+	if m := uploadWithMic(t, map[string]string{"deviceModel": " \x01 "}); len(m) != 0 {
 		t.Errorf("meta = %v, want none", m)
 	}
 }

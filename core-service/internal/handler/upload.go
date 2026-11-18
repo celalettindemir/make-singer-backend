@@ -55,6 +55,7 @@ func NewUploadHandler(svc *service.UploadService, v *validator.Validate) *Upload
 // @Param        takeName  formData string false "Take name"
 // @Param        micKind   formData string false "Input that recorded the take (built_in, headset, bluetooth, usb, other); unknown values are stored as other" Enums(built_in, headset, bluetooth, usb, other)
 // @Param        micName   formData string false "System name of that input; trimmed, control characters removed, cut to 64 characters"
+// @Param        deviceModel formData string false "Model of the recording device; cleaned like micName"
 // @Param        file      formData file   true "Audio file (WAV, MP3, M4A, AAC; max 50MB)"
 // @Success      201 {object} model.UploadVocalResponse
 // @Failure      400 {object} response.ErrorResponse
@@ -84,8 +85,9 @@ func (h *UploadHandler) Vocal(c *fiber.Ctx) error {
 
 	// Optional mic fields (R-VOC-17): never a reason to reject the request.
 	mic := model.MicInfo{
-		Kind: normalizeMicKind(c.FormValue("micKind")),
-		Name: cleanMicName(c.FormValue("micName")),
+		Kind:        normalizeMicKind(c.FormValue("micKind")),
+		Name:        cleanMicName(c.FormValue("micName")),
+		DeviceModel: cleanMicName(c.FormValue("deviceModel")),
 	}
 
 	// Get file

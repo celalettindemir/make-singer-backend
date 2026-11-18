@@ -2444,6 +2444,10 @@ paths:
         in: formData
         name: micName
         type: string
+      - description: Model of the recording device; cleaned like micName
+        in: formData
+        name: deviceModel
+        type: string
       - description: Audio file (WAV, MP3, M4A, AAC; max 50MB)
         in: formData
         name: file

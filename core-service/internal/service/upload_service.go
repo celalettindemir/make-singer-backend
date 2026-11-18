@@ -120,7 +120,7 @@ func (s *UploadService) uploadMock(takeID, key string) (*model.UploadVocalRespon
 }
 
 // micMetadata builds the R2 object user metadata of R-VOC-17: `mic-kind` as is
-// (a validated enum value) and `mic-name` percent-encoded with
+// (a validated enum value) `mic-name` and `device-model` percent-encoded with
 // url.PathEscape (UTF-8 bytes as %XX, spaces as %20), so it stays ASCII-safe
 // for the x-amz-meta header. Only present values are included.
 func micMetadata(mic model.MicInfo) map[string]string {
@@ -131,12 +131,15 @@ func micMetadata(mic model.MicInfo) map[string]string {
 	if mic.Name != "" {
 		meta["mic-name"] = url.PathEscape(mic.Name)
 	}
+	if mic.DeviceModel != "" {
+		meta["device-model"] = url.PathEscape(mic.DeviceModel)
+	}
 	return meta
 }
 
 // logVocalUpload writes one line per successful vocal upload. The file URL is
 // deliberately absent: it is signed.
 func logVocalUpload(userID, projectID, sectionID, takeID string, size int64, mic model.MicInfo) {
-	log.Printf("vocal upload: user=%s project=%s section=%s take=%s size=%d micKind=%q micName=%q",
-		userID, projectID, sectionID, takeID, size, mic.Kind, mic.Name)
+	log.Printf("vocal upload: user=%s project=%s section=%s take=%s size=%d micKind=%q micName=%q deviceModel=%q",
+		userID, projectID, sectionID, takeID, size, mic.Kind, mic.Name, mic.DeviceModel)
 }

@@ -20,4 +20,6 @@ type UploadVocalResponse struct {
 type MicInfo struct {
 	Kind string
 	Name string
+	// DeviceModel is the phone model, e.g. "iPhone15,2" (R-VOC-17).
+	DeviceModel string
 }

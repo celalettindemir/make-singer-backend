@@ -1606,6 +1606,12 @@ const docTemplate = `{
                         "in": "formData"
                     },
                     {
+                        "type": "string",
+                        "description": "Model of the recording device; cleaned like micName",
+                        "name": "deviceModel",
+                        "in": "formData"
+                    },
+                    {
                         "type": "file",
                         "description": "Audio file (WAV, MP3, M4A, AAC; max 50MB)",
                         "name": "file",
