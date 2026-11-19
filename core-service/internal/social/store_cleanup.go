@@ -36,6 +36,13 @@ const deleteCommentReportsSQL = `DELETE FROM sosyal.sikayet
 // traceDeleteQueries delete all of the user's records except publications.
 var traceDeleteQueries = []string{
 	deleteCommentReportsSQL,
+	// 'profil' reports have no publication to cascade from.
+	`DELETE FROM sosyal.sikayet WHERE hedef_turu = 'profil' AND hedef_id = $1`,
+	`DELETE FROM sosyal.engel WHERE engelleyen_id = $1 OR engellenen_id = $1`,
+	`DELETE FROM sosyal.askiya_alma WHERE kullanici_id = $1`,
+	`DELETE FROM sosyal.kosul_onayi WHERE kullanici_id = $1`,
+	// The moderation log stays (retention is separate); it only loses the person.
+	`UPDATE sosyal.moderasyon_kaydi SET hedef_kullanici_id = NULL WHERE hedef_kullanici_id = $1`,
 	`DELETE FROM sosyal.begeni WHERE kullanici_id = $1`,
 	`DELETE FROM sosyal.yorum WHERE yazar_id = $1`,
 	`DELETE FROM sosyal.takip WHERE takipci_id = $1 OR takip_edilen_id = $1`,

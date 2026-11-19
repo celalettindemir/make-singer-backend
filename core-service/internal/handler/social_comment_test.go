@@ -98,7 +98,7 @@ func TestSocialHandler_CommentLimitOnlyOnPost(t *testing.T) {
 		commentPage: &social.Page[social.Comment]{Items: []social.Comment{}},
 		pubResponse: &social.PublicationResponse{},
 	}
-	app := newSocialAppWithLimits(s, socialTestUser, SocialLimits{Publication: passThrough, Comment: slowDown, Cover: passThrough})
+	app := newSocialAppWithLimits(s, socialTestUser, SocialLimits{Publication: passThrough, Comment: slowDown, Cover: passThrough, Block: passThrough})
 	status, body := doSocialRequest(t, app, http.MethodPost, "/api/social/yayinlar/abc/yorumlar", `{"metin":"x","zamanMs":null}`)
 	if status != http.StatusTooManyRequests || errorCode(body) != "yavasla" {
 		t.Fatalf("POST comment: status=%d body=%v", status, body)

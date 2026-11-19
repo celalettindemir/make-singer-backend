@@ -24,6 +24,8 @@ var (
 	ErrInvalidStatus    = errors.New("publication is not in a valid state for this operation")
 	ErrInvalidIdentity  = errors.New("invalid identity")
 	ErrSelfFollow       = errors.New("you cannot follow yourself")
+	ErrSelfBlock        = errors.New("you cannot block yourself")
+	ErrBlockLimit       = errors.New("block limit reached")
 	ErrCommentsDisabled = errors.New("comments are disabled for this publication")
 	ErrForbidden        = errors.New("you are not allowed to do this")
 	// ErrImportNotPublishable: works made from an imported track are personal-use only.

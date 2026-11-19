@@ -48,7 +48,7 @@ func TestSocialHandler_CoversPageAndLimit(t *testing.T) {
 		cover: &social.CoverStart{},
 	}
 	limiter := func(c *fiber.Ctx) error { return c.SendStatus(http.StatusTooManyRequests) }
-	app := newSocialAppWithLimits(s, socialTestUser, SocialLimits{Publication: passThrough, Comment: passThrough, Cover: limiter})
+	app := newSocialAppWithLimits(s, socialTestUser, SocialLimits{Publication: passThrough, Comment: passThrough, Cover: limiter, Block: passThrough})
 	status, body := doSocialRequest(t, app, http.MethodGet, "/api/social/yayinlar/y1/coverlar?imlec=i", "")
 	if status != http.StatusOK || s.lastCursor != "i" || s.lastID != "y1" {
 		t.Fatalf("list: status=%d body=%v", status, body)

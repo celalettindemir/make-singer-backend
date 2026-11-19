@@ -546,6 +546,8 @@ func main() {
 		Comment: rateLimiter.LimitWithCode("sosyal-yorum", cfg.RateLimit.SocialCommentPerMin, time.Minute,
 			"yavasla", i18n.KeySlowDown),
 		Cover: rateLimiter.Limit("sosyal-cover", cfg.RateLimit.SocialCoverPerHour, time.Hour),
+		Block: rateLimiter.LimitWithCode("sosyal-engel", cfg.RateLimit.SocialBlockPerMin, time.Minute,
+			"yavasla", i18n.KeySlowDown),
 	})
 
 	registerCreditRoutes(api, creditRoutes, rateLimiter, cfg)

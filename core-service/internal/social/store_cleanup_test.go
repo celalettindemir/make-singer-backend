@@ -232,3 +232,56 @@ func TestPostgresStore_DeleteUserData_DeletedCommentAndRemainingReports(t *testi
 	}
 	assertOrder(t, "remaining reports", targets, []string{stayerPublication, stayerComment})
 }
+
+func TestDeleteUserTraces_RemovesModerationRows(t *testing.T) {
+	store := NewPostgresStore(testPool(t))
+	ctx := context.Background()
+	s := setupTraceScenario(t, store)
+	other := uuid.NewString()
+	logID := uuid.NewString()
+	for _, query := range []string{
+		`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ('` + s.leaving + `', '` + other + `')`,
+		`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ('` + other + `', '` + s.leaving + `')`,
+		`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ('` + other + `', '` + s.staying + `')`,
+		`INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ('` + s.leaving + `')`,
+		`INSERT INTO sosyal.kosul_onayi (kullanici_id, surum) VALUES ('` + s.leaving + `', '2026-11')`,
+		`INSERT INTO sosyal.moderasyon_kaydi (id, admin_eposta, eylem, hedef_kullanici_id) VALUES ('` + logID + `', 'a@b.c', 'askiya_al', '` + s.leaving + `')`,
+		// profile reports on the leaver go; one on the stayer stays.
+		`INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, neden) VALUES (gen_random_uuid(), '` + s.staying + `', 'profil', '` + s.leaving + `', 'spam')`,
+		`INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, neden) VALUES (gen_random_uuid(), '` + other + `', 'profil', '` + s.staying + `', 'spam')`,
+	} {
+		if _, err := store.pool.Exec(ctx, query); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+	}
+	if err := store.DeleteUserTraces(ctx, s.leaving); err != nil {
+		t.Fatalf("DeleteUserTraces: %v", err)
+	}
+	count := func(query string, args ...any) int {
+		var n int
+		if err := store.pool.QueryRow(ctx, query, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(`SELECT count(*) FROM sosyal.engel WHERE engelleyen_id = $1 OR engellenen_id = $1`, s.leaving); n != 0 {
+		t.Fatalf("%d blocks of the deleted user remain", n)
+	}
+	if n := count(`SELECT count(*) FROM sosyal.engel WHERE engellenen_id = $1`, s.staying); n != 1 {
+		t.Fatal("other people's blocks must stay")
+	}
+	if n := count(`SELECT count(*) FROM sosyal.askiya_alma WHERE kullanici_id = $1`, s.leaving) +
+		count(`SELECT count(*) FROM sosyal.kosul_onayi WHERE kullanici_id = $1`, s.leaving); n != 0 {
+		t.Fatalf("suspension/terms rows remain: %d", n)
+	}
+	var target *string
+	if err := store.pool.QueryRow(ctx, `SELECT hedef_kullanici_id::text FROM sosyal.moderasyon_kaydi WHERE id = $1`, logID).Scan(&target); err != nil || target != nil {
+		t.Fatalf("the log row must stay with a NULL target: %v %v", target, err)
+	}
+	if n := count(`SELECT count(*) FROM sosyal.sikayet WHERE hedef_turu = 'profil' AND hedef_id = $1`, s.leaving); n != 0 {
+		t.Fatalf("%d profile reports on the deleted user remain", n)
+	}
+	if n := count(`SELECT count(*) FROM sosyal.sikayet WHERE hedef_turu = 'profil' AND hedef_id = $1`, s.staying); n != 1 {
+		t.Fatal("reports on other profiles must stay")
+	}
+}

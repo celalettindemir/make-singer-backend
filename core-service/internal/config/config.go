@@ -98,6 +98,8 @@ type RateLimitConfig struct {
 	// SocialCoverPerHour is the hourly per-user limit for
 	// POST /api/social/yayinlar/{id}/cover-baslat (each call copies stems).
 	SocialCoverPerHour int
+	// SocialBlockPerMin is the per-minute per-user limit for block/unblock.
+	SocialBlockPerMin int
 	// PublicPerMin is the per-minute per-client-IP limit for the
 	// unauthenticated GET /api/public/s/{slug}.
 	PublicPerMin int
@@ -484,6 +486,7 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("ratelimit.sosyal_yayin_per_hour", "RATELIMIT_SOSYAL_YAYIN_PER_HOUR")
 	_ = viper.BindEnv("ratelimit.sosyal_yorum_per_min", "RATELIMIT_SOSYAL_YORUM_PER_MIN")
 	_ = viper.BindEnv("ratelimit.sosyal_cover_per_hour", "RATELIMIT_SOSYAL_COVER_PER_HOUR")
+	_ = viper.BindEnv("ratelimit.sosyal_engel_per_min", "RATELIMIT_SOSYAL_ENGEL_PER_MIN")
 	_ = viper.BindEnv("ratelimit.public_per_min", "RATELIMIT_PUBLIC_PER_MIN")
 	_ = viper.BindEnv("ratelimit.public_web_per_min", "RATELIMIT_PUBLIC_WEB_PER_MIN")
 	_ = viper.BindEnv("ratelimit.public_web_visitor_per_min", "RATELIMIT_PUBLIC_WEB_VISITOR_PER_MIN")
@@ -557,6 +560,7 @@ func Load() (*Config, error) {
 	viper.SetDefault("ratelimit.sosyal_yayin_per_hour", 30)
 	viper.SetDefault("ratelimit.sosyal_yorum_per_min", 10)
 	viper.SetDefault("ratelimit.sosyal_cover_per_hour", 20)
+	viper.SetDefault("ratelimit.sosyal_engel_per_min", 30)
 	viper.SetDefault("ratelimit.public_per_min", 30)
 	viper.SetDefault("ratelimit.public_web_per_min", 600)
 	viper.SetDefault("ratelimit.public_web_visitor_per_min", 30)
@@ -713,6 +717,7 @@ func Load() (*Config, error) {
 			SocialPublicationPerHour: viper.GetInt("ratelimit.sosyal_yayin_per_hour"),
 			SocialCommentPerMin:      viper.GetInt("ratelimit.sosyal_yorum_per_min"),
 			SocialCoverPerHour:       viper.GetInt("ratelimit.sosyal_cover_per_hour"),
+			SocialBlockPerMin:        viper.GetInt("ratelimit.sosyal_engel_per_min"),
 			PublicPerMin:             viper.GetInt("ratelimit.public_per_min"),
 			PublicWebPerMin:          viper.GetInt("ratelimit.public_web_per_min"),
 			PublicWebVisitorPerMin:   viper.GetInt("ratelimit.public_web_visitor_per_min"),

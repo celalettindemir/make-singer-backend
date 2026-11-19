@@ -32,6 +32,9 @@ type SocialService interface {
 	ProfilePublications(ctx context.Context, viewerID, username, kind, cursor string, limit int) (*social.Page[social.PublicationSummary], error)
 	SetLike(ctx context.Context, userID, publicationID string, like bool) (*social.LikeStatus, error)
 
+	SetBlock(ctx context.Context, userID, username string, block bool) error
+	Blocked(ctx context.Context, userID, cursor string) (*social.Page[social.BlockedProfile], error)
+
 	SetFollow(ctx context.Context, userID, username string, follow bool) (*social.FollowStatus, error)
 	Suggestions(ctx context.Context, userID string) ([]social.ProfileSummary, error)
 
@@ -64,14 +67,15 @@ type SocialLimits struct {
 	Publication fiber.Handler // POST /yayinlar (hourly)
 	Comment     fiber.Handler // POST /yayinlar/:id/yorumlar (per minute, 429 yavasla)
 	Cover       fiber.Handler // POST /yayinlar/:id/cover-baslat (hourly)
+	Block       fiber.Handler // PUT/DELETE /profiller/:ad/engel (per minute, 429 yavasla)
 }
 
 // Routes binds the endpoints to the given group; each limit applies only to
 // its own endpoint. A missing limiter panics at registration: Fiber does not
 // check for a nil handler, so it would otherwise be a 500 on the first request.
 func (h *SocialHandler) Routes(r fiber.Router, l SocialLimits) {
-	if l.Publication == nil || l.Comment == nil || l.Cover == nil {
-		panic("handler: SocialLimits is incomplete; the Publication, Comment and Cover limiters must all be set")
+	if l.Publication == nil || l.Comment == nil || l.Cover == nil || l.Block == nil {
+		panic("handler: SocialLimits is incomplete; the Publication, Comment, Cover and Block limiters must all be set")
 	}
 	r.Get("/profil/ben", h.MyProfile)
 	r.Put("/profil/ben", h.SaveProfile)
@@ -93,6 +97,10 @@ func (h *SocialHandler) Routes(r fiber.Router, l SocialLimits) {
 	r.Put("/profiller/:ad/takip", h.Follow)
 	r.Delete("/profiller/:ad/takip", h.Unfollow)
 	r.Get("/oneriler", h.Suggestions)
+
+	r.Put("/profiller/:ad/engel", l.Block, h.Block)
+	r.Delete("/profiller/:ad/engel", l.Block, h.Unblock)
+	r.Get("/engellenenler", h.Blocked)
 
 	r.Get("/yayinlar/:id/yorumlar", h.Comments)
 	r.Post("/yayinlar/:id/yorumlar", l.Comment, h.PostComment)
@@ -123,6 +131,8 @@ var socialErrors = []struct {
 	{social.ErrNoStems, fiber.StatusUnprocessableEntity, "stem_yok", i18n.KeySocialNoStems},
 	{social.ErrInvalidStatus, fiber.StatusConflict, "durum", i18n.KeySocialBadStatus},
 	{social.ErrSelfFollow, fiber.StatusUnprocessableEntity, "kendini_takip", i18n.KeySocialSelfFollow},
+	{social.ErrSelfBlock, fiber.StatusUnprocessableEntity, "kendini_engelleme", i18n.KeySocialSelfBlock},
+	{social.ErrBlockLimit, fiber.StatusUnprocessableEntity, "engel_siniri", i18n.KeySocialBlockLimit},
 	{social.ErrCommentsDisabled, fiber.StatusForbidden, "yorum_kapali", i18n.KeySocialCommentsDisabled},
 	{social.ErrImportNotPublishable, fiber.StatusUnprocessableEntity, "dogrulama", i18n.KeyImportNotPublishable},
 	{social.ErrForbidden, fiber.StatusForbidden, "yetki", i18n.KeySocialForbidden},

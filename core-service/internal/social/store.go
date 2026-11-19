@@ -38,6 +38,7 @@ type Store interface {
 	FeedStore
 	LikeStore
 	FollowStore
+	BlockStore
 	CommentStore
 	ReportStore
 	CoverStore

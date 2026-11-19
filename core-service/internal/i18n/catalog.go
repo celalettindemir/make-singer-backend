@@ -80,6 +80,8 @@ var (
 	KeySocialBadStatus        = Key{"social_bad_status"}
 	KeySocialSelfFollow       = Key{"social_self_follow"}
 	KeySocialCommentsDisabled = Key{"social_comments_disabled"}
+	KeySocialSelfBlock        = Key{"social_self_block"}
+	KeySocialBlockLimit       = Key{"social_block_limit"}
 	KeySocialForbidden        = Key{"social_forbidden"}
 
 	// Credits.
@@ -210,6 +212,8 @@ var catalog = map[Key]texts{
 	KeySocialNoStems:          {"Yayının stem kopyası yok.", "The publication has no stem copies."},
 	KeySocialBadStatus:        {"Yayın bu işlem için uygun durumda değil.", "The publication is not in a state that allows this action."},
 	KeySocialSelfFollow:       {"Kendini takip edemezsin.", "You cannot follow yourself."},
+	KeySocialSelfBlock:        {"Kendini engelleyemezsin.", "You cannot block yourself."},
+	KeySocialBlockLimit:       {"En fazla 1000 kişiyi engelleyebilirsin.", "You can block at most 1000 people."},
 	KeySocialCommentsDisabled: {"Bu yayının yorumları kapalı.", "Comments are turned off for this publication."},
 	KeySocialForbidden:        {"Bu işlem için yetkin yok.", "You are not allowed to do this."},
 

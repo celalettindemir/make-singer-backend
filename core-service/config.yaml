@@ -19,6 +19,7 @@ ratelimit:
   sosyal_yayin_per_hour: 30
   sosyal_yorum_per_min: 10 # 429 yavasla when exceeded
   sosyal_cover_per_hour: 20
+  sosyal_engel_per_min: 30 # 429 yavasla when exceeded
   public_per_min: 30 # GET /api/public/s/{slug}, per client IP
   public_web_per_min: 600 # same endpoint, shared by all web requests carrying X-Web-Anahtari
   public_web_visitor_per_min: 30 # per visitor (X-Ziyaretci-Ip) within the web requests, also checked; <=0 disables

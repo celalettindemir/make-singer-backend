@@ -64,6 +64,9 @@ type fakeStore struct {
 	lastFeed  feedCall
 
 	follows           map[[2]string]bool // {follower, followee}
+	blocks            map[[2]string]bool // {blocker, blocked}
+	blockedList       []BlockedProfile
+	lastBlockCursor   *TimeCursor
 	suggestionRecords []ProfileRecord
 	lastSuggestion    [2]any // {viewer, limit}
 
@@ -483,4 +486,34 @@ func (f *fakeStore) GetPreview(_ context.Context, slug string) (*PreviewRecord, 
 	}
 	c := *rec
 	return &c, nil
+}
+
+func (f *fakeStore) Block(_ context.Context, blocker, blocked string) error {
+	if f.err != nil {
+		return f.err
+	}
+	if f.blocks == nil {
+		f.blocks = map[[2]string]bool{}
+	}
+	f.blocks[[2]string{blocker, blocked}] = true
+	return nil
+}
+
+func (f *fakeStore) Unblock(_ context.Context, blocker, blocked string) error {
+	if f.err != nil {
+		return f.err
+	}
+	delete(f.blocks, [2]string{blocker, blocked})
+	return nil
+}
+
+func (f *fakeStore) ListBlocked(_ context.Context, _ string, cursor *TimeCursor, limit int) ([]BlockedProfile, error) {
+	f.lastBlockCursor = cursor
+	if f.err != nil {
+		return nil, f.err
+	}
+	if len(f.blockedList) > limit {
+		return f.blockedList[:limit], nil
+	}
+	return f.blockedList, nil
 }

@@ -48,6 +48,8 @@ type fakeSocialService struct {
 	lastLike     bool
 	lastFollow   bool
 	lastComment  social.CommentInput
+	lastBlock    bool
+	blockedPage  *social.Page[social.BlockedProfile]
 	lastReport   social.ReportInput
 }
 
@@ -171,7 +173,7 @@ func passThrough(c *fiber.Ctx) error { return c.Next() }
 // newSocialApp builds the /api/social group with the fake service and
 // pass-through limits.
 func newSocialApp(s *fakeSocialService, userID string) *fiber.App {
-	return newSocialAppWithLimits(s, userID, SocialLimits{Publication: passThrough, Comment: passThrough, Cover: passThrough})
+	return newSocialAppWithLimits(s, userID, SocialLimits{Publication: passThrough, Comment: passThrough, Cover: passThrough, Block: passThrough})
 }
 
 // newSocialAppWithLimits builds it with the given limits.
@@ -309,4 +311,14 @@ func TestSocialHandler_Unauthenticated401(t *testing.T) {
 	if status != http.StatusUnauthorized {
 		t.Fatalf("status=%d", status)
 	}
+}
+
+func (s *fakeSocialService) SetBlock(_ context.Context, userID, username string, block bool) error {
+	s.lastUser, s.lastUsername, s.lastBlock = userID, username, block
+	return s.err
+}
+
+func (s *fakeSocialService) Blocked(_ context.Context, userID, cursor string) (*social.Page[social.BlockedProfile], error) {
+	s.lastUser, s.lastCursor = userID, cursor
+	return s.blockedPage, s.err
 }
