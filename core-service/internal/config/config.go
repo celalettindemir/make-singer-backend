@@ -133,6 +133,9 @@ type SocialConfig struct {
 	// StaleSweepInterval is how often the sweep runs; <= 0 disables the
 	// scheduler.
 	StaleSweepInterval time.Duration
+	// ModerationSweepInterval is how often the moderation sweep (removed
+	// files after 30 days, log purge after one year) runs; <= 0 disables it.
+	ModerationSweepInterval time.Duration
 }
 
 // JobsConfig is the background job store configuration.
@@ -540,6 +543,7 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("sosyal.web_anahtari", "SOSYAL_WEB_ANAHTARI")
 	_ = viper.BindEnv("sosyal.stale_preparation_after", "SOCIAL_STALE_PREPARATION_AFTER")
 	_ = viper.BindEnv("sosyal.stale_sweep_interval", "SOCIAL_STALE_SWEEP_INTERVAL")
+	_ = viper.BindEnv("sosyal.moderation_sweep_interval", "SOCIAL_MODERATION_SWEEP_INTERVAL")
 	_ = viper.BindEnv("jobs.sweep_interval", "JOBS_SWEEP_INTERVAL")
 	_ = viper.BindEnv("jobs.stale_sweep_interval", "JOBS_STALE_SWEEP_INTERVAL")
 
@@ -602,6 +606,7 @@ func Load() (*Config, error) {
 	viper.SetDefault("credits.expire_interval", "1h")
 	viper.SetDefault("sosyal.stale_preparation_after", "1h")
 	viper.SetDefault("sosyal.stale_sweep_interval", "15m")
+	viper.SetDefault("sosyal.moderation_sweep_interval", "1h")
 	viper.SetDefault("jobs.sweep_interval", "1h")
 	viper.SetDefault("jobs.stale_sweep_interval", "5m")
 	viper.SetDefault("auth.admin_client_id", "admin-web")
@@ -823,9 +828,10 @@ func Load() (*Config, error) {
 			Emails: splitList(viper.GetString("admin.emails"), true),
 		},
 		Social: SocialConfig{
-			WebKey:                viper.GetString("sosyal.web_anahtari"),
-			StalePreparationAfter: viper.GetDuration("sosyal.stale_preparation_after"),
-			StaleSweepInterval:    viper.GetDuration("sosyal.stale_sweep_interval"),
+			WebKey:                  viper.GetString("sosyal.web_anahtari"),
+			StalePreparationAfter:   viper.GetDuration("sosyal.stale_preparation_after"),
+			StaleSweepInterval:      viper.GetDuration("sosyal.stale_sweep_interval"),
+			ModerationSweepInterval: viper.GetDuration("sosyal.moderation_sweep_interval"),
 		},
 		Credits: CreditConfig{
 			Enforce:  viper.GetBool("credits.enforce"),

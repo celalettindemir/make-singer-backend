@@ -32,6 +32,7 @@ type SocialWorker struct {
 	isLastAttempt   func(context.Context) bool
 	sweeper         social.StaleSweeper // nil: the stale sweep is a no-op
 	staleAfter      time.Duration
+	moderation      *ModerationSweepWorker // nil: the moderation sweep is a no-op
 }
 
 // NewSocialWorker builds the worker. Interface parameters may be nil; main
@@ -49,6 +50,20 @@ func NewSocialWorker(store social.PreparationStore, copier client.Copier, analyz
 func (w *SocialWorker) WithStaleSweep(sweeper social.StaleSweeper, staleAfter time.Duration) *SocialWorker {
 	w.sweeper, w.staleAfter = sweeper, staleAfter
 	return w
+}
+
+// WithModerationSweep enables the sosyal:moderasyon-tara handler.
+func (w *SocialWorker) WithModerationSweep(store social.ModerationSweepStore) *SocialWorker {
+	w.moderation = NewModerationSweepWorker(store, w.prefixDeleter)
+	return w
+}
+
+// SweepModeration runs the moderation sweep (see ModerationSweepWorker).
+func (w *SocialWorker) SweepModeration(ctx context.Context, t *asynq.Task) error {
+	if w.moderation == nil {
+		return nil
+	}
+	return w.moderation.Sweep(ctx, t)
 }
 
 // SweepStale fails publications whose prepare job was lost, so their owners

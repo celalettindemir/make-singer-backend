@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -299,4 +300,57 @@ func (s *PostgresStore) UserModeration(ctx context.Context, userID string) (*Use
 		return nil, err
 	}
 	return um, nil
+}
+
+// TaskTypeModerationSweep is the hourly sweep that deletes the files of
+// publications removed long ago and purges old moderation log rows.
+const TaskTypeModerationSweep = "sosyal:moderasyon-tara"
+
+// ModerationSweepStore holds the operations used by the moderation sweep.
+type ModerationSweepStore interface {
+	// RemovedPublicationsDue returns up to limit publications removed more
+	// than olderThan ago whose files are not cleaned yet, oldest first.
+	RemovedPublicationsDue(ctx context.Context, olderThan time.Duration, limit int) ([]string, error)
+	// MarkFilesCleaned records that the publication's files are deleted.
+	MarkFilesCleaned(ctx context.Context, id string) error
+	// PurgeModerationLog deletes log rows older than olderThan.
+	PurgeModerationLog(ctx context.Context, olderThan time.Duration) (int64, error)
+}
+
+var _ ModerationSweepStore = (*PostgresStore)(nil)
+
+func (s *PostgresStore) RemovedPublicationsDue(ctx context.Context, olderThan time.Duration, limit int) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id::text FROM sosyal.yayin
+		 WHERE kaldirilma IS NOT NULL AND NOT dosya_temizlendi
+		   AND kaldirilma < now() - $1::interval
+		 ORDER BY kaldirilma, id LIMIT $2`, olderThan, limit)
+	if err != nil {
+		return nil, fmt.Errorf("could not list removed publications due: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("could not read a removed publication: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (s *PostgresStore) MarkFilesCleaned(ctx context.Context, id string) error {
+	if _, err := s.pool.Exec(ctx, `UPDATE sosyal.yayin SET dosya_temizlendi = true WHERE id = $1::uuid`, id); err != nil {
+		return fmt.Errorf("could not mark the files cleaned: %w", err)
+	}
+	return nil
+}
+
+func (s *PostgresStore) PurgeModerationLog(ctx context.Context, olderThan time.Duration) (int64, error) {
+	res, err := s.pool.Exec(ctx, `DELETE FROM sosyal.moderasyon_kaydi WHERE olusturma < now() - $1::interval`, olderThan)
+	if err != nil {
+		return 0, fmt.Errorf("could not purge the moderation log: %w", err)
+	}
+	return res.RowsAffected(), nil
 }

@@ -395,3 +395,29 @@ func TestScheduler_RegistersImportStaleSweep(t *testing.T) {
 		t.Fatalf("queue %q maxRetry %d", queue, maxRetry)
 	}
 }
+
+func TestScheduleEntries_IncludesModerationSweep(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Social.ModerationSweepInterval = time.Hour
+	entries := scheduleEntries(cfg)
+	if len(entries) != 1 {
+		t.Fatalf("entries = %d, want 1", len(entries))
+	}
+	e := entries[0]
+	if e.spec != "@every 1h0m0s" || e.task.Type() != "sosyal:moderasyon-tara" {
+		t.Fatalf("entry = %q %q", e.spec, e.task.Type())
+	}
+	var queue string
+	for _, o := range e.opts {
+		if o.Type() == asynq.QueueOpt {
+			queue = o.Value().(string)
+		}
+	}
+	if queue != "bakim" {
+		t.Fatalf("queue = %q", queue)
+	}
+	cfg.Social.ModerationSweepInterval = 0
+	if n := len(scheduleEntries(cfg)); n != 0 {
+		t.Fatalf("entries = %d with the sweep disabled", n)
+	}
+}
