@@ -206,7 +206,7 @@ func (s *Service) ownedPublication(ctx context.Context, ownerID, rawPubID string
 	if err != nil {
 		return nil, err
 	}
-	if rec.OwnerID != ownerID || rec.Deleted {
+	if rec.OwnerID != ownerID || rec.Deleted || rec.Removed {
 		return nil, ErrNotFound
 	}
 	return rec, nil

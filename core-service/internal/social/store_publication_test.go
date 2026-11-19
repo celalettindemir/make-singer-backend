@@ -82,34 +82,53 @@ func TestPostgresStore_VisibilitySQLMatchesGo(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner, follower, stranger := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	blocker, blocked := uuid.NewString(), uuid.NewString()
 	testInsertProfile(t, store, owner, "sahip")
 	testInsertFollow(t, pool, follower, owner)
+	testInsertFollow(t, pool, blocker, owner)
+	testInsertFollow(t, pool, blocked, owner)
+	testBlock(t, pool, blocker, owner)
+	testBlock(t, pool, owner, blocked)
 
 	var pubs []string
 	for _, vis := range []string{VisibilityEveryone, VisibilityFollowers, VisibilityLink} {
 		for _, status := range []string{StatusPreparing, StatusPublished, StatusFailed} {
 			for _, deleted := range []bool{false, true} {
-				pubs = append(pubs, testInsertPublication(t, pool, testPublication{OwnerID: owner, Visibility: vis, Status: status, Deleted: deleted}))
+				for _, removed := range []bool{false, true} {
+					id := testInsertPublication(t, pool, testPublication{OwnerID: owner, Visibility: vis, Status: status, Deleted: deleted})
+					if removed {
+						if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET kaldirilma = now() WHERE id = $1`, id); err != nil {
+							t.Fatalf("remove: %v", err)
+						}
+					}
+					pubs = append(pubs, id)
+				}
 			}
 		}
 	}
-	for _, viewer := range []string{owner, follower, stranger} {
-		for _, id := range pubs {
-			rec, err := store.GetPublication(ctx, id, viewer)
-			if err != nil {
-				t.Fatalf("GetPublication: %v", err)
-			}
-			for _, detail := range []bool{true, false} {
-				var sqlDecision bool
-				if err := pool.QueryRow(ctx, fmt.Sprintf(
-					`SELECT EXISTS (SELECT 1 FROM sosyal.yayin y WHERE y.id = $2 AND %s)`,
-					visibilityCondition("y", "$1", detail)), viewer, id).Scan(&sqlDecision); err != nil {
-					t.Fatalf("condition: %v", err)
+	// Two passes: owner active, then owner suspended.
+	for pass := 0; pass < 2; pass++ {
+		if pass == 1 {
+			testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, owner)
+		}
+		for _, viewer := range []string{owner, follower, stranger, blocker, blocked} {
+			for _, id := range pubs {
+				rec, err := store.GetPublication(ctx, id, viewer)
+				if err != nil {
+					t.Fatalf("GetPublication: %v", err)
 				}
-				goDecision := canSee(rec.visibilityInput(viewer), detail)
-				if sqlDecision != goDecision {
-					t.Errorf("viewer %s publication %s/%s deleted=%v detail=%v: SQL %v, Go %v",
-						viewer[:4], rec.Visibility, rec.Status, rec.Deleted, detail, sqlDecision, goDecision)
+				for _, detail := range []bool{true, false} {
+					var sqlDecision bool
+					if err := pool.QueryRow(ctx, fmt.Sprintf(
+						`SELECT EXISTS (SELECT 1 FROM sosyal.yayin y WHERE y.id = $2 AND %s)`,
+						visibilityCondition("y", "$1", detail)), viewer, id).Scan(&sqlDecision); err != nil {
+						t.Fatalf("condition: %v", err)
+					}
+					goDecision := canSee(rec.visibilityInput(viewer), detail)
+					if sqlDecision != goDecision {
+						t.Errorf("pass %d viewer %s publication %s/%s deleted=%v removed=%v blocked=%v detail=%v: SQL %v, Go %v",
+							pass, viewer[:4], rec.Visibility, rec.Status, rec.Deleted, rec.Removed, rec.Blocked, detail, sqlDecision, goDecision)
+					}
 				}
 			}
 		}

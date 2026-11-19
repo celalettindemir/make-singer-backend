@@ -19,7 +19,10 @@ type PreviewStore interface {
 // previewCondition is the "Public preview" column of the spec §4.9 table.
 // There is no viewer: the owner's own visibility and following play no part
 // here.
-const previewCondition = `y.silinme IS NULL AND y.durum = 'yayinda' AND y.gorunurluk IN ('herkes', 'link')`
+// Removed publications and suspended owners are not previewable; blocks do
+// not apply because the preview is unauthenticated.
+var previewCondition = `y.silinme IS NULL AND y.kaldirilma IS NULL AND y.durum = 'yayinda' AND y.gorunurluk IN ('herkes', 'link')
+	AND NOT ` + suspendedExists("y.sahip_id")
 
 func (s *PostgresStore) GetPreview(ctx context.Context, slug string) (*PreviewRecord, error) {
 	var (

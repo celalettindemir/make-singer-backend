@@ -65,9 +65,10 @@ func (s *PostgresStore) Suggestions(ctx context.Context, viewerID string, limit 
 		        ON b.yayin_id = y.id AND b.kullanici_id <> y.sahip_id
 		       AND b.olusturma > now() - interval '30 days'
 		     WHERE y.sahip_id = p.kullanici_id AND y.durum = 'yayinda' AND y.silinme IS NULL
-		       AND y.gorunurluk IN ('herkes', 'takipciler')
+		       AND y.gorunurluk IN ('herkes', 'takipciler') AND y.kaldirilma IS NULL
 		  ) s ON s.son IS NOT NULL
 		 WHERE p.kullanici_id <> $1
+		   AND `+relationGate("p.kullanici_id", "$1")+`
 		   AND NOT EXISTS (SELECT 1 FROM sosyal.takip t WHERE t.takipci_id = $1 AND t.takip_edilen_id = p.kullanici_id)
 		 ORDER BY s.begeni DESC, s.son DESC, p.kullanici_id
 		 LIMIT $2`, viewerID, limit)

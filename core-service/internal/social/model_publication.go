@@ -189,6 +189,7 @@ func (r *PublicationRecord) visibilityInput(viewerID string) VisibilityInput {
 	return VisibilityInput{
 		OwnerID: r.OwnerID, ViewerID: viewerID, Visibility: r.Visibility,
 		Status: r.Status, Deleted: r.Deleted, ViewerFollows: r.ViewerFollows,
+		Blocked: r.Blocked, OwnerSuspended: r.OwnerSuspended, Removed: r.Removed,
 	}
 }
 
