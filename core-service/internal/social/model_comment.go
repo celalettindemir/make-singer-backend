@@ -10,6 +10,7 @@ type Comment struct {
 	TimeMs    *int           `json:"zamanMs"`
 	CreatedAt time.Time      `json:"olusturma"`
 	CanDelete bool           `json:"silebilirMiyim"`
+	Removed   bool           `json:"kaldirildi,omitempty"`
 }
 
 // CommentInput is the POST /yayinlar/{id}/yorumlar body.

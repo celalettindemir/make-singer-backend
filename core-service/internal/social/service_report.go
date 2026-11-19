@@ -13,6 +13,7 @@ import (
 const (
 	TargetPublication = "yayin"
 	TargetComment     = "yorum"
+	TargetProfile     = "profil"
 
 	maxReportDescriptionLen = 300
 )
@@ -90,3 +91,15 @@ func (s *Service) Report(ctx context.Context, userID string, input ReportInput) 
 		PublicationID: rec.ID, Reason: input.Reason, Description: description,
 	})
 }
+
+// Report status and close results (migration 003).
+const (
+	ReportOpen          = "acik"
+	ReportClosed        = "kapali"
+	ResultRemoved       = "kaldirildi"
+	ResultDismissed     = "asilsiz"
+	ResultTargetDeleted = "hedef_silindi"
+)
+
+// TermsVersion is the current terms version users accept.
+const TermsVersion = "2026-11"

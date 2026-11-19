@@ -33,7 +33,7 @@ func testPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("Migrate: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`TRUNCATE sosyal.sikayet, sosyal.yorum, sosyal.begeni, sosyal.takip, sosyal.yayin, sosyal.profil`); err != nil {
+		`TRUNCATE sosyal.engel, sosyal.askiya_alma, sosyal.kosul_onayi, sosyal.moderasyon_kaydi, sosyal.sikayet, sosyal.yorum, sosyal.begeni, sosyal.takip, sosyal.yayin, sosyal.profil`); err != nil {
 		t.Fatalf("could not truncate the social tables: %v", err)
 	}
 	return pool
@@ -114,5 +114,73 @@ func TestMigrate_DeletingPublicationCascades(t *testing.T) {
 	}
 	if remaining != 0 {
 		t.Fatalf("cascade did not work, %d rows left", remaining)
+	}
+}
+
+func TestMigrate_003_Constraints(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("second Migrate: %v", err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE conname = 'sikayet_bildiren_id_hedef_turu_hedef_id_key'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("old unique constraint still present: n=%d err=%v", n, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_indexes WHERE schemaname='sosyal' AND indexname = 'sikayet_acik_tekil'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("sikayet_acik_tekil missing: n=%d err=%v", n, err)
+	}
+	ins := func(target, pub string, status, result string) error {
+		pubArg := any(nil)
+		if pub != "" {
+			pubArg = pub
+		}
+		resArg := any(nil)
+		if result != "" {
+			resArg = result
+		}
+		_, err := pool.Exec(ctx, `
+			INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, yayin_id, neden, durum, sonuc)
+			VALUES (gen_random_uuid(), gen_random_uuid(), $1, gen_random_uuid(), $2::uuid, 'spam', $3, $4)`,
+			target, pubArg, status, resArg)
+		return err
+	}
+	if err := ins("profil", "", "acik", ""); err != nil {
+		t.Fatalf("profile report without publication: %v", err)
+	}
+	if err := ins("yayin", "", "acik", ""); err == nil {
+		t.Fatal("publication report without yayin_id must fail the CHECK")
+	}
+	if err := ins("profil", "", "kapali", ""); err == nil {
+		t.Fatal("closed report without result must fail the CHECK")
+	}
+}
+
+func TestMigrate_003_ReopenAfterClose(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	var owner, pub string
+	if err := pool.QueryRow(ctx, `SELECT gen_random_uuid()::text`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	reporter, target := owner, "00000000-0000-0000-0000-0000000000aa"
+	_ = pub
+	ins := func() error {
+		_, err := pool.Exec(ctx, `
+			INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, neden)
+			VALUES (gen_random_uuid(), $1, 'profil', $2, 'spam')`, reporter, target)
+		return err
+	}
+	if err := ins(); err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	if err := ins(); err == nil {
+		t.Fatal("second open report must violate uniqueness")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sosyal.sikayet SET durum='kapali', sonuc='asilsiz', kapatan='a@b.c', kapanma=now()`); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if err := ins(); err != nil {
+		t.Fatalf("reopen after close: %v", err)
 	}
 }

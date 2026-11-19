@@ -54,6 +54,8 @@ type PublicationSummary struct {
 	BackingEnabled bool           `json:"altyapiAcik"`
 	Source         *SourceSummary `json:"kaynak"`
 	CreatedAt      time.Time      `json:"olusturma"`
+	// Removed is set only in the owner's own list when moderation removed it.
+	Removed bool `json:"kaldirildi,omitempty"`
 }
 
 // PublicationDetail is contract §4.1. Visibility is always sent.
@@ -177,6 +179,9 @@ type PublicationRecord struct {
 	MasterKey           string
 	Deleted             bool
 	ViewerFollows       bool // the viewer follows the owner
+	Removed             bool // removed by moderation
+	Blocked             bool // a block exists in either direction
+	OwnerSuspended      bool // the owner is suspended from Discover
 }
 
 // visibilityInput turns the record into a visibility input for the viewer.

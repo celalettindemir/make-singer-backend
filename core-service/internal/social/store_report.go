@@ -16,7 +16,7 @@ func (s *PostgresStore) InsertReport(ctx context.Context, report ReportInsert) e
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, yayin_id, neden, aciklama)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (bildiren_id, hedef_turu, hedef_id) DO NOTHING`,
+		ON CONFLICT (bildiren_id, hedef_turu, hedef_id) WHERE durum = 'acik' DO NOTHING`,
 		report.ID, report.ReporterID, report.TargetType, report.TargetID, report.PublicationID, report.Reason, report.Description); err != nil {
 		return fmt.Errorf("could not add the report: %w", err)
 	}

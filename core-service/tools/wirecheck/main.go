@@ -49,6 +49,7 @@ var assets = map[string]string{
 	"kredi-migration-004":     "internal/credit/migrations/004_ayar.sql",
 	"sosyal-migration-001":    "internal/social/migrations/001_sosyal.sql",
 	"sosyal-migration-002":    "internal/social/migrations/002_hazirlik_baslangic.sql",
+	"sosyal-migration-003":    "internal/social/migrations/003_moderasyon.sql",
 	"config-yaml":             "config.yaml",
 	"env-example":             ".env.example",
 }
