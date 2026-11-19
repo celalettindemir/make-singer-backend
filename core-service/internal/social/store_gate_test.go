@@ -110,7 +110,12 @@ func TestRelationGate_AllReadPathsBothDirections(t *testing.T) {
 				t.Errorf("%s leaks the hidden user's publication", name)
 			}
 		}
+		// Suggestions already skips followees, so drop the follows first or
+		// this check proves nothing; restore them for the next scenario.
+		testExec(t, pool, `DELETE FROM sosyal.takip`)
 		suggestions, err := store.Suggestions(ctx, viewer, 10)
+		testInsertFollow(t, pool, b, a)
+		testInsertFollow(t, pool, a, b)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,6 +186,18 @@ func TestRelationGate_AllReadPathsBothDirections(t *testing.T) {
 		news, err := store.FeedNew(ctx, b, nil, 50)
 		if err != nil || !summaryIDs(news)[pubA] {
 			t.Fatalf("without a block B must see A's publication: %v", err)
+		}
+		testExec(t, pool, `DELETE FROM sosyal.takip`)
+		sug, err := store.Suggestions(ctx, b, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var suggested bool
+		for _, p := range sug {
+			suggested = suggested || p.UserID == a
+		}
+		if !suggested {
+			t.Error("without a block or follow B must be suggested A")
 		}
 	})
 }
@@ -304,8 +321,45 @@ func TestSummary_BlockedSourceShowsAsDeleted(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].ID != coverC {
 		t.Fatalf("after the block: %+v, %v", list, err)
 	}
-	if src := list[0].Source; src == nil || !src.Deleted || src.OwnerUsername != "" {
-		t.Errorf("blocked source must read as deleted with no owner: %+v", src)
+	if src := list[0].Source; src == nil || !src.Deleted || src.OwnerUsername != "" || src.Title != "" {
+		t.Errorf("blocked source must read as deleted with no owner or title: %+v", src)
+	}
+}
+
+func TestSummary_RemovedOrSuspendedSourceShowsAsDeleted(t *testing.T) {
+	pool := testPool(t)
+	store := NewPostgresStore(pool)
+	ctx := context.Background()
+	a, b, c := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	testInsertProfile(t, store, a, "alice")
+	testInsertProfile(t, store, b, "bob")
+	testInsertProfile(t, store, c, "carol")
+	pubA := testInsertPublication(t, pool, testPublication{OwnerID: a, Title: "Secret title"})
+	testInsertPublication(t, pool, testPublication{OwnerID: c, SourceID: pubA})
+	source := func() *SourceSummary {
+		t.Helper()
+		list, err := store.ListProfilePublications(ctx, c, b, true, nil, 50)
+		if err != nil || len(list) != 1 || list[0].Source == nil {
+			t.Fatalf("list = %+v, %v", list, err)
+		}
+		return list[0].Source
+	}
+	if src := source(); src.Deleted || src.Title != "Secret title" || src.OwnerUsername != "alice" {
+		t.Fatalf("control: %+v", src)
+	}
+	testExec(t, pool, `UPDATE sosyal.yayin SET kaldirilma = now() WHERE id = $1`, pubA)
+	if src := source(); !src.Deleted || src.Title != "" || src.OwnerUsername != "" {
+		t.Errorf("removed source: %+v", src)
+	}
+	testExec(t, pool, `UPDATE sosyal.yayin SET kaldirilma = NULL WHERE id = $1`, pubA)
+	testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, a)
+	if src := source(); !src.Deleted || src.Title != "" || src.OwnerUsername != "" {
+		t.Errorf("suspended owner's source: %+v", src)
+	}
+	// The suspended owner still sees their own source on others' covers.
+	list, err := store.ListProfilePublications(ctx, c, a, true, nil, 50)
+	if err != nil || len(list) != 1 || list[0].Source == nil || list[0].Source.Deleted {
+		t.Errorf("suspended owner viewing: %+v, %v", list, err)
 	}
 }
 

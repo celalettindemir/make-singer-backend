@@ -93,6 +93,14 @@ func TestService_CheckUsername(t *testing.T) {
 	}
 }
 
+func TestService_CheckUsername_OffensiveIsUnavailableWithoutSuggestion(t *testing.T) {
+	s, _ := newTestService(newFakeStore())
+	got, err := s.CheckUsername(context.Background(), userA, "siktir_42")
+	if err != nil || got.Available || got.Suggestion != nil {
+		t.Fatalf("offensive username = %+v, %v", got, err)
+	}
+}
+
 func TestService_Profile(t *testing.T) {
 	store := newFakeStore()
 	store.profiles[userA] = &ProfileRecord{UserID: userA, Username: "ali", DisplayName: "Ali"}

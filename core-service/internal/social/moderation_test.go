@@ -470,3 +470,16 @@ func TestModeration_Groups_OpenCountAlwaysSet(t *testing.T) {
 		t.Fatalf("bad status = %v", err)
 	}
 }
+
+func TestModeration_UserModeration_NullAdminEmailSuspension(t *testing.T) {
+	e := newModEnv(t)
+	ctx := context.Background()
+	testExec(t, e.pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, e.owner)
+	um, err := e.mod.UserModeration(ctx, e.owner)
+	if err != nil {
+		t.Fatalf("hand-inserted suspension: %v", err)
+	}
+	if um.Suspended == nil || um.Suspended.By != "" {
+		t.Fatalf("suspended = %+v", um.Suspended)
+	}
+}

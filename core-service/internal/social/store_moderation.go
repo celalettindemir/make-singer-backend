@@ -264,7 +264,7 @@ func (s *PostgresStore) UserModeration(ctx context.Context, userID string) (*Use
 	if suspended {
 		var sp Suspension
 		if err := s.pool.QueryRow(ctx,
-			`SELECT baslangic, admin_eposta, neden FROM sosyal.askiya_alma WHERE kullanici_id = $1`, userID).
+			`SELECT baslangic, COALESCE(admin_eposta, ''), neden FROM sosyal.askiya_alma WHERE kullanici_id = $1`, userID).
 			Scan(&sp.Since, &sp.By, &sp.Note); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("could not read the suspension: %w", err)
 		} else if err == nil {

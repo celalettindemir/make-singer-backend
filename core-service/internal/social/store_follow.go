@@ -7,7 +7,8 @@ import (
 
 // FollowStore covers the operations on sosyal.takip and suggestions (spec §4.4).
 type FollowStore interface {
-	// Follow and Unfollow are safe to repeat.
+	// Follow and Unfollow are safe to repeat. Follow returns ErrNotFound when
+	// a block exists between the two users.
 	Follow(ctx context.Context, followerID, followeeID string) error
 	Unfollow(ctx context.Context, followerID, followeeID string) error
 	// FollowStatus returns the followee's follower count and whether the
@@ -20,10 +21,23 @@ type FollowStore interface {
 }
 
 func (s *PostgresStore) Follow(ctx context.Context, followerID, followeeID string) error {
-	if _, err := s.pool.Exec(ctx, `
-		INSERT INTO sosyal.takip (takipci_id, takip_edilen_id) VALUES ($1, $2)
-		ON CONFLICT DO NOTHING`, followerID, followeeID); err != nil {
+	// The NOT EXISTS guard closes the race with a block committed after the
+	// service's visibility check; a blocked pair inserts nothing.
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO sosyal.takip (takipci_id, takip_edilen_id)
+		SELECT $1, $2 WHERE NOT `+blockExists("$2::uuid", "$1::uuid")+`
+		ON CONFLICT DO NOTHING`, followerID, followeeID)
+	if err != nil {
 		return fmt.Errorf("could not add the follow: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		var blocked bool
+		if err := s.pool.QueryRow(ctx, `SELECT `+blockExists("$2::uuid", "$1::uuid"), followerID, followeeID).Scan(&blocked); err != nil {
+			return fmt.Errorf("could not check the block: %w", err)
+		}
+		if blocked {
+			return ErrNotFound
+		}
 	}
 	return nil
 }

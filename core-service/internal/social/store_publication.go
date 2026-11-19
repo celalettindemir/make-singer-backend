@@ -60,14 +60,18 @@ type StaleSweeper interface {
 // without a profile, and account deletion removes both together. The source
 // is a LEFT JOIN: if the original was deleted permanently, the cover's last
 // known values are used. If a block exists between the viewer and the
-// source's owner, the source reads as deleted with no owner name.
+// source's owner, the source is moderation-removed, or its owner is suspended
+// (viewer not the owner), the source reads as deleted with no owner name and
+// no title.
+var sourceMasked = `(` + blockExists("k.sahip_id", "$1") + ` OR k.kaldirilma IS NOT NULL OR (k.sahip_id <> $1 AND ` + suspendedExists("k.sahip_id") + `))`
+
 var summarySelect = `
 	y.id::text, y.slug, y.baslik, y.sahip_id::text, p.kullanici_adi, p.gorunen_ad,
 	y.tur, y.bpm, y.ton_tonik, y.ton_mod, y.sure_sn, y.dalga_formu, y.altyapi_acik,
 	y.kaynak_yayin_id::text,
-	COALESCE(k.baslik, y.kaynak_baslik, ''),
-	CASE WHEN ` + blockExists("k.sahip_id", "$1") + ` THEN '' ELSE COALESCE(kp.kullanici_adi, y.kaynak_sahip_adi, '') END,
-	(k.id IS NULL OR k.silinme IS NOT NULL OR ` + blockExists("k.sahip_id", "$1") + `),
+	CASE WHEN ` + sourceMasked + ` THEN '' ELSE COALESCE(k.baslik, y.kaynak_baslik, '') END,
+	CASE WHEN ` + sourceMasked + ` THEN '' ELSE COALESCE(kp.kullanici_adi, y.kaynak_sahip_adi, '') END,
+	(k.id IS NULL OR k.silinme IS NOT NULL OR ` + sourceMasked + `),
 	y.olusturma,
 	(SELECT count(*) FROM sosyal.begeni b WHERE b.yayin_id = y.id),
 	(SELECT count(*) FROM sosyal.yorum c WHERE c.yayin_id = y.id AND c.silinme IS NULL),

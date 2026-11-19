@@ -2,6 +2,7 @@ package social
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -142,4 +143,22 @@ func TestPostgresStore_SuggestionsTieBreaksOnNewestPublication(t *testing.T) {
 		names = append(names, out.Username)
 	}
 	assertOrder(t, "esitlik", names, want)
+}
+
+func TestPostgresStore_Follow_BlockedPairInsertsNothing(t *testing.T) {
+	pool := testPool(t)
+	store := NewPostgresStore(pool)
+	ctx := context.Background()
+	a, b := uuid.NewString(), uuid.NewString()
+	testBlock(t, pool, b, a)
+	if err := store.Follow(ctx, a, b); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Follow with a block present = %v, want ErrNotFound", err)
+	}
+	if err := store.Follow(ctx, b, a); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Follow in the blocker's direction = %v, want ErrNotFound", err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sosyal.takip WHERE takipci_id IN ($1, $2)`, a, b).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("follow rows = %d, %v", n, err)
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/makeasinger/api/internal/client"
 	"github.com/makeasinger/api/internal/config"
+	"github.com/makeasinger/api/internal/contentfilter"
 )
 
 // Enqueuer is the part of *asynq.Client that is used here.
@@ -115,6 +116,10 @@ func (s *Service) CheckUsername(ctx context.Context, userID, username string) (*
 	}
 	if !ValidUsername(username) {
 		return nil, ErrInvalidUsername
+	}
+	// An offensive name would be "free" here and then 422 on save.
+	if contentfilter.Default().OffensiveUsername(username) {
+		return &UsernameAvailability{Available: false}, nil
 	}
 	owners, err := s.store.UsernameOwners(ctx, []string{username})
 	if err != nil {

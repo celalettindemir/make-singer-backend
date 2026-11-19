@@ -1,5 +1,7 @@
 -- Blocks, suspensions, terms acceptance, moderation log and report status
 -- (native 15a). Additive and idempotent.
+-- A stuck lock must fail the boot, not stall the live API.
+SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE IF NOT EXISTS sosyal.engel (
     engelleyen_id uuid NOT NULL,
