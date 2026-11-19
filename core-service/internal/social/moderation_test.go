@@ -233,6 +233,9 @@ func TestModeration_CleanProfile_ResetUsername(t *testing.T) {
 	if err := e.pool.QueryRow(ctx, `SELECT kullanici_adi, gorunen_ad, bio FROM sosyal.profil WHERE kullanici_id = $1`, e.owner).Scan(&username, &display, &bio); err != nil {
 		t.Fatal(err)
 	}
+	if !ValidUsername(username) {
+		t.Fatalf("reset username %q is not a valid username", username)
+	}
 	if !resetName.MatchString(username) || display != username || bio != "" {
 		t.Fatalf("profile = %q %q %q", username, display, bio)
 	}

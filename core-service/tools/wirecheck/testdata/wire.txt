@@ -2187,7 +2187,7 @@ STR	"\n\t\t\tINSERT INTO kredi.eylem (ref, kullanici_id, tur, kullanim) VALUES (
 STR	"\n\t\t\tINSERT INTO sosyal.askiya_alma (kullanici_id, admin_eposta, neden) VALUES ($1::uuid, $2, $3)\n\t\t\tON CONFLICT (kullanici_id) DO NOTHING"
 STR	"\n\t\t\tINSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ($1, $2)\n\t\t\tON CONFLICT DO NOTHING"
 STR	"\n\t\t\tSELECT -dh.delta FROM kredi.dilim_hareket dh JOIN kredi.hareket h ON h.id = dh.hareket_id\n\t\t\tWHERE dh.dilim_id = $1 AND h.tur = 'plan_sure' ORDER BY h.id DESC LIMIT 1"
-STR	"\n\t\t\tSELECT baslik, aciklama, sozler, gorunurluk, durum, kaldirilma IS NOT NULL, silinme IS NOT NULL,\n\t\t\t       CASE WHEN dosya_temizlendi THEN NULL ELSE master_anahtari END\n\t\t\t  FROM sosyal.yayin WHERE id = $1"
+STR	"\n\t\t\tSELECT baslik, aciklama, sozler, gorunurluk, durum, kaldirilma IS NOT NULL, silinme IS NOT NULL,\n\t\t\t       CASE WHEN dosya_temizlendi OR silinme < now() - interval '24 hours' THEN NULL ELSE master_anahtari END\n\t\t\t  FROM sosyal.yayin WHERE id = $1"
 STR	"\n\t\t\tSELECT c.metin, c.zaman_ms, y.baslik, c.kaldirilma IS NOT NULL, c.silinme IS NOT NULL\n\t\t\t  FROM sosyal.yorum c JOIN sosyal.yayin y ON y.id = c.yayin_id WHERE c.id = $1"
 STR	"\n\t\t\tSELECT count(*) FROM kredi.dilim_hareket dh JOIN kredi.hareket h ON h.id = dh.hareket_id\n\t\t\tWHERE dh.dilim_id = $1 AND h.tur = 'plan_sure'"
 STR	"\n\t\t\tSELECT d.id, -dh.delta, d.kaynak,\n\t\t\t       d.sure_islendi OR (d.bitis IS NOT NULL AND d.bitis <= $2)\n\t\t\tFROM kredi.dilim_hareket dh JOIN kredi.dilim d ON d.id = dh.dilim_id\n\t\t\tWHERE dh.hareket_id = $1 AND dh.delta < 0\n\t\t\tORDER BY d.id FOR UPDATE OF d"

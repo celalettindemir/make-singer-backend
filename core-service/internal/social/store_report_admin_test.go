@@ -199,3 +199,25 @@ func TestReportGroups_ClosedLast30Days(t *testing.T) {
 		t.Fatalf("closed detail = %+v, %v", detail, err)
 	}
 }
+
+func TestReportDetail_AudioKeyNullOnceFilesAreGone(t *testing.T) {
+	pool := testPool(t)
+	store := NewPostgresStore(pool)
+	ctx := context.Background()
+	owner, reporter := uuid.NewString(), uuid.NewString()
+	for name, age := range map[string]time.Duration{"old": 25 * time.Hour, "recent": time.Hour} {
+		pub := testInsertPublication(t, pool, testPublication{OwnerID: owner, Title: name})
+		if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET master_anahtari = 'masters/k.wav', silinme = $2 WHERE id = $1`,
+			pub, time.Now().Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+		testInsertReport(t, pool, reporter, TargetPublication, pub, pub, "telif", time.Now())
+		detail, err := store.GetReportDetail(ctx, TargetPublication, pub)
+		if err != nil || detail.Publication == nil {
+			t.Fatalf("%s: %+v, %v", name, detail, err)
+		}
+		if gone := detail.Publication.AudioKey == nil; gone != (name == "old") {
+			t.Fatalf("%s: audio key nil = %v", name, gone)
+		}
+	}
+}

@@ -134,7 +134,7 @@ func (s *PostgresStore) GetReportDetail(ctx context.Context, targetType, targetI
 		var lyrics Lyrics
 		err = s.pool.QueryRow(ctx, `
 			SELECT baslik, aciklama, sozler, gorunurluk, durum, kaldirilma IS NOT NULL, silinme IS NOT NULL,
-			       CASE WHEN dosya_temizlendi THEN NULL ELSE master_anahtari END
+			       CASE WHEN dosya_temizlendi OR silinme < now() - interval '24 hours' THEN NULL ELSE master_anahtari END
 			  FROM sosyal.yayin WHERE id = $1`, targetID).
 			Scan(&p.Title, &p.Description, &lyrics, &p.Visibility, &p.Status, &p.Removed, &p.Deleted, &p.AudioKey)
 		if err == nil {
