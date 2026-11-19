@@ -10,6 +10,7 @@ type Comment struct {
 	TimeMs    *int           `json:"zamanMs"`
 	CreatedAt time.Time      `json:"olusturma"`
 	CanDelete bool           `json:"silebilirMiyim"`
+	Removed   bool           `json:"kaldirildi,omitempty"`
 }
 
 // CommentInput is the POST /yayinlar/{id}/yorumlar body.
@@ -34,4 +35,10 @@ type CommentRecord struct {
 	AuthorID           string
 	PublicationOwnerID string
 	Deleted            bool
+	// Removed is a moderation removal; AuthorBlocked is a block in either
+	// direction between the viewer and the author; AuthorSuspended is the
+	// author's Discover suspension (the viewer's own comments are exempt).
+	Removed         bool
+	AuthorBlocked   bool
+	AuthorSuspended bool
 }

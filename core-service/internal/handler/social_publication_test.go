@@ -56,7 +56,7 @@ func TestSocialHandler_CreatePublicationRateLimit(t *testing.T) {
 	group := app.Group("/api/social", asUser(socialTestUser))
 	NewSocialHandler(&fakeSocialService{}).Routes(group, SocialLimits{Publication: func(c *fiber.Ctx) error {
 		return c.Status(http.StatusTooManyRequests).JSON(fiber.Map{"error": fiber.Map{"code": "RATE_LIMITED", "message": "x"}})
-	}, Comment: passThrough, Cover: passThrough})
+	}, Comment: passThrough, Cover: passThrough, Block: passThrough})
 	if status, _ := doSocialRequest(t, app, http.MethodPost, "/api/social/yayinlar", `{}`); status != http.StatusTooManyRequests {
 		t.Fatalf("the publication limit must apply to POST /yayinlar: %d", status)
 	}

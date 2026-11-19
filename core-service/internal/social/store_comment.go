@@ -16,8 +16,9 @@ type CommentStore interface {
 	// comments in contract order. CanDelete depends on the viewer (the author
 	// or the publication owner).
 	ListComments(ctx context.Context, pubID, viewerID string, cursor *CommentCursor, limit int) ([]Comment, error)
-	// GetComment returns the comment for the delete decision, or ErrNotFound.
-	GetComment(ctx context.Context, id string) (*CommentRecord, error)
+	// GetComment returns the comment for the delete or report decision, with the
+	// viewer-relative block and suspension flags, or ErrNotFound.
+	GetComment(ctx context.Context, id, viewerID string) (*CommentRecord, error)
 	// DeleteComment soft-deletes. If missing or already deleted, ErrNotFound.
 	DeleteComment(ctx context.Context, id string) error
 }
@@ -69,11 +70,12 @@ func (s *PostgresStore) ListComments(ctx context.Context, pubID, viewerID string
 		}
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT `+commentColumns+`, (c.yazar_id = $2 OR y.sahip_id = $2)
+		SELECT `+commentColumns+`, (c.yazar_id = $2 OR y.sahip_id = $2), c.kaldirilma IS NOT NULL
 		  FROM sosyal.yorum c
 		  JOIN sosyal.yayin y ON y.id = c.yayin_id
 		  JOIN sosyal.profil p ON p.kullanici_id = c.yazar_id
 		 WHERE c.yayin_id = $1 AND c.silinme IS NULL
+		   AND `+relationGate("c.yazar_id", "$2")+` AND (c.kaldirilma IS NULL OR c.yazar_id = $2)
 		   AND ($3::int IS NULL
 		        OR ($3::int = 0 AND (c.zaman_ms IS NULL
 		            OR (c.zaman_ms, c.olusturma, c.id) > ($4::int, $5::timestamptz, $6::uuid)))
@@ -90,23 +92,30 @@ func (s *PostgresStore) ListComments(ctx context.Context, pubID, viewerID string
 	defer rows.Close()
 	comments := []Comment{}
 	for rows.Next() {
-		var canDelete bool
-		comment, err := scanComment(rows, &canDelete)
+		var canDelete, removed bool
+		comment, err := scanComment(rows, &canDelete, &removed)
 		if err != nil {
 			return nil, fmt.Errorf("could not read the comment: %w", err)
 		}
 		comment.CanDelete = canDelete
+		if removed {
+			// Only the author reaches here; the text is not returned.
+			comment.Removed, comment.Text = true, ""
+		}
 		comments = append(comments, *comment)
 	}
 	return comments, rows.Err()
 }
 
-func (s *PostgresStore) GetComment(ctx context.Context, id string) (*CommentRecord, error) {
+func (s *PostgresStore) GetComment(ctx context.Context, id, viewerID string) (*CommentRecord, error) {
 	var record CommentRecord
 	err := s.pool.QueryRow(ctx, `
-		SELECT c.id::text, c.yayin_id::text, c.yazar_id::text, y.sahip_id::text, c.silinme IS NOT NULL
+		SELECT c.id::text, c.yayin_id::text, c.yazar_id::text, y.sahip_id::text, c.silinme IS NOT NULL,
+		       c.kaldirilma IS NOT NULL, `+blockExists("c.yazar_id", "$2")+`,
+		       (c.yazar_id <> $2 AND `+suspendedExists("c.yazar_id")+`)
 		  FROM sosyal.yorum c JOIN sosyal.yayin y ON y.id = c.yayin_id
-		 WHERE c.id = $1`, id).Scan(&record.ID, &record.PublicationID, &record.AuthorID, &record.PublicationOwnerID, &record.Deleted)
+		 WHERE c.id = $1`, id, viewerID).Scan(&record.ID, &record.PublicationID, &record.AuthorID, &record.PublicationOwnerID,
+		&record.Deleted, &record.Removed, &record.AuthorBlocked, &record.AuthorSuspended)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

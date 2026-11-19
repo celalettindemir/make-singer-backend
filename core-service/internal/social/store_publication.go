@@ -59,20 +59,26 @@ type StaleSweeper interface {
 // viewer. The owner profile is an INNER JOIN: a publication cannot exist
 // without a profile, and account deletion removes both together. The source
 // is a LEFT JOIN: if the original was deleted permanently, the cover's last
-// known values are used.
-const summarySelect = `
+// known values are used. If a block exists between the viewer and the
+// source's owner, the source is moderation-removed, or its owner is suspended
+// (viewer not the owner), the source reads as deleted with no owner name and
+// no title.
+var sourceMasked = `(` + blockExists("k.sahip_id", "$1") + ` OR k.kaldirilma IS NOT NULL OR (k.sahip_id <> $1 AND ` + suspendedExists("k.sahip_id") + `))`
+
+var summarySelect = `
 	y.id::text, y.slug, y.baslik, y.sahip_id::text, p.kullanici_adi, p.gorunen_ad,
 	y.tur, y.bpm, y.ton_tonik, y.ton_mod, y.sure_sn, y.dalga_formu, y.altyapi_acik,
 	y.kaynak_yayin_id::text,
-	COALESCE(k.baslik, y.kaynak_baslik, ''),
-	COALESCE(kp.kullanici_adi, y.kaynak_sahip_adi, ''),
-	(k.id IS NULL OR k.silinme IS NOT NULL),
+	CASE WHEN ` + sourceMasked + ` THEN '' ELSE COALESCE(k.baslik, y.kaynak_baslik, '') END,
+	CASE WHEN ` + sourceMasked + ` THEN '' ELSE COALESCE(kp.kullanici_adi, y.kaynak_sahip_adi, '') END,
+	(k.id IS NULL OR k.silinme IS NOT NULL OR ` + sourceMasked + `),
 	y.olusturma,
 	(SELECT count(*) FROM sosyal.begeni b WHERE b.yayin_id = y.id),
 	(SELECT count(*) FROM sosyal.yorum c WHERE c.yayin_id = y.id AND c.silinme IS NULL),
 	(SELECT count(*) FROM sosyal.yayin cv
 	  WHERE cv.kaynak_yayin_id = y.id AND cv.durum = 'yayinda' AND cv.silinme IS NULL),
-	EXISTS (SELECT 1 FROM sosyal.begeni b WHERE b.yayin_id = y.id AND b.kullanici_id = $1)`
+	EXISTS (SELECT 1 FROM sosyal.begeni b WHERE b.yayin_id = y.id AND b.kullanici_id = $1),
+	y.kaldirilma IS NOT NULL`
 
 const summaryFrom = `
 	FROM sosyal.yayin y
@@ -101,7 +107,7 @@ func (sc *summaryScanner) targets() []any {
 		&sc.base.ID, &sc.base.Slug, &sc.base.Title, &sc.ownerID, &sc.base.Owner.Username, &sc.base.Owner.DisplayName,
 		&sc.base.Genre, &sc.base.BPM, &sc.tonic, &sc.mode, &sc.base.DurationSec, &sc.waveform, &sc.base.BackingEnabled,
 		&sc.sourceID, &sc.sourceTitle, &sc.sourceUsername, &sc.sourceDeleted,
-		&sc.createdAt, &sc.likes, &sc.comments, &sc.covers, &sc.likedByMe,
+		&sc.createdAt, &sc.likes, &sc.comments, &sc.covers, &sc.likedByMe, &sc.base.Removed,
 	}
 }
 
@@ -136,14 +142,18 @@ func (s *PostgresStore) getPublication(ctx context.Context, condition, value, vi
 	)
 	dests := append(sc.targets(),
 		&record.Description, &record.CommentsEnabled, &lyrics, &structure, &record.Status, &record.Visibility,
-		&record.Deleted, &hasStems, &master, &record.ViewerFollows)
+		&record.Deleted, &hasStems, &master, &record.ViewerFollows,
+		&record.Removed, &record.Blocked, &record.OwnerSuspended)
 	err := s.pool.QueryRow(ctx, `
 		SELECT `+summarySelect+`,
 		  y.aciklama, y.yorum_acik, y.sozler, y.yapi, y.durum, y.gorunurluk,
 		  y.silinme IS NOT NULL,
 		  (jsonb_typeof(y.hazirlik->'stems') = 'array' AND jsonb_array_length(y.hazirlik->'stems') > 0),
 		  y.master_anahtari,
-		  EXISTS (SELECT 1 FROM sosyal.takip tk WHERE tk.takipci_id = $1 AND tk.takip_edilen_id = y.sahip_id)
+		  EXISTS (SELECT 1 FROM sosyal.takip tk WHERE tk.takipci_id = $1 AND tk.takip_edilen_id = y.sahip_id),
+		  y.kaldirilma IS NOT NULL,
+		  `+blockExists("y.sahip_id", "$1")+`,
+		  `+suspendedExists("y.sahip_id")+`
 		`+summaryFrom+`
 		WHERE `+condition+` = $2`, viewerID, value).Scan(dests...)
 	if errors.Is(err, pgx.ErrNoRows) {

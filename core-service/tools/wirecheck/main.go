@@ -49,6 +49,10 @@ var assets = map[string]string{
 	"kredi-migration-004":     "internal/credit/migrations/004_ayar.sql",
 	"sosyal-migration-001":    "internal/social/migrations/001_sosyal.sql",
 	"sosyal-migration-002":    "internal/social/migrations/002_hazirlik_baslangic.sql",
+	"sosyal-migration-003":    "internal/social/migrations/003_moderasyon.sql",
+	"filtre-liste-en":         "internal/contentfilter/lists/en.txt",
+	"filtre-liste-fr":         "internal/contentfilter/lists/fr.txt",
+	"filtre-liste-tr":         "internal/contentfilter/lists/tr.txt",
 	"config-yaml":             "config.yaml",
 	"env-example":             ".env.example",
 }
@@ -57,6 +61,7 @@ var assets = map[string]string{
 // migration or template cannot slip in unguarded. Edited together with
 // assets when a directory is renamed.
 var assetGlobs = []string{
+	"internal/*/lists/*.txt",
 	"internal/*/migrations/*.sql",
 	"internal/*/sablonlar/*",
 }

@@ -7,7 +7,8 @@ import (
 
 // FollowStore covers the operations on sosyal.takip and suggestions (spec §4.4).
 type FollowStore interface {
-	// Follow and Unfollow are safe to repeat.
+	// Follow and Unfollow are safe to repeat. Follow returns ErrNotFound when
+	// a block exists between the two users.
 	Follow(ctx context.Context, followerID, followeeID string) error
 	Unfollow(ctx context.Context, followerID, followeeID string) error
 	// FollowStatus returns the followee's follower count and whether the
@@ -20,10 +21,23 @@ type FollowStore interface {
 }
 
 func (s *PostgresStore) Follow(ctx context.Context, followerID, followeeID string) error {
-	if _, err := s.pool.Exec(ctx, `
-		INSERT INTO sosyal.takip (takipci_id, takip_edilen_id) VALUES ($1, $2)
-		ON CONFLICT DO NOTHING`, followerID, followeeID); err != nil {
+	// The NOT EXISTS guard closes the race with a block committed after the
+	// service's visibility check; a blocked pair inserts nothing.
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO sosyal.takip (takipci_id, takip_edilen_id)
+		SELECT $1, $2 WHERE NOT `+blockExists("$2::uuid", "$1::uuid")+`
+		ON CONFLICT DO NOTHING`, followerID, followeeID)
+	if err != nil {
 		return fmt.Errorf("could not add the follow: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		var blocked bool
+		if err := s.pool.QueryRow(ctx, `SELECT `+blockExists("$2::uuid", "$1::uuid"), followerID, followeeID).Scan(&blocked); err != nil {
+			return fmt.Errorf("could not check the block: %w", err)
+		}
+		if blocked {
+			return ErrNotFound
+		}
 	}
 	return nil
 }
@@ -65,9 +79,10 @@ func (s *PostgresStore) Suggestions(ctx context.Context, viewerID string, limit 
 		        ON b.yayin_id = y.id AND b.kullanici_id <> y.sahip_id
 		       AND b.olusturma > now() - interval '30 days'
 		     WHERE y.sahip_id = p.kullanici_id AND y.durum = 'yayinda' AND y.silinme IS NULL
-		       AND y.gorunurluk IN ('herkes', 'takipciler')
+		       AND y.gorunurluk IN ('herkes', 'takipciler') AND y.kaldirilma IS NULL
 		  ) s ON s.son IS NOT NULL
 		 WHERE p.kullanici_id <> $1
+		   AND `+relationGate("p.kullanici_id", "$1")+`
 		   AND NOT EXISTS (SELECT 1 FROM sosyal.takip t WHERE t.takipci_id = $1 AND t.takip_edilen_id = p.kullanici_id)
 		 ORDER BY s.begeni DESC, s.son DESC, p.kullanici_id
 		 LIMIT $2`, viewerID, limit)

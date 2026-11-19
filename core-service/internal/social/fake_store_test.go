@@ -64,6 +64,9 @@ type fakeStore struct {
 	lastFeed  feedCall
 
 	follows           map[[2]string]bool // {follower, followee}
+	blocks            map[[2]string]bool // {blocker, blocked}
+	blockedList       []BlockedProfile
+	lastBlockCursor   *TimeCursor
 	suggestionRecords []ProfileRecord
 	lastSuggestion    [2]any // {viewer, limit}
 
@@ -75,6 +78,9 @@ type fakeStore struct {
 	lastCommentLimit  int
 
 	reports []ReportInsert
+
+	suspended map[string]bool
+	terms     map[string]string
 
 	stemLists map[string][]StemRecord
 
@@ -88,6 +94,7 @@ func newFakeStore() *fakeStore {
 		preparations: map[string]*PreparationRecord{},
 		published:    map[string]PreparationResult{},
 		follows:      map[[2]string]bool{},
+		terms:        map[string]string{},
 
 		commentRecords: map[string]*CommentRecord{},
 	}
@@ -102,6 +109,20 @@ func (f *fakeStore) GetProfile(_ context.Context, id string) (*ProfileRecord, er
 		return nil, ErrNoProfile
 	}
 	return rec, nil
+}
+
+func (f *fakeStore) GetVisibleProfileByUsername(ctx context.Context, username, _ string) (*ProfileRecord, error) {
+	return f.GetProfileByUsername(ctx, username)
+}
+
+func (f *fakeStore) GetVisibleProfile(_ context.Context, userID, _ string) (*ProfileRecord, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if rec, ok := f.profiles[userID]; ok {
+		return rec, nil
+	}
+	return nil, ErrNotFound
 }
 
 func (f *fakeStore) GetProfileByUsername(_ context.Context, username string) (*ProfileRecord, error) {
@@ -425,7 +446,7 @@ func (f *fakeStore) ListComments(_ context.Context, _, _ string, cursor *Comment
 	return f.commentItems[:n], nil
 }
 
-func (f *fakeStore) GetComment(_ context.Context, id string) (*CommentRecord, error) {
+func (f *fakeStore) GetComment(_ context.Context, id, _ string) (*CommentRecord, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -479,4 +500,57 @@ func (f *fakeStore) GetPreview(_ context.Context, slug string) (*PreviewRecord, 
 	}
 	c := *rec
 	return &c, nil
+}
+
+func (f *fakeStore) Block(_ context.Context, blocker, blocked string) error {
+	if f.err != nil {
+		return f.err
+	}
+	if f.blocks == nil {
+		f.blocks = map[[2]string]bool{}
+	}
+	f.blocks[[2]string{blocker, blocked}] = true
+	return nil
+}
+
+func (f *fakeStore) Unblock(_ context.Context, blocker, blocked string) error {
+	if f.err != nil {
+		return f.err
+	}
+	delete(f.blocks, [2]string{blocker, blocked})
+	return nil
+}
+
+func (f *fakeStore) ListBlocked(_ context.Context, _ string, cursor *TimeCursor, limit int) ([]BlockedProfile, error) {
+	f.lastBlockCursor = cursor
+	if f.err != nil {
+		return nil, f.err
+	}
+	if len(f.blockedList) > limit {
+		return f.blockedList[:limit], nil
+	}
+	return f.blockedList, nil
+}
+
+func (f *fakeStore) IsSuspended(_ context.Context, userID string) (bool, error) {
+	return f.suspended[userID], f.err
+}
+
+func (f *fakeStore) AcceptedTermsVersion(_ context.Context, userID string) (*string, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	v, ok := f.terms[userID]
+	if !ok {
+		return nil, nil
+	}
+	return &v, nil
+}
+
+func (f *fakeStore) AcceptTerms(_ context.Context, userID, version string) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.terms[userID] = version
+	return nil
 }

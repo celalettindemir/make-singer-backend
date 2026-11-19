@@ -122,7 +122,7 @@ func (s *Service) ProfilePublications(ctx context.Context, viewerID, username, k
 	if !ValidUsername(username) {
 		return nil, ErrNotFound
 	}
-	profile, err := s.store.GetProfileByUsername(ctx, username)
+	profile, err := s.store.GetVisibleProfileByUsername(ctx, username, id)
 	if err != nil {
 		return nil, err
 	}
@@ -138,6 +138,9 @@ func (s *Service) ProfilePublications(ctx context.Context, viewerID, username, k
 func (s *Service) SetLike(ctx context.Context, userID, pubID string, like bool) (*LikeStatus, error) {
 	id, err := parseUserID(userID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireActive(ctx, id); err != nil {
 		return nil, err
 	}
 	rec, err := s.visiblePublication(ctx, id, pubID)

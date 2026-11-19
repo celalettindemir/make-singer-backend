@@ -38,9 +38,10 @@ type AdminCredits interface {
 // /api/admin. The chain in front of it (admin token, rate limit, gate) is
 // bound in main.
 type AdminHandler struct {
-	campaigns AdminCampaigns
-	credits   AdminCredits
-	lyrics    LyricsProviderAdmin
+	campaigns  AdminCampaigns
+	credits    AdminCredits
+	lyrics     LyricsProviderAdmin
+	moderation AdminModeration
 }
 
 // NewAdminHandler builds the handler.
@@ -58,6 +59,7 @@ func (h *AdminHandler) Routes(r fiber.Router) {
 	r.Get("/users/:id", h.GetUser)
 	r.Post("/users/:id/adjust", h.Adjust)
 	r.Get("/movements", h.ListMovements)
+	h.moderationRoutes(r)
 	if h.lyrics != nil {
 		r.Get("/lyrics-provider", h.GetLyricsProvider)
 		r.Put("/lyrics-provider", h.SetLyricsProvider)

@@ -19,7 +19,7 @@ func newPublicApp(s *fakeSocialService, ipLimiter fiber.Handler) *fiber.App {
 	h := NewSocialHandler(s)
 	h.PublicRoutes(app.Group("/api/public"), ipLimiter)
 	api := app.Group("/api", func(c *fiber.Ctx) error { return response.Unauthorized(c, i18n.KeyUnauthenticated) })
-	h.Routes(api.Group("/social"), SocialLimits{Publication: passThrough, Comment: passThrough, Cover: passThrough})
+	h.Routes(api.Group("/social"), SocialLimits{Publication: passThrough, Comment: passThrough, Cover: passThrough, Block: passThrough})
 	return app
 }
 
@@ -105,8 +105,8 @@ func TestSocialHandler_MissingLimiterPanicsAtRegistration(t *testing.T) {
 	h := NewSocialHandler(&fakeSocialService{})
 	cases := map[string]SocialLimits{
 		"all-empty":         {},
-		"publication-empty": {Comment: passThrough, Cover: passThrough},
-		"comment-empty":     {Publication: passThrough, Cover: passThrough},
+		"publication-empty": {Comment: passThrough, Cover: passThrough, Block: passThrough},
+		"comment-empty":     {Publication: passThrough, Cover: passThrough, Block: passThrough},
 		"cover-empty":       {Publication: passThrough, Comment: passThrough},
 	}
 	for name, l := range cases {

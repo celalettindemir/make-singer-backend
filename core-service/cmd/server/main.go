@@ -337,7 +337,8 @@ func main() {
 	socialHandler := handler.NewSocialHandler(
 		social.NewService(socialStore, asynqClient, storage, &cfg.R2).WithCopier(copier))
 	socialWorker := worker.NewSocialWorker(socialStore, copier, audioClient, prefixDeleter, deletionmark.NewRedisChecker(redisClient)).
-		WithStaleSweep(socialStore, cfg.Social.StalePreparationAfter)
+		WithStaleSweep(socialStore, cfg.Social.StalePreparationAfter).
+		WithModerationSweep(socialStore)
 
 	// Initialize handlers
 	lyricsHandler := handler.NewLyricsHandler(lyricsService, validate).WithCredits(creditService)
@@ -460,7 +461,8 @@ func main() {
 		middleware.AdminGate(identityServer, cfg.Admin.Emails))
 	if adminRoutes != nil {
 		admin := credit.NewAdmin(creditStore, creditStore, identity.NewDirectory(creditPool), time.Now)
-		handler.NewAdminHandler(campaigns, admin).WithLyricsProvider(lyricsSelector).Routes(adminRoutes)
+		handler.NewAdminHandler(campaigns, admin).WithLyricsProvider(lyricsSelector).
+			WithModeration(social.NewModeration(socialStore, storage, &cfg.R2)).Routes(adminRoutes)
 	}
 
 	// API routes
@@ -546,6 +548,8 @@ func main() {
 		Comment: rateLimiter.LimitWithCode("sosyal-yorum", cfg.RateLimit.SocialCommentPerMin, time.Minute,
 			"yavasla", i18n.KeySlowDown),
 		Cover: rateLimiter.Limit("sosyal-cover", cfg.RateLimit.SocialCoverPerHour, time.Hour),
+		Block: rateLimiter.LimitWithCode("sosyal-engel", cfg.RateLimit.SocialBlockPerMin, time.Minute,
+			"yavasla", i18n.KeySlowDown),
 	})
 
 	registerCreditRoutes(api, creditRoutes, rateLimiter, cfg)
@@ -776,6 +780,7 @@ func startWorkerServer(
 	mux.HandleFunc(social.TaskTypePrepare, socialWorker.Prepare)
 	mux.HandleFunc(social.TaskTypeDeleteFiles, socialWorker.DeleteFiles)
 	mux.HandleFunc(social.TaskTypeSweepStale, socialWorker.SweepStale)
+	mux.HandleFunc(social.TaskTypeModerationSweep, socialWorker.SweepModeration)
 	mux.HandleFunc(credit.TaskTypeNotification, creditWorker.ProcessNotification)
 	mux.HandleFunc(credit.TaskTypeRefill, creditWorker.ProcessRefill)
 	mux.HandleFunc(credit.TaskTypeExpire, creditWorker.ProcessExpire)
@@ -822,6 +827,11 @@ func scheduleEntries(cfg *config.Config) []scheduleEntry {
 		add(iv, social.TaskTypeSweepStale, social.QueueSocial)
 	} else {
 		log.Println("Stale sweep scheduler disabled (social stale_sweep_interval <= 0)")
+	}
+	if iv := cfg.Social.ModerationSweepInterval; iv > 0 {
+		add(iv, social.TaskTypeModerationSweep, worker.QueueMaintenance)
+	} else {
+		log.Println("Moderation sweep scheduler disabled (social moderation_sweep_interval <= 0)")
 	}
 	if iv := cfg.Jobs.SweepInterval; iv > 0 {
 		add(iv, worker.TaskTypeJobsSweep, worker.QueueMaintenance)

@@ -3,6 +3,8 @@ package social
 import (
 	"context"
 	"errors"
+	"fmt"
+	"github.com/google/uuid"
 	"strings"
 	"testing"
 )
@@ -39,7 +41,7 @@ func TestService_ReportErrors(t *testing.T) {
 		input ReportInput
 		want  error
 	}{
-		{"unknown target type", nil, ReportInput{TargetType: "profil", TargetID: pubX, Reason: "spam"}, ErrValidation},
+		{"unknown target type", nil, ReportInput{TargetType: "kullanici", TargetID: pubX, Reason: "spam"}, ErrValidation},
 		{"unknown reason", nil, ReportInput{TargetType: "yayin", TargetID: pubX, Reason: "kotu"}, ErrValidation},
 		{"long description", nil, ReportInput{TargetType: "yayin", TargetID: pubX, Reason: "diger", Description: strings.Repeat("a", 301)}, ErrValidation},
 		{"description containing NUL", nil, ReportInput{TargetType: "yayin", TargetID: pubX, Reason: "diger", Description: "kaba\x00"}, ErrValidation},
@@ -89,5 +91,77 @@ func TestService_ReportMalformedIDSkipsStore(t *testing.T) {
 	}
 	if len(store.reports) != 0 {
 		t.Fatalf("no report must be written: %+v", store.reports)
+	}
+}
+
+func TestReport_ProfileTarget(t *testing.T) {
+	pool := testPool(t)
+	store := NewPostgresStore(pool)
+	s := NewService(store, nil, nil, nil)
+	ctx := context.Background()
+	reporter, target, blocked, suspended := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	for i, id := range []string{reporter, target, blocked, suspended} {
+		testInsertProfile(t, store, id, fmt.Sprintf("kisi_%d", i))
+	}
+	if err := store.Block(ctx, blocked, reporter); err != nil { // either direction hides it
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, suspended); err != nil {
+		t.Fatal(err)
+	}
+	report := func(from, to string) error {
+		return s.Report(ctx, from, ReportInput{TargetType: "profil", TargetID: to, Reason: "uygunsuz"})
+	}
+
+	if err := report(reporter, target); err != nil {
+		t.Fatalf("visible profile: %v", err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sosyal.sikayet
+		WHERE hedef_turu = 'profil' AND hedef_id = $1 AND yayin_id IS NULL`, target).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("rows %d, %v; want 1 with NULL yayin_id", n, err)
+	}
+	if err := report(reporter, target); err != nil { // repeat is not an error
+		t.Fatal(err)
+	}
+	if err := report(reporter, blocked); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("blocked profile: %v, want ErrNotFound", err)
+	}
+	if err := report(blocked, reporter); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("blocked the other way: %v, want ErrNotFound", err)
+	}
+	if err := report(reporter, suspended); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("suspended profile: %v, want ErrNotFound", err)
+	}
+	if err := report(reporter, uuid.NewString()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing profile: %v, want ErrNotFound", err)
+	}
+	if err := report(reporter, reporter); err != nil {
+		t.Fatalf("own profile: %v, want accepted", err)
+	}
+}
+
+func TestReport_SameReporterAfterCloseOpensNewGroup(t *testing.T) {
+	pool := testPool(t)
+	store := NewPostgresStore(pool)
+	s := NewService(store, nil, nil, nil)
+	ctx := context.Background()
+	reporter, target := uuid.NewString(), uuid.NewString()
+	testInsertProfile(t, store, target, "hedef")
+	report := func() {
+		t.Helper()
+		if err := s.Report(ctx, reporter, ReportInput{TargetType: "profil", TargetID: target, Reason: "spam"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report()
+	if _, err := pool.Exec(ctx, `UPDATE sosyal.sikayet SET durum = 'kapali', sonuc = 'asilsiz', kapatan = 'a@b.c', kapanma = now()`); err != nil {
+		t.Fatal(err)
+	}
+	report()
+	var open, closed int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE durum = 'acik'), count(*) FILTER (WHERE durum = 'kapali')
+		FROM sosyal.sikayet`).Scan(&open, &closed); err != nil || open != 1 || closed != 1 {
+		t.Fatalf("open %d closed %d (%v), want 1 and 1", open, closed, err)
 	}
 }

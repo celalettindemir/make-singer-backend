@@ -109,6 +109,9 @@ func (s *Service) CreatePublication(ctx context.Context, userID string, req Publ
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireActive(ctx, id); err != nil {
+		return nil, err
+	}
 	if _, err := s.store.GetProfile(ctx, id); err != nil {
 		return nil, err
 	}
@@ -206,7 +209,7 @@ func (s *Service) ownedPublication(ctx context.Context, ownerID, rawPubID string
 	if err != nil {
 		return nil, err
 	}
-	if rec.OwnerID != ownerID || rec.Deleted {
+	if rec.OwnerID != ownerID || rec.Deleted || rec.Removed {
 		return nil, ErrNotFound
 	}
 	return rec, nil
@@ -250,6 +253,9 @@ func (s *Service) PublicationBySlug(ctx context.Context, userID, slug string) (*
 func (s *Service) UpdatePublication(ctx context.Context, userID, pubID string, patch PublicationPatch) (*PublicationDetail, error) {
 	id, err := parseUserID(userID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireActive(ctx, id); err != nil {
 		return nil, err
 	}
 	if err := normalizePatch(&patch); err != nil {
@@ -298,6 +304,9 @@ func (s *Service) DeletePublication(ctx context.Context, userID, pubID string) e
 func (s *Service) Retry(ctx context.Context, userID, pubID string) (*PublicationResponse, error) {
 	id, err := parseUserID(userID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireActive(ctx, id); err != nil {
 		return nil, err
 	}
 	rec, err := s.ownedPublication(ctx, id, pubID)

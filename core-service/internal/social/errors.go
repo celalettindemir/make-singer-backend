@@ -24,8 +24,15 @@ var (
 	ErrInvalidStatus    = errors.New("publication is not in a valid state for this operation")
 	ErrInvalidIdentity  = errors.New("invalid identity")
 	ErrSelfFollow       = errors.New("you cannot follow yourself")
+	ErrSelfBlock        = errors.New("you cannot block yourself")
+	ErrBlockLimit       = errors.New("block limit reached")
 	ErrCommentsDisabled = errors.New("comments are disabled for this publication")
 	ErrForbidden        = errors.New("you are not allowed to do this")
+	ErrSuspended        = errors.New("account is suspended from Discover")
+	// Admin moderation conflicts (409 NO_OPEN_REPORTS, TARGET_PRESENT, TARGET_DELETED).
+	ErrNoOpenReports = errors.New("no open reports on the target")
+	ErrTargetPresent = errors.New("the target still exists")
+	ErrTargetDeleted = errors.New("the target was deleted")
 	// ErrImportNotPublishable: works made from an imported track are personal-use only.
 	ErrImportNotPublishable = errors.New("works made from imported tracks cannot be published")
 )
@@ -48,3 +55,10 @@ func (e *ValidationError) Unwrap() error { return ErrValidation }
 func invalid(key i18n.Key, args ...any) error {
 	return &ValidationError{Key: key, Args: args}
 }
+
+// ContentError reports offensive text in a field. Field is the wire name of
+// the field (kullaniciAdi, gorunenAd, bio, baslik, aciklama, metin). It is
+// not an ErrValidation: the HTTP layer maps it to 422 uygunsuz_icerik.
+type ContentError struct{ Field string }
+
+func (e *ContentError) Error() string { return "offensive content in field " + e.Field }

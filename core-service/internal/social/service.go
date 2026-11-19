@@ -8,6 +8,7 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/makeasinger/api/internal/client"
 	"github.com/makeasinger/api/internal/config"
+	"github.com/makeasinger/api/internal/contentfilter"
 )
 
 // Enqueuer is the part of *asynq.Client that is used here.
@@ -89,6 +90,9 @@ func (s *Service) SaveProfile(ctx context.Context, userID string, input ProfileI
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireActive(ctx, id); err != nil {
+		return nil, err
+	}
 	input, err = normalizeProfileInput(input)
 	if err != nil {
 		return nil, err
@@ -112,6 +116,10 @@ func (s *Service) CheckUsername(ctx context.Context, userID, username string) (*
 	}
 	if !ValidUsername(username) {
 		return nil, ErrInvalidUsername
+	}
+	// An offensive name would be "free" here and then 422 on save.
+	if contentfilter.Default().OffensiveUsername(username) {
+		return &UsernameAvailability{Available: false}, nil
 	}
 	owners, err := s.store.UsernameOwners(ctx, []string{username})
 	if err != nil {
@@ -143,7 +151,7 @@ func (s *Service) Profile(ctx context.Context, viewerID, username string) (*Prof
 	if !ValidUsername(username) {
 		return nil, ErrNotFound
 	}
-	rec, err := s.store.GetProfileByUsername(ctx, username)
+	rec, err := s.store.GetVisibleProfileByUsername(ctx, username, id)
 	if err != nil {
 		if errors.Is(err, ErrNoProfile) {
 			return nil, ErrNotFound

@@ -23,6 +23,9 @@ const (
 	CodeAdminRequired        = "ADMIN_REQUIRED"
 	CodeCampaignNotActive    = "CAMPAIGN_NOT_ACTIVE"
 	CodeBalanceTooLow        = "BALANCE_TOO_LOW"
+	CodeNoOpenReports        = "NO_OPEN_REPORTS"
+	CodeTargetPresent        = "TARGET_PRESENT"
+	CodeTargetDeleted        = "TARGET_DELETED"
 	CodeJobActive            = "JOB_ACTIVE"
 	CodeJobNotRetryable      = "JOB_NOT_RETRYABLE"
 	CodeImportSourceGone     = "IMPORT_SOURCE_GONE"
@@ -153,4 +156,10 @@ func JobActive(c *fiber.Ctx, jobID string) error {
 // JobNotRetryable writes the 400 answer for a job that cannot be retried.
 func JobNotRetryable(c *fiber.Ctx) error {
 	return Error(c, fiber.StatusBadRequest, CodeJobNotRetryable, i18n.KeyJobNotRetryable, map[string]string{})
+}
+
+// ModerationConflict writes a 409 moderation answer; details is an empty
+// object so the panel's conflict branch parses it.
+func ModerationConflict(c *fiber.Ctx, code string, msg i18n.Key) error {
+	return Error(c, fiber.StatusConflict, code, msg, map[string]string{})
 }

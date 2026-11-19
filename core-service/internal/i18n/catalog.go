@@ -80,7 +80,12 @@ var (
 	KeySocialBadStatus        = Key{"social_bad_status"}
 	KeySocialSelfFollow       = Key{"social_self_follow"}
 	KeySocialCommentsDisabled = Key{"social_comments_disabled"}
+	KeySocialSelfBlock        = Key{"social_self_block"}
+	KeySocialBlockLimit       = Key{"social_block_limit"}
 	KeySocialForbidden        = Key{"social_forbidden"}
+	KeySocialSuspended        = Key{"social_suspended"}
+	KeySocialOffensive        = Key{"social_offensive"}
+	KeyTermsVersionInvalid    = Key{"terms_version_invalid"}
 
 	// Credits.
 	KeyInsufficientCredits  = Key{"insufficient_credits"}
@@ -88,6 +93,9 @@ var (
 	KeyAdminRequired        = Key{"admin_required"}
 	KeyAdminNotFound        = Key{"admin_not_found"}
 	KeyCampaignNotActive    = Key{"campaign_not_active"}
+	KeyNoOpenReports        = Key{"no_open_reports"}
+	KeyTargetPresent        = Key{"target_present"}
+	KeyTargetDeleted        = Key{"target_deleted"}
 	KeyBalanceTooLow        = Key{"balance_too_low"}
 	KeyPurchaseInvalid      = Key{"purchase_invalid"}
 	KeyPurchaseOwnedByOther = Key{"purchase_owned_by_other"}
@@ -210,14 +218,22 @@ var catalog = map[Key]texts{
 	KeySocialNoStems:          {"Yayının stem kopyası yok.", "The publication has no stem copies."},
 	KeySocialBadStatus:        {"Yayın bu işlem için uygun durumda değil.", "The publication is not in a state that allows this action."},
 	KeySocialSelfFollow:       {"Kendini takip edemezsin.", "You cannot follow yourself."},
+	KeySocialSelfBlock:        {"Kendini engelleyemezsin.", "You cannot block yourself."},
+	KeySocialBlockLimit:       {"En fazla 1000 kişiyi engelleyebilirsin.", "You can block at most 1000 people."},
 	KeySocialCommentsDisabled: {"Bu yayının yorumları kapalı.", "Comments are turned off for this publication."},
 	KeySocialForbidden:        {"Bu işlem için yetkin yok.", "You are not allowed to do this."},
+	KeySocialSuspended:        {"Hesabın Keşfet'te askıya alındı.", "Your account is suspended on Discover."},
+	KeySocialOffensive:        {"Bu metin topluluk kurallarına uymayan bir ifade içeriyor.", "This text contains language that breaks the community rules."},
+	KeyTermsVersionInvalid:    {"Koşul sürümü geçersiz.", "The terms version is not valid."},
 
 	KeyInsufficientCredits:  {"Yeterli krediniz yok.", "You do not have enough credits."},
 	KeyPlanRequired:         {"Kanallar render'ı Pro planı gerektirir.", "The channels render needs the Pro plan."},
 	KeyAdminRequired:        {"Bu alan yalnızca yöneticilere açıktır.", "This area is for administrators only."},
 	KeyAdminNotFound:        {"Kampanya ya da kullanıcı bulunamadı.", "No such campaign or user."},
 	KeyCampaignNotActive:    {"Kampanya etkin değil.", "The campaign is not active."},
+	KeyNoOpenReports:        {"Hedefte açık şikâyet yok.", "The target has no open reports."},
+	KeyTargetPresent:        {"Hedef hâlâ duruyor.", "The target still exists."},
+	KeyTargetDeleted:        {"Hedef sahibi tarafından silinmiş.", "The owner deleted the target."},
 	KeyBalanceTooLow:        {"Bakiye, düşülecek tutardan az.", "The balance is lower than the amount to take away."},
 	KeyPurchaseInvalid:      {"Satın alma doğrulanamadı.", "The purchase could not be verified."},
 	KeyPurchaseOwnedByOther: {"Bu satın alma başka bir hesaba ait.", "This purchase belongs to another account."},

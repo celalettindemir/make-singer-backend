@@ -71,18 +71,22 @@ func scanSummaries(rows pgx.Rows) ([]PublicationSummary, error) {
 	return items, rows.Err()
 }
 
+// feedGate is the extra condition the three feeds apply: moderation-removed
+// publications and blocked or suspended owners never appear. $1 is the viewer.
+var feedGate = `y.kaldirilma IS NULL AND ` + relationGate("y.sahip_id", "$1")
+
 func (s *PostgresStore) ListProfilePublications(ctx context.Context, ownerID, viewerID string, covers bool, cursor *TimeCursor, limit int) ([]PublicationSummary, error) {
 	condition := `y.sahip_id = $2 AND (y.kaynak_yayin_id IS NOT NULL) = $3 AND ` + visibilityCondition("y", "$1", false)
 	return s.timePage(ctx, condition, cursor, limit, viewerID, ownerID, covers)
 }
 
 func (s *PostgresStore) FeedNew(ctx context.Context, viewerID string, cursor *TimeCursor, limit int) ([]PublicationSummary, error) {
-	condition := `y.gorunurluk = 'herkes' AND y.durum = 'yayinda' AND y.silinme IS NULL`
+	condition := `y.gorunurluk = 'herkes' AND y.durum = 'yayinda' AND y.silinme IS NULL AND ` + feedGate
 	return s.timePage(ctx, condition, cursor, limit, viewerID)
 }
 
 func (s *PostgresStore) FeedFollowing(ctx context.Context, viewerID string, cursor *TimeCursor, limit int) ([]PublicationSummary, error) {
-	condition := `y.gorunurluk IN ('herkes', 'takipciler') AND y.durum = 'yayinda' AND y.silinme IS NULL
+	condition := `y.gorunurluk IN ('herkes', 'takipciler') AND y.durum = 'yayinda' AND y.silinme IS NULL AND ` + feedGate + `
 		AND EXISTS (SELECT 1 FROM sosyal.takip tk WHERE tk.takipci_id = $1 AND tk.takip_edilen_id = y.sahip_id)`
 	return s.timePage(ctx, condition, cursor, limit, viewerID)
 }
@@ -118,6 +122,7 @@ func (s *PostgresStore) FeedForYou(ctx context.Context, viewerID string, referen
 		  SELECT `+summarySelect+`, `+scoreExpr+` AS puan, y.id AS sira_id
 		  `+summaryFrom+`
 		  WHERE y.gorunurluk = 'herkes' AND y.durum = 'yayinda' AND y.silinme IS NULL
+		    AND `+feedGate+`
 		    AND y.sahip_id <> $1 AND y.olusturma <= $2::timestamptz
 		) s
 		WHERE ($3::float8 IS NULL OR (s.puan, s.sira_id) < ($3::float8, $4::uuid))
