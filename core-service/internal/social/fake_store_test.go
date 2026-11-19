@@ -115,6 +115,16 @@ func (f *fakeStore) GetVisibleProfileByUsername(ctx context.Context, username, _
 	return f.GetProfileByUsername(ctx, username)
 }
 
+func (f *fakeStore) GetVisibleProfile(_ context.Context, userID, _ string) (*ProfileRecord, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if rec, ok := f.profiles[userID]; ok {
+		return rec, nil
+	}
+	return nil, ErrNotFound
+}
+
 func (f *fakeStore) GetProfileByUsername(_ context.Context, username string) (*ProfileRecord, error) {
 	if f.err != nil {
 		return nil, f.err

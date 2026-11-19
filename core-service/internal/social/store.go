@@ -20,6 +20,9 @@ type ProfileStore interface {
 	// gate: a block in either direction or a suspended owner is ErrNotFound,
 	// unless the viewer is the owner.
 	GetVisibleProfileByUsername(ctx context.Context, username, viewerID string) (*ProfileRecord, error)
+	// GetVisibleProfile is GetProfile by user ID behind the same relation
+	// gate; no profile or a gated one is ErrNotFound.
+	GetVisibleProfile(ctx context.Context, userID, viewerID string) (*ProfileRecord, error)
 	// UpsertProfile creates or updates the profile. If another user owns the
 	// username, it returns ErrUsernameTaken.
 	UpsertProfile(ctx context.Context, profile ProfileRecord) (*ProfileRecord, error)
@@ -108,6 +111,19 @@ func (s *PostgresStore) GetVisibleProfileByUsername(ctx context.Context, usernam
 	profile, err := scanProfile(s.pool.QueryRow(ctx,
 		`SELECT `+profileColumns+` FROM sosyal.profil p
 		  WHERE p.kullanici_adi = $1 AND `+relationGate("p.kullanici_id", "$2"), username, viewerID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("could not read the profile: %w", err)
+	}
+	return profile, nil
+}
+
+func (s *PostgresStore) GetVisibleProfile(ctx context.Context, userID, viewerID string) (*ProfileRecord, error) {
+	profile, err := scanProfile(s.pool.QueryRow(ctx,
+		`SELECT `+profileColumns+` FROM sosyal.profil p
+		  WHERE p.kullanici_id = $1 AND `+relationGate("p.kullanici_id", "$2"), userID, viewerID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

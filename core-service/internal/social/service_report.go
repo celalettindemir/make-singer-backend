@@ -32,7 +32,7 @@ type ReportInput struct {
 
 // ReportInsert is a validated report to be written to the store.
 // PublicationID is the publication the target belongs to (for a comment
-// target, the comment's publication).
+// target, the comment's publication); empty for a profile target.
 type ReportInsert struct {
 	ID            string
 	ReporterID    string
@@ -53,7 +53,7 @@ func (s *Service) Report(ctx context.Context, userID string, input ReportInput) 
 	if err != nil {
 		return err
 	}
-	if input.TargetType != TargetPublication && input.TargetType != TargetComment {
+	if input.TargetType != TargetPublication && input.TargetType != TargetComment && input.TargetType != TargetProfile {
 		return invalid(i18n.KeyReportTargetInvalid)
 	}
 	if !reportReasons[input.Reason] {
@@ -69,6 +69,18 @@ func (s *Service) Report(ctx context.Context, userID string, input ReportInput) 
 	targetID, ok := parseID(input.TargetID)
 	if !ok {
 		return ErrNotFound
+	}
+
+	if input.TargetType == TargetProfile {
+		// The target is a user ID; it must exist and pass the relation gate
+		// (no block either way, not suspended). Own profile is accepted.
+		if _, err := s.store.GetVisibleProfile(ctx, targetID, id); err != nil {
+			return err
+		}
+		return s.store.InsertReport(ctx, ReportInsert{
+			ID: uuid.NewString(), ReporterID: id, TargetType: input.TargetType, TargetID: targetID,
+			Reason: input.Reason, Description: description,
+		})
 	}
 
 	pubID := targetID
