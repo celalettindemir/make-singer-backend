@@ -2,6 +2,7 @@ package social
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -366,8 +367,23 @@ func TestModeration_UserModeration_Shape(t *testing.T) {
 	if um, _ = e.mod.UserModeration(ctx, e.owner); len(um.Log) != 50 {
 		t.Fatalf("log length = %d, want 50", len(um.Log))
 	}
-	if _, err := e.mod.UserModeration(ctx, uuid.NewString()); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("unknown user = %v, want ErrNotFound", err)
+	if _, err := e.mod.UserModeration(ctx, "not-a-uuid"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("malformed id = %v, want ErrNotFound", err)
+	}
+}
+
+func TestModeration_UserModeration_EmptyForUnknownUser(t *testing.T) {
+	e := newModEnv(t)
+	um, err := e.mod.UserModeration(context.Background(), uuid.NewString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if um.Suspended != nil || um.Profile != nil || um.ReportsReceived != 0 || um.Removals != 0 || um.Log == nil || len(um.Log) != 0 {
+		t.Fatalf("um = %+v", um)
+	}
+	b, _ := json.Marshal(um)
+	if !strings.Contains(string(b), `"log":[]`) || !strings.Contains(string(b), `"suspended":null`) || !strings.Contains(string(b), `"profile":null`) {
+		t.Fatalf("json = %s", b)
 	}
 }
 

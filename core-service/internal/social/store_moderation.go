@@ -29,8 +29,8 @@ type ModerationStore interface {
 	// Suspend and Unsuspend are idempotent: no change writes no log row.
 	Suspend(ctx context.Context, admin, userID, note string) error
 	Unsuspend(ctx context.Context, admin, userID, note string) error
-	// UserModeration returns the user's record; ErrNotFound when there is
-	// nothing about the user.
+	// UserModeration returns the user's record; a user with no Discover
+	// traces gets the empty view.
 	UserModeration(ctx context.Context, userID string) (*UserModeration, error)
 }
 
@@ -297,9 +297,6 @@ func (s *PostgresStore) UserModeration(ctx context.Context, userID string) (*Use
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
-	}
-	if um.Profile == nil && um.Suspended == nil && len(um.Log) == 0 && um.ReportsReceived == 0 {
-		return nil, ErrNotFound
 	}
 	return um, nil
 }
