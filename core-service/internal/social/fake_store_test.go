@@ -104,6 +104,10 @@ func (f *fakeStore) GetProfile(_ context.Context, id string) (*ProfileRecord, er
 	return rec, nil
 }
 
+func (f *fakeStore) GetVisibleProfileByUsername(ctx context.Context, username, _ string) (*ProfileRecord, error) {
+	return f.GetProfileByUsername(ctx, username)
+}
+
 func (f *fakeStore) GetProfileByUsername(_ context.Context, username string) (*ProfileRecord, error) {
 	if f.err != nil {
 		return nil, f.err
@@ -425,7 +429,7 @@ func (f *fakeStore) ListComments(_ context.Context, _, _ string, cursor *Comment
 	return f.commentItems[:n], nil
 }
 
-func (f *fakeStore) GetComment(_ context.Context, id string) (*CommentRecord, error) {
+func (f *fakeStore) GetComment(_ context.Context, id, _ string) (*CommentRecord, error) {
 	if f.err != nil {
 		return nil, f.err
 	}

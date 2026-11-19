@@ -73,11 +73,11 @@ func (s *Service) Report(ctx context.Context, userID string, input ReportInput) 
 
 	pubID := targetID
 	if input.TargetType == TargetComment {
-		comment, err := s.store.GetComment(ctx, targetID)
+		comment, err := s.store.GetComment(ctx, targetID, id)
 		if err != nil {
 			return err
 		}
-		if comment.Deleted {
+		if comment.Deleted || comment.Removed || comment.AuthorBlocked || comment.AuthorSuspended {
 			return ErrNotFound
 		}
 		pubID = comment.PublicationID

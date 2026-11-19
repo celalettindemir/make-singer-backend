@@ -122,7 +122,7 @@ func (s *Service) ProfilePublications(ctx context.Context, viewerID, username, k
 	if !ValidUsername(username) {
 		return nil, ErrNotFound
 	}
-	profile, err := s.store.GetProfileByUsername(ctx, username)
+	profile, err := s.store.GetVisibleProfileByUsername(ctx, username, id)
 	if err != nil {
 		return nil, err
 	}

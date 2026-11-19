@@ -23,7 +23,7 @@ func (s *Service) SetFollow(ctx context.Context, userID, username string, follow
 	if !ValidUsername(username) {
 		return nil, ErrNotFound
 	}
-	p, err := s.store.GetProfileByUsername(ctx, username)
+	p, err := s.store.GetVisibleProfileByUsername(ctx, username, id)
 	if err != nil {
 		return nil, err
 	}

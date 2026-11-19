@@ -130,7 +130,7 @@ func TestPostgresStore_InsertGetDeleteComment(t *testing.T) {
 		t.Fatalf("without a timestamp = %+v, %v", untimed, err)
 	}
 
-	rec, err := store.GetComment(ctx, id)
+	rec, err := store.GetComment(ctx, id, author)
 	if err != nil || rec.PublicationID != pub || rec.AuthorID != author || rec.PublicationOwnerID != owner || rec.Deleted {
 		t.Fatalf("record = %+v, %v", rec, err)
 	}
@@ -140,10 +140,10 @@ func TestPostgresStore_InsertGetDeleteComment(t *testing.T) {
 	if err := store.DeleteComment(ctx, id); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("delete again: %v", err)
 	}
-	if rec, err := store.GetComment(ctx, id); err != nil || !rec.Deleted {
+	if rec, err := store.GetComment(ctx, id, author); err != nil || !rec.Deleted {
 		t.Fatalf("deleted record = %+v, %v", rec, err)
 	}
-	if _, err := store.GetComment(ctx, uuid.NewString()); !errors.Is(err, ErrNotFound) {
+	if _, err := store.GetComment(ctx, uuid.NewString(), author); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing comment: %v", err)
 	}
 	if _, err := store.InsertComment(ctx, CommentInsert{ID: uuid.NewString(), PublicationID: pub, AuthorID: author, Text: "x", TimeMs: intp(-1)}); err == nil {

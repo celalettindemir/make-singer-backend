@@ -111,7 +111,7 @@ func (s *Service) DeleteComment(ctx context.Context, userID, commentID string) e
 	if !ok {
 		return ErrNotFound
 	}
-	rec, err := s.store.GetComment(ctx, commentUUID)
+	rec, err := s.store.GetComment(ctx, commentUUID, id)
 	if err != nil {
 		return err
 	}
