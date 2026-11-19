@@ -2,6 +2,7 @@ package social
 
 import (
 	"context"
+	"github.com/makeasinger/api/internal/contentfilter"
 	"github.com/makeasinger/api/internal/i18n"
 	"math"
 	"strings"
@@ -69,6 +70,9 @@ func (s *Service) PostComment(ctx context.Context, userID, pubID string, input C
 	}
 	if n := utf8.RuneCountInString(text); n < 1 || n > maxCommentLen {
 		return nil, invalid(i18n.KeyCommentTextLength)
+	}
+	if contentfilter.Default().Offensive(text) {
+		return nil, &ContentError{Field: "metin"}
 	}
 	if input.TimeMs != nil && *input.TimeMs < 0 {
 		return nil, invalid(i18n.KeyCommentTimeNegative)

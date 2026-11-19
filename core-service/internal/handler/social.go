@@ -154,6 +154,11 @@ func socialError(c *fiber.Ctx, err error) error {
 	if errors.Is(err, social.ErrInvalidIdentity) {
 		return response.Unauthorized(c, i18n.KeyUnauthenticated)
 	}
+	var content *social.ContentError
+	if errors.As(err, &content) {
+		return response.Error(c, fiber.StatusUnprocessableEntity, "uygunsuz_icerik", i18n.KeySocialOffensive,
+			fiber.Map{"alan": content.Field})
+	}
 	var v *social.ValidationError
 	if errors.As(err, &v) {
 		return response.Error(c, fiber.StatusUnprocessableEntity, "dogrulama", v.Key, nil, v.Args...)

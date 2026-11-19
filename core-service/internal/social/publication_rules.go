@@ -1,6 +1,7 @@
 package social
 
 import (
+	"github.com/makeasinger/api/internal/contentfilter"
 	"github.com/makeasinger/api/internal/i18n"
 	"regexp"
 	"strings"
@@ -81,6 +82,11 @@ func normalizePublicationRequest(req *PublicationRequest) error {
 	case len(req.Lyrics.Sections) > maxLyricsSections:
 		return invalid(i18n.KeyLyricsTooLong)
 	}
+	if filter := contentfilter.Default(); filter.Offensive(req.Title) {
+		return &ContentError{Field: "baslik"}
+	} else if filter.Offensive(req.Description) {
+		return &ContentError{Field: "aciklama"}
+	}
 	if req.Structure == nil {
 		req.Structure = []StructureItem{}
 	}
@@ -160,6 +166,9 @@ func normalizePatch(patch *PublicationPatch) error {
 		}
 		if containsNUL(text) {
 			return invalid(i18n.KeyDescriptionNUL)
+		}
+		if contentfilter.Default().Offensive(text) {
+			return &ContentError{Field: "aciklama"}
 		}
 		patch.Description = &text
 	}

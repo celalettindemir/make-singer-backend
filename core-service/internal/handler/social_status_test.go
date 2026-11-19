@@ -63,3 +63,16 @@ func TestSocialHandler_SuspendedIs403InBothLanguages(t *testing.T) {
 		}
 	}
 }
+
+func TestSocialHandler_OffensiveContentIs422WithField(t *testing.T) {
+	s := &fakeSocialService{err: &social.ContentError{Field: "metin"}}
+	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodPut, "/api/social/yayinlar/p1/begeni", "")
+	errBody, _ := body["error"].(map[string]any)
+	details, _ := errBody["details"].(map[string]any)
+	if status != http.StatusUnprocessableEntity || errBody["code"] != "uygunsuz_icerik" || details["alan"] != "metin" {
+		t.Fatalf("status=%d body=%v", status, body)
+	}
+	if msg, _ := errBody["message"].(string); msg == "" {
+		t.Fatal("message missing")
+	}
+}

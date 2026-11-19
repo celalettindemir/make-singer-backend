@@ -51,3 +51,10 @@ func (e *ValidationError) Unwrap() error { return ErrValidation }
 func invalid(key i18n.Key, args ...any) error {
 	return &ValidationError{Key: key, Args: args}
 }
+
+// ContentError reports offensive text in a field. Field is the wire name of
+// the field (kullaniciAdi, gorunenAd, bio, baslik, aciklama, metin). It is
+// not an ErrValidation: the HTTP layer maps it to 422 uygunsuz_icerik.
+type ContentError struct{ Field string }
+
+func (e *ContentError) Error() string { return "offensive content in field " + e.Field }

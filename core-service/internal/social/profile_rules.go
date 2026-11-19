@@ -1,6 +1,7 @@
 package social
 
 import (
+	"github.com/makeasinger/api/internal/contentfilter"
 	"github.com/makeasinger/api/internal/i18n"
 	"hash/fnv"
 	"regexp"
@@ -74,6 +75,15 @@ func normalizeProfileInput(input ProfileInput) (ProfileInput, error) {
 	}
 	if utf8.RuneCountInString(input.Bio) > maxBioLen {
 		return input, invalid(i18n.KeyBioLength)
+	}
+	filter := contentfilter.Default()
+	switch {
+	case filter.OffensiveUsername(input.Username):
+		return input, &ContentError{Field: "kullaniciAdi"}
+	case filter.Offensive(input.DisplayName):
+		return input, &ContentError{Field: "gorunenAd"}
+	case filter.Offensive(input.Bio):
+		return input, &ContentError{Field: "bio"}
 	}
 	return input, nil
 }

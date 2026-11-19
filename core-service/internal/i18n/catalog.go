@@ -84,6 +84,7 @@ var (
 	KeySocialBlockLimit       = Key{"social_block_limit"}
 	KeySocialForbidden        = Key{"social_forbidden"}
 	KeySocialSuspended        = Key{"social_suspended"}
+	KeySocialOffensive        = Key{"social_offensive"}
 	KeyTermsVersionInvalid    = Key{"terms_version_invalid"}
 
 	// Credits.
@@ -219,6 +220,7 @@ var catalog = map[Key]texts{
 	KeySocialCommentsDisabled: {"Bu yayının yorumları kapalı.", "Comments are turned off for this publication."},
 	KeySocialForbidden:        {"Bu işlem için yetkin yok.", "You are not allowed to do this."},
 	KeySocialSuspended:        {"Hesabın Keşfet'te askıya alındı.", "Your account is suspended on Discover."},
+	KeySocialOffensive:        {"Bu metin topluluk kurallarına uymayan bir ifade içeriyor.", "This text contains language that breaks the community rules."},
 	KeyTermsVersionInvalid:    {"Koşul sürümü geçersiz.", "The terms version is not valid."},
 
 	KeyInsufficientCredits:  {"Yeterli krediniz yok.", "You do not have enough credits."},
