@@ -35,6 +35,9 @@ type SocialService interface {
 	SetBlock(ctx context.Context, userID, username string, block bool) error
 	Blocked(ctx context.Context, userID, cursor string) (*social.Page[social.BlockedProfile], error)
 
+	Status(ctx context.Context, userID string) (*social.SocialStatus, error)
+	AcceptTerms(ctx context.Context, userID, version string) error
+
 	SetFollow(ctx context.Context, userID, username string, follow bool) (*social.FollowStatus, error)
 	Suggestions(ctx context.Context, userID string) ([]social.ProfileSummary, error)
 
@@ -102,6 +105,9 @@ func (h *SocialHandler) Routes(r fiber.Router, l SocialLimits) {
 	r.Delete("/profiller/:ad/engel", l.Block, h.Unblock)
 	r.Get("/engellenenler", h.Blocked)
 
+	r.Get("/durum", h.Status)
+	r.Post("/kosul-onayi", h.AcceptTerms)
+
 	r.Get("/yayinlar/:id/yorumlar", h.Comments)
 	r.Post("/yayinlar/:id/yorumlar", l.Comment, h.PostComment)
 	r.Delete("/yorumlar/:id", h.DeleteComment)
@@ -136,6 +142,7 @@ var socialErrors = []struct {
 	{social.ErrCommentsDisabled, fiber.StatusForbidden, "yorum_kapali", i18n.KeySocialCommentsDisabled},
 	{social.ErrImportNotPublishable, fiber.StatusUnprocessableEntity, "dogrulama", i18n.KeyImportNotPublishable},
 	{social.ErrForbidden, fiber.StatusForbidden, "yetki", i18n.KeySocialForbidden},
+	{social.ErrSuspended, fiber.StatusForbidden, "kesfet_askida", i18n.KeySocialSuspended},
 }
 
 // socialError turns a service error into the contract body:

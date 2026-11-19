@@ -60,6 +60,9 @@ func (s *Service) PostComment(ctx context.Context, userID, pubID string, input C
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireActive(ctx, id); err != nil {
+		return nil, err
+	}
 	text := strings.TrimSpace(input.Text)
 	if containsNUL(text) {
 		return nil, invalid(i18n.KeyCommentTextNUL)

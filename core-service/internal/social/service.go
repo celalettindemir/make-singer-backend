@@ -89,6 +89,9 @@ func (s *Service) SaveProfile(ctx context.Context, userID string, input ProfileI
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireActive(ctx, id); err != nil {
+		return nil, err
+	}
 	input, err = normalizeProfileInput(input)
 	if err != nil {
 		return nil, err

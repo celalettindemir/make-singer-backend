@@ -39,6 +39,7 @@ type Store interface {
 	LikeStore
 	FollowStore
 	BlockStore
+	ModerationStateStore
 	CommentStore
 	ReportStore
 	CoverStore

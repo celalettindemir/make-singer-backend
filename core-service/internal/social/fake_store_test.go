@@ -79,6 +79,9 @@ type fakeStore struct {
 
 	reports []ReportInsert
 
+	suspended map[string]bool
+	terms     map[string]string
+
 	stemLists map[string][]StemRecord
 
 	previews map[string]*PreviewRecord // slug -> record
@@ -91,6 +94,7 @@ func newFakeStore() *fakeStore {
 		preparations: map[string]*PreparationRecord{},
 		published:    map[string]PreparationResult{},
 		follows:      map[[2]string]bool{},
+		terms:        map[string]string{},
 
 		commentRecords: map[string]*CommentRecord{},
 	}
@@ -516,4 +520,27 @@ func (f *fakeStore) ListBlocked(_ context.Context, _ string, cursor *TimeCursor,
 		return f.blockedList[:limit], nil
 	}
 	return f.blockedList, nil
+}
+
+func (f *fakeStore) IsSuspended(_ context.Context, userID string) (bool, error) {
+	return f.suspended[userID], f.err
+}
+
+func (f *fakeStore) AcceptedTermsVersion(_ context.Context, userID string) (*string, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	v, ok := f.terms[userID]
+	if !ok {
+		return nil, nil
+	}
+	return &v, nil
+}
+
+func (f *fakeStore) AcceptTerms(_ context.Context, userID, version string) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.terms[userID] = version
+	return nil
 }

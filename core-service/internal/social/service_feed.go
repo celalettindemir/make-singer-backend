@@ -140,6 +140,9 @@ func (s *Service) SetLike(ctx context.Context, userID, pubID string, like bool) 
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireActive(ctx, id); err != nil {
+		return nil, err
+	}
 	rec, err := s.visiblePublication(ctx, id, pubID)
 	if err != nil {
 		return nil, err

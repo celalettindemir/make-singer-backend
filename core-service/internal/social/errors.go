@@ -28,6 +28,7 @@ var (
 	ErrBlockLimit       = errors.New("block limit reached")
 	ErrCommentsDisabled = errors.New("comments are disabled for this publication")
 	ErrForbidden        = errors.New("you are not allowed to do this")
+	ErrSuspended        = errors.New("account is suspended from Discover")
 	// ErrImportNotPublishable: works made from an imported track are personal-use only.
 	ErrImportNotPublishable = errors.New("works made from imported tracks cannot be published")
 )

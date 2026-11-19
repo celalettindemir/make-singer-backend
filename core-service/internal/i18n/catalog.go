@@ -83,6 +83,8 @@ var (
 	KeySocialSelfBlock        = Key{"social_self_block"}
 	KeySocialBlockLimit       = Key{"social_block_limit"}
 	KeySocialForbidden        = Key{"social_forbidden"}
+	KeySocialSuspended        = Key{"social_suspended"}
+	KeyTermsVersionInvalid    = Key{"terms_version_invalid"}
 
 	// Credits.
 	KeyInsufficientCredits  = Key{"insufficient_credits"}
@@ -216,6 +218,8 @@ var catalog = map[Key]texts{
 	KeySocialBlockLimit:       {"En fazla 1000 kişiyi engelleyebilirsin.", "You can block at most 1000 people."},
 	KeySocialCommentsDisabled: {"Bu yayının yorumları kapalı.", "Comments are turned off for this publication."},
 	KeySocialForbidden:        {"Bu işlem için yetkin yok.", "You are not allowed to do this."},
+	KeySocialSuspended:        {"Hesabın Keşfet'te askıya alındı.", "Your account is suspended on Discover."},
+	KeyTermsVersionInvalid:    {"Koşul sürümü geçersiz.", "The terms version is not valid."},
 
 	KeyInsufficientCredits:  {"Yeterli krediniz yok.", "You do not have enough credits."},
 	KeyPlanRequired:         {"Kanallar render'ı Pro planı gerektirir.", "The channels render needs the Pro plan."},

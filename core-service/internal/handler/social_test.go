@@ -51,6 +51,8 @@ type fakeSocialService struct {
 	lastBlock    bool
 	blockedPage  *social.Page[social.BlockedProfile]
 	lastReport   social.ReportInput
+	status       *social.SocialStatus
+	lastTerms    string
 }
 
 func (s *fakeSocialService) MyProfile(_ context.Context, userID string) (*social.Profile, error) {
@@ -321,4 +323,14 @@ func (s *fakeSocialService) SetBlock(_ context.Context, userID, username string,
 func (s *fakeSocialService) Blocked(_ context.Context, userID, cursor string) (*social.Page[social.BlockedProfile], error) {
 	s.lastUser, s.lastCursor = userID, cursor
 	return s.blockedPage, s.err
+}
+
+func (s *fakeSocialService) Status(_ context.Context, userID string) (*social.SocialStatus, error) {
+	s.lastUser = userID
+	return s.status, s.err
+}
+
+func (s *fakeSocialService) AcceptTerms(_ context.Context, userID, version string) error {
+	s.lastUser, s.lastTerms = userID, version
+	return s.err
 }

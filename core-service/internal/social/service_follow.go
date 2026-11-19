@@ -20,6 +20,9 @@ func (s *Service) SetFollow(ctx context.Context, userID, username string, follow
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireActive(ctx, id); err != nil {
+		return nil, err
+	}
 	if !ValidUsername(username) {
 		return nil, ErrNotFound
 	}
