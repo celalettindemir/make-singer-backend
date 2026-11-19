@@ -165,16 +165,8 @@ func (s *PostgresStore) GetReportDetail(ctx context.Context, targetType, targetI
 	}
 
 	owner := ModerationOwner{UserID: detail.Group.OwnerUserID, Username: detail.Group.OwnerUsername}
-	if err := s.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM sosyal.askiya_alma WHERE kullanici_id = $1),
-		       (SELECT count(*) FROM sosyal.sikayet r
-		         WHERE (r.hedef_turu = 'profil' AND r.hedef_id = $1)
-		            OR (r.hedef_turu = 'yayin' AND EXISTS (SELECT 1 FROM sosyal.yayin y WHERE y.id = r.hedef_id AND y.sahip_id = $1))
-		            OR (r.hedef_turu = 'yorum' AND EXISTS (SELECT 1 FROM sosyal.yorum c WHERE c.id = r.hedef_id AND c.yazar_id = $1))),
-		       (SELECT count(*) FROM sosyal.moderasyon_kaydi m
-		         WHERE m.hedef_kullanici_id = $1 AND m.eylem IN ('kaldir', 'profil_temizle', 'kullanici_adi_sifirla'))`,
-		owner.UserID).Scan(&owner.Suspended, &owner.ReportsReceived, &owner.Removals); err != nil {
-		return nil, fmt.Errorf("could not read the owner's moderation history: %w", err)
+	if owner.Suspended, owner.ReportsReceived, owner.Removals, err = s.moderationCounts(ctx, owner.UserID); err != nil {
+		return nil, err
 	}
 	detail.Owner = owner
 
@@ -206,4 +198,22 @@ func lyricsText(l Lyrics) string {
 		lines = append(lines, sec.Lines...)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// moderationCounts reads a user's suspension state, the number of reports
+// their content received and the number of removals done on them.
+func (s *PostgresStore) moderationCounts(ctx context.Context, userID string) (suspended bool, received, removals int, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM sosyal.askiya_alma WHERE kullanici_id = $1),
+		       (SELECT count(*) FROM sosyal.sikayet r
+		         WHERE (r.hedef_turu = 'profil' AND r.hedef_id = $1)
+		            OR (r.hedef_turu = 'yayin' AND EXISTS (SELECT 1 FROM sosyal.yayin y WHERE y.id = r.hedef_id AND y.sahip_id = $1))
+		            OR (r.hedef_turu = 'yorum' AND EXISTS (SELECT 1 FROM sosyal.yorum c WHERE c.id = r.hedef_id AND c.yazar_id = $1))),
+		       (SELECT count(*) FROM sosyal.moderasyon_kaydi m
+		         WHERE m.hedef_kullanici_id = $1 AND m.eylem IN ('kaldir', 'profil_temizle', 'kullanici_adi_sifirla'))`,
+		userID).Scan(&suspended, &received, &removals)
+	if err != nil {
+		return false, 0, 0, fmt.Errorf("could not read the owner's moderation history: %w", err)
+	}
+	return suspended, received, removals, nil
 }

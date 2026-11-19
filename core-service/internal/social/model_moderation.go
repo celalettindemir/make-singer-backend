@@ -77,3 +77,37 @@ type ReportDetail struct {
 	Owner       ModerationOwner      `json:"owner"`
 	Reports     []ReportEntry        `json:"reports"`
 }
+
+// ReportGroupPage is GET /reports: a page of groups plus the open-group
+// count, which is set for both tabs.
+type ReportGroupPage struct {
+	Groups     []ReportGroup `json:"groups"`
+	OpenCount  int           `json:"openCount"`
+	NextCursor *string       `json:"nextCursor"`
+}
+
+// Suspension is the suspension of a user (admin contract UserModeration.suspended).
+type Suspension struct {
+	Since time.Time `json:"since"`
+	By    string    `json:"by"`
+	Note  string    `json:"note"`
+}
+
+// ModerationLogEntry is one moderation record about a user.
+type ModerationLogEntry struct {
+	Action     string    `json:"action"`
+	By         string    `json:"by"`
+	Note       string    `json:"note"`
+	TargetType *string   `json:"targetType,omitempty"`
+	TargetID   *string   `json:"targetId,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
+}
+
+// UserModeration is one user's moderation record (admin contract).
+type UserModeration struct {
+	Suspended       *Suspension          `json:"suspended"`
+	Profile         *ReportedProfile     `json:"profile"`
+	ReportsReceived int                  `json:"reportsReceived"`
+	Removals        int                  `json:"removals"`
+	Log             []ModerationLogEntry `json:"log"`
+}

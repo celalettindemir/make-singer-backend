@@ -29,6 +29,10 @@ var (
 	ErrCommentsDisabled = errors.New("comments are disabled for this publication")
 	ErrForbidden        = errors.New("you are not allowed to do this")
 	ErrSuspended        = errors.New("account is suspended from Discover")
+	// Admin moderation conflicts (409 NO_OPEN_REPORTS, TARGET_PRESENT, TARGET_DELETED).
+	ErrNoOpenReports = errors.New("no open reports on the target")
+	ErrTargetPresent = errors.New("the target still exists")
+	ErrTargetDeleted = errors.New("the target was deleted")
 	// ErrImportNotPublishable: works made from an imported track are personal-use only.
 	ErrImportNotPublishable = errors.New("works made from imported tracks cannot be published")
 )

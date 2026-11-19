@@ -239,7 +239,9 @@ func TestDeleteUserTraces_RemovesModerationRows(t *testing.T) {
 	s := setupTraceScenario(t, store)
 	other := uuid.NewString()
 	logID := uuid.NewString()
+	profileLogID := uuid.NewString()
 	for _, query := range []string{
+		`INSERT INTO sosyal.moderasyon_kaydi (id, admin_eposta, eylem, hedef_turu, hedef_id, hedef_kullanici_id) VALUES ('` + profileLogID + `', 'a@b.c', 'profil_temizle', 'profil', '` + s.leaving + `', '` + s.leaving + `')`,
 		`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ('` + s.leaving + `', '` + other + `')`,
 		`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ('` + other + `', '` + s.leaving + `')`,
 		`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ('` + other + `', '` + s.staying + `')`,
@@ -277,6 +279,10 @@ func TestDeleteUserTraces_RemovesModerationRows(t *testing.T) {
 	var target *string
 	if err := store.pool.QueryRow(ctx, `SELECT hedef_kullanici_id::text FROM sosyal.moderasyon_kaydi WHERE id = $1`, logID).Scan(&target); err != nil || target != nil {
 		t.Fatalf("the log row must stay with a NULL target: %v %v", target, err)
+	}
+	var profileTarget *string
+	if err := store.pool.QueryRow(ctx, `SELECT hedef_id::text FROM sosyal.moderasyon_kaydi WHERE id = $1`, profileLogID).Scan(&profileTarget); err != nil || profileTarget != nil {
+		t.Fatalf("a profile log row must lose hedef_id too: %v %v", profileTarget, err)
 	}
 	if n := count(`SELECT count(*) FROM sosyal.sikayet WHERE hedef_turu = 'profil' AND hedef_id = $1`, s.leaving); n != 0 {
 		t.Fatalf("%d profile reports on the deleted user remain", n)
