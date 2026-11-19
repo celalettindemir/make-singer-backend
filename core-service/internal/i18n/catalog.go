@@ -93,6 +93,9 @@ var (
 	KeyAdminRequired        = Key{"admin_required"}
 	KeyAdminNotFound        = Key{"admin_not_found"}
 	KeyCampaignNotActive    = Key{"campaign_not_active"}
+	KeyNoOpenReports        = Key{"no_open_reports"}
+	KeyTargetPresent        = Key{"target_present"}
+	KeyTargetDeleted        = Key{"target_deleted"}
 	KeyBalanceTooLow        = Key{"balance_too_low"}
 	KeyPurchaseInvalid      = Key{"purchase_invalid"}
 	KeyPurchaseOwnedByOther = Key{"purchase_owned_by_other"}
@@ -228,6 +231,9 @@ var catalog = map[Key]texts{
 	KeyAdminRequired:        {"Bu alan yalnızca yöneticilere açıktır.", "This area is for administrators only."},
 	KeyAdminNotFound:        {"Kampanya ya da kullanıcı bulunamadı.", "No such campaign or user."},
 	KeyCampaignNotActive:    {"Kampanya etkin değil.", "The campaign is not active."},
+	KeyNoOpenReports:        {"Hedefte açık şikâyet yok.", "The target has no open reports."},
+	KeyTargetPresent:        {"Hedef hâlâ duruyor.", "The target still exists."},
+	KeyTargetDeleted:        {"Hedef sahibi tarafından silinmiş.", "The owner deleted the target."},
 	KeyBalanceTooLow:        {"Bakiye, düşülecek tutardan az.", "The balance is lower than the amount to take away."},
 	KeyPurchaseInvalid:      {"Satın alma doğrulanamadı.", "The purchase could not be verified."},
 	KeyPurchaseOwnedByOther: {"Bu satın alma başka bir hesaba ait.", "This purchase belongs to another account."},

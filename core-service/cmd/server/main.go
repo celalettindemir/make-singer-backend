@@ -460,7 +460,8 @@ func main() {
 		middleware.AdminGate(identityServer, cfg.Admin.Emails))
 	if adminRoutes != nil {
 		admin := credit.NewAdmin(creditStore, creditStore, identity.NewDirectory(creditPool), time.Now)
-		handler.NewAdminHandler(campaigns, admin).WithLyricsProvider(lyricsSelector).Routes(adminRoutes)
+		handler.NewAdminHandler(campaigns, admin).WithLyricsProvider(lyricsSelector).
+			WithModeration(social.NewModeration(socialStore, storage, &cfg.R2)).Routes(adminRoutes)
 	}
 
 	// API routes
