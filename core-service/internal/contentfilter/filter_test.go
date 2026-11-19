@@ -7,7 +7,7 @@ import (
 
 func TestFilter_TurkishCaseAndInnocentWords(t *testing.T) {
 	f := Default()
-	for _, text := range []string{"SİKTİR", "s1ktir", "siiiiktir", "orospu çocuğu", "Orospunun", "fuck you", "putain"} {
+	for _, text := range []string{"SİKTİR", "s1ktir", "siiiiktir", "SIKTIR", "SIKERIM", "SIKEYIM", "SIKTIRGIT", "orospu çocuğu", "Orospunun", "fuck you", "putain"} {
 		if !f.Offensive(text) {
 			t.Errorf("%q should be rejected", text)
 		}
