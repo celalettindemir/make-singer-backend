@@ -64,15 +64,17 @@ func newFilter(sources ...string) *Filter {
 			if len(parts) != 1 {
 				continue
 			}
-			for _, form := range variants(parts[0]) {
-				if prefix {
-					f.prefixes[form] = struct{}{}
-					if n := len(form); n > f.maxRoot {
-						f.maxRoot = n
-					}
-				} else {
-					f.words[form] = struct{}{}
+			// Entries are registered as written (runs of 3+ cut to 2); the
+			// to-1 variant applies to the input only, otherwise "coon"
+			// would block the ordinary word "con".
+			form := collapse(parts[0], 2)
+			if prefix {
+				f.prefixes[form] = struct{}{}
+				if n := len(form); n > f.maxRoot {
+					f.maxRoot = n
 				}
+			} else {
+				f.words[form] = struct{}{}
 			}
 		}
 	}

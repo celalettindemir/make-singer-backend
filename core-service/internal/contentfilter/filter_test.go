@@ -12,7 +12,7 @@ func TestFilter_TurkishCaseAndInnocentWords(t *testing.T) {
 			t.Errorf("%q should be rejected", text)
 		}
 	}
-	for _, text := range []string{"Şikâyet ettim", "sikke koleksiyonu", "ambulans geldi", "amca", "classic", "Scunthorpe", "assistant", "sıkıntı", ""} {
+	for _, text := range []string{"Şikâyet ettim", "sikke koleksiyonu", "ambulans geldi", "amca", "classic", "Scunthorpe", "assistant", "sıkıntı", "pros and cons", "con", "jugs", "pon", "my pic", "bok", "Dick", ""} {
 		if f.Offensive(text) {
 			t.Errorf("%q should pass", text)
 		}
