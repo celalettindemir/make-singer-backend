@@ -121,8 +121,8 @@ func upstreamCallbackURL(t *testing.T, b *fedBrowser, provider, requestID string
 // Happy paths
 // ---------------------------------------------------------------------
 
-// End to end: /authorize -> /giris -> Google button ->
-// /federasyon/google/baslat -> fake Google -> /federasyon/google/geri
+// End to end: /authorize -> /login -> Google button ->
+// /federation/google/start -> fake Google -> /federation/google/callback
 // -> /authorize/callback -> code -> /oauth/token -> access + id + refresh
 //
 // It runs with a real net/http listener and a COOKIE JAR; the cookie
@@ -252,7 +252,7 @@ func TestE2E_AppleLoginFormPost(t *testing.T) {
 			upstreamURL.Query().Get("response_mode"))
 	}
 	// To be carried on a cross-site POST the federation cookie must be
-	// SameSite=None and its surface must be limited to /federasyon.
+	// SameSite=None and its surface must be limited to /federation.
 	cookie := start.fedCookie()
 	if cookie == nil {
 		t.Fatal("start did not write the federation cookie")
@@ -260,8 +260,8 @@ func TestE2E_AppleLoginFormPost(t *testing.T) {
 	if cookie.SameSite != http.SameSiteNoneMode {
 		t.Errorf("federation cookie SameSite = %v, want None", cookie.SameSite)
 	}
-	if cookie.Path != "/federasyon" {
-		t.Errorf("federation cookie Path = %q, want /federasyon", cookie.Path)
+	if cookie.Path != "/federation" {
+		t.Errorf("federation cookie Path = %q, want /federation", cookie.Path)
 	}
 
 	// The rest of the flow: the fake Apple POSTs to US with form_post.
@@ -372,7 +372,7 @@ func TestE2E_AppleSecondLoginWithoutEmail(t *testing.T) {
 // flow must NOT BE COMPLETED for the attacker's account.
 //
 // WHY THE VICTIM ALSO RUNS THEIR OWN FEDERATION LEG: if the victim only
-// did /authorize, the victim would have NO kimlik_fed cookie AT ALL and the
+// did /authorize, the victim would have NO auth_federation cookie AT ALL and the
 // rejection would come from the "NO cookie" branch -- i.e. this test would
 // measure the SAME mechanism as TestAttack_CallbackWithoutCookieRejected,
 // and the cookie VALUE comparison (subtle.ConstantTimeCompare, see
@@ -395,7 +395,7 @@ func TestAttack_FlowFromOtherBrowserCannotComplete(t *testing.T) {
 	callbackURL := upstreamCallbackURL(t, attacker, providerGoogle, attackerRequest)
 
 	// PRECONDITION 2: the victim started THEIR OWN federation leg, i.e. there is
-	// a kimlik_fed cookie in the victim's browser too.
+	// a auth_federation cookie in the victim's browser too.
 	victimStart := victim.StartFederation(t, providerGoogle, victimRequest)
 	if victimStart.Status != http.StatusFound {
 		t.Fatalf("victim's start status = %d, want 302", victimStart.Status)
@@ -630,7 +630,7 @@ func TestAttack_EmailBasedTakeoverBlocked(t *testing.T) {
 
 	// 3) The link page must appear: a password MUST BE ASKED.
 	body := resp.Body()
-	if !strings.Contains(body, `name="beklemeID"`) {
+	if !strings.Contains(body, `name="pendingID"`) {
 		t.Fatalf("link form did not appear; status %d, body: %s", resp.Status, body)
 	}
 	if !strings.Contains(body, `type="password"`) {

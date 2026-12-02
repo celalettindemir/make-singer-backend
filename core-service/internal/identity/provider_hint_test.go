@@ -56,7 +56,7 @@ func redirectTarget(t *testing.T, resp *responseRecord) *url.URL {
 
 // A configured provider hint: /authorize goes STRAIGHT to the federation
 // start, and the whole flow completes to a code and a token without ever
-// rendering /giris.
+// rendering /login.
 func TestProviderHint_ConfiguredGoesStraightToFederation(t *testing.T) {
 	const email = "ipucu-kullanici@ornek.com"
 	env := setupFlowEnv(t, fakeOPConfig{

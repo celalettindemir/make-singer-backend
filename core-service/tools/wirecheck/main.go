@@ -37,10 +37,10 @@ var assets = map[string]string{
 	"kimlik-migration-001":    "internal/identity/migrations/001_kullanici.sql",
 	"kimlik-migration-002":    "internal/identity/migrations/002_refresh_indeks.sql",
 	"kimlik-migration-003":    "internal/identity/migrations/003_federe_kimlik.sql",
-	"kimlik-template-baglama": "internal/identity/sablonlar/baglama.html",
-	"kimlik-template-cakisma": "internal/identity/sablonlar/cakisma.html",
-	"kimlik-template-giris":   "internal/identity/sablonlar/giris.html",
-	"kimlik-template-kayit":   "internal/identity/sablonlar/kayit.html",
+	"kimlik-template-baglama": "internal/identity/templates/link.html",
+	"kimlik-template-cakisma": "internal/identity/templates/conflict.html",
+	"kimlik-template-giris":   "internal/identity/templates/login.html",
+	"kimlik-template-kayit":   "internal/identity/templates/signup.html",
 	"kredi-migration-001":     "internal/credit/migrations/001_kredi.sql",
 	"uretim-migration-001":    "internal/jobs/migrations/001_isler.sql",
 	"uretim-migration-002":    "internal/jobs/migrations/002_ses_araligi.sql",
@@ -63,7 +63,7 @@ var assets = map[string]string{
 var assetGlobs = []string{
 	"internal/*/lists/*.txt",
 	"internal/*/migrations/*.sql",
-	"internal/*/sablonlar/*",
+	"internal/*/templates/*",
 }
 
 // skipDirs are not scanned (relative to core-service/).

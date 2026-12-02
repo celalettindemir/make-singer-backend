@@ -192,7 +192,7 @@ func Start(ctx context.Context, cfg *config.AuthConfig, rdb *redis.Client, env s
 
 	federatedStore := NewPostgresFederatedStore(pool)
 
-	// Rate limit: for POST /giris and POST /kayit. If it cannot be set up
+	// Rate limit: for POST /login and POST /signup. If it cannot be set up
 	// Start RETURNS AN ERROR (fail-closed): coming up with a login endpoint
 	// that has no limit means both unlimited brute force and a CPU DoS
 	// surface that also takes down the main API. See ratelimit.go.
@@ -449,8 +449,8 @@ func setupFederation(
 // surface -- no button but a callable endpoint, or a button but no
 // endpoint -- leads the user into error in both directions. When they are
 // mounted, the path priorities follow the rule above:
-// "/federasyon/{saglayici}/baslat", "/federasyon/{saglayici}/geri" and
-// "/baglama" are exact path patterns and beat the "/" subtree pattern.
+// "/federation/{provider}/start", "/federation/{provider}/callback" and
+// "/link" are exact path patterns and beat the "/" subtree pattern.
 func buildMux(
 	provider *op.Provider,
 	userStore UserStore,
@@ -464,7 +464,7 @@ func buildMux(
 ) *http.ServeMux {
 	mux := http.NewServeMux()
 
-	// Mounts the /giris and /kayit pages. The POST handlers are wrapped with
+	// Mounts the /login and /signup pages. The POST handlers are wrapped with
 	// op.NewIssuerInterceptor: the interceptor puts the issuer into the
 	// request context and authCallback (op.AuthCallbackURL) reads it from
 	// there. Mounting without wrapping breaks the flow at the redirect
@@ -524,8 +524,8 @@ func buildMux(
 	// not the validator.
 	//
 	// WrapAuthorize: the cookie binding is set up ONLY here, for the browser
-	// that STARTED the request (see Pages.WrapAuthorize). GET /giris and
-	// GET /kayit no longer MINT a binding.
+	// that STARTED the request (see Pages.WrapAuthorize). GET /login and
+	// GET /signup no longer MINT a binding.
 	enforcer := &pkceEnforcer{Provider: provider}
 	mux.Handle(authorizePath, interceptor.Handler(pages.WrapAuthorize(http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {

@@ -58,7 +58,7 @@ type AuthRequest struct {
 	// hint: it is neither used as the request ID nor does it affect Done().
 	// Using it as the request ID would let two concurrent flows overwrite the
 	// same Redis key.
-	HintSubject string `json:"IpucuSubject"`
+	HintSubject string `json:"hintSubject"`
 
 	// Filled in when login completes.
 	Subject  string
@@ -150,16 +150,16 @@ func (a *AuthRequest) Done() bool {
 //
 // Key scheme:
 //
-//	kimlik:istek:<id>   -> JSON, TTL 10 minutes  (until login completes)
-//	kimlik:kod:<code>   -> request id, TTL 60 seconds
+//	auth:request:<id>   -> JSON, TTL 10 minutes  (until login completes)
+//	auth:code:<code>   -> request id, TTL 60 seconds
 type RequestStore struct {
 	rdb *redis.Client
 }
 
 func NewRequestStore(rdb *redis.Client) *RequestStore { return &RequestStore{rdb: rdb} }
 
-func requestKey(id string) string { return "kimlik:istek:" + id }
-func codeKey(code string) string  { return "kimlik:kod:" + code }
+func requestKey(id string) string { return "auth:request:" + id }
+func codeKey(code string) string  { return "auth:code:" + code }
 
 // Create turns the incoming authorization request into an AuthRequest and
 // writes it to Redis. The request ID is ALWAYS generated here: the userID
@@ -298,7 +298,7 @@ func (d *RequestStore) MarkDone(ctx context.Context, id string, userID string, a
 // SAME TTL: a binding outliving the request is meaningless, and one with a
 // shorter life breaks the flow midway.
 
-func sessionKey(session string) string { return "kimlik:oturum:" + session }
+func sessionKey(session string) string { return "auth:session:" + session }
 
 var _ SessionStore = (*RequestStore)(nil)
 

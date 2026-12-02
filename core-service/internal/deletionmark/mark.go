@@ -11,7 +11,7 @@ import (
 )
 
 // prefix is the Redis key prefix of the deleted-account marker.
-const prefix = "kimlik:silindi:"
+const prefix = "auth:deleted:"
 
 // TTL is the marker's lifetime, equal to the job record (job:{id}) lifetime.
 // Any job that is queued or running when the deletion happens sees that its

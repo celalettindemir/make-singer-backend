@@ -53,7 +53,7 @@ func TestUpstream_AuthorizeURLGoogle(t *testing.T) {
 		Scopes:       []string{"openid", "email", "profile"},
 		SupportsPKCE: true,
 	}
-	u, err := url.Parse(y.AuthorizeURL("st", "nn", "dogrulayici-en-az-43-karakter-olmali-ki-gecerli-olsun", "https://biz/federasyon/google/geri"))
+	u, err := url.Parse(y.AuthorizeURL("st", "nn", "dogrulayici-en-az-43-karakter-olmali-ki-gecerli-olsun", "https://biz/federation/google/callback"))
 	if err != nil {
 		t.Fatalf("could not parse URL: %v", err)
 	}
@@ -64,7 +64,7 @@ func TestUpstream_AuthorizeURLGoogle(t *testing.T) {
 		"scope":                 "openid email profile",
 		"state":                 "st",
 		"nonce":                 "nn",
-		"redirect_uri":          "https://biz/federasyon/google/geri",
+		"redirect_uri":          "https://biz/federation/google/callback",
 		"code_challenge_method": "S256",
 	} {
 		if q.Get(field) != want {
@@ -89,7 +89,7 @@ func TestUpstream_AuthorizeURLAppleOmitsPKCE(t *testing.T) {
 		Scopes:       []string{"openid", "email", "name"},
 		SupportsPKCE: false, FormPost: true,
 	}
-	u, _ := url.Parse(y.AuthorizeURL("st", "nn", "dogrulayici", "https://biz/federasyon/apple/geri"))
+	u, _ := url.Parse(y.AuthorizeURL("st", "nn", "dogrulayici", "https://biz/federation/apple/callback"))
 	q := u.Query()
 	if q.Get("code_challenge") != "" || q.Get("code_challenge_method") != "" {
 		t.Error("a PKCE parameter was sent to Apple")

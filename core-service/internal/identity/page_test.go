@@ -129,7 +129,7 @@ var csrfPattern = regexp.MustCompile(`name="csrf" value="([^"]*)"`)
 // authRequestID to the CALLING browser and returns the cookie.
 //
 // In production ONLY /authorize does this (Pages.WrapAuthorize);
-// GET /giris and GET /kayit DO NOT MINT a binding. The tests take that path
+// GET /login and GET /signup DO NOT MINT a binding. The tests take that path
 // too: first the binding, then the form.
 func bindTestSession(t *testing.T, env *pagesEnv, id string, existing *http.Cookie) *http.Cookie {
 	t.Helper()
@@ -173,7 +173,7 @@ func showForm(t *testing.T, env *pagesEnv, path, id string, cookie *http.Cookie)
 	return matches[1]
 }
 
-// formRequest calls GET /giris or GET /kayit with the given cookie (may be
+// formRequest calls GET /login or GET /signup with the given cookie (may be
 // nil).
 func formRequest(env *pagesEnv, path, id string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
@@ -213,7 +213,7 @@ func TestLogin_ShowsForm(t *testing.T) {
 		t.Fatalf("status = %d, want 200", w.Code)
 	}
 	body := w.Body.String()
-	for _, want := range []string{`name="eposta"`, `name="sifre"`, `name="authRequestID"`, `name="csrf"`, "abc"} {
+	for _, want := range []string{`name="email"`, `name="password"`, `name="authRequestID"`, `name="csrf"`, "abc"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page does not contain %q", want)
 		}
@@ -265,7 +265,7 @@ func TestWrapAuthorize_SetsSessionCookie(t *testing.T) {
 	}
 }
 
-// C1 (re-review finding): GET /giris and GET /kayit DO NOT MINT a binding.
+// C1 (re-review finding): GET /login and GET /signup DO NOT MINT a binding.
 // On a GET that comes without a binding (or with a cookie bound to another
 // id) the form is NOT EVEN shown. This closes the root of the exploit
 // "the attacker gets a binding in their own browser and sends the link to
@@ -407,7 +407,7 @@ func TestLogin_MissingAuthRequestIDRejected(t *testing.T) {
 	}
 }
 
-// C1: if there is NO cookie POST /giris is rejected and the user store is
+// C1: if there is NO cookie POST /login is rejected and the user store is
 // NEVER TOUCHED (i.e. password verification is not reached).
 func TestLogin_NoCookieRejectedBeforePasswordCheck(t *testing.T) {
 	env := newTestPages(t)
@@ -417,7 +417,7 @@ func TestLogin_NoCookieRejectedBeforePasswordCheck(t *testing.T) {
 	beforeByEmail, beforeCreate := env.users.counts()
 
 	form := url.Values{
-		"eposta": {"kurban@ornek.com"}, "sifre": {"dogruSifre12"},
+		"email": {"kurban@ornek.com"}, "password": {"dogruSifre12"},
 		"authRequestID": {"abc"}, fieldCSRF: {"ne-olursa"},
 	}
 	w := postForm(env, pathLogin, form, nil)
@@ -449,7 +449,7 @@ func TestLogin_OtherAuthRequestIDRejected(t *testing.T) {
 
 	// With the same cookie, try to complete ANOTHER auth request (istek-A).
 	form := url.Values{
-		"eposta": {"kurban@ornek.com"}, "sifre": {"dogruSifre12"},
+		"email": {"kurban@ornek.com"}, "password": {"dogruSifre12"},
 		"authRequestID": {"istek-A"}, fieldCSRF: {csrfB},
 	}
 	w := postForm(env, pathLogin, form, cookieB)
@@ -469,7 +469,7 @@ func TestLogin_OtherAuthRequestIDRejected(t *testing.T) {
 func TestLogin_ForgedCookieRejected(t *testing.T) {
 	env := newTestPages(t)
 	form := url.Values{
-		"eposta": {"a@ornek.com"}, "sifre": {"x"},
+		"email": {"a@ornek.com"}, "password": {"x"},
 		"authRequestID": {"abc"}, fieldCSRF: {"y"},
 	}
 	w := postForm(env, pathLogin, form, &http.Cookie{Name: cookieNameSession, Value: "uydurma-deger"})
@@ -497,7 +497,7 @@ func TestLogin_MissingOrWrongCSRFRejected(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			beforeByEmail, _ := env.users.counts()
 			form := url.Values{
-				"eposta": {"kurban@ornek.com"}, "sifre": {"dogruSifre12"},
+				"email": {"kurban@ornek.com"}, "password": {"dogruSifre12"},
 				"authRequestID": {"istek-1"}, fieldCSRF: {d.token},
 			}
 			w := postForm(env, pathLogin, form, cookie)
@@ -521,7 +521,7 @@ func TestLogin_ValidCookieWorks(t *testing.T) {
 	}
 	cookie, csrf := openForm(t, env, pathLogin, "istek-1")
 	form := url.Values{
-		"eposta": {"kurban@ornek.com"}, "sifre": {"dogruSifre12"},
+		"email": {"kurban@ornek.com"}, "password": {"dogruSifre12"},
 		"authRequestID": {"istek-1"}, fieldCSRF: {csrf},
 	}
 	w := postForm(env, pathLogin, form, cookie)
@@ -543,8 +543,8 @@ func TestLogin_ValidCookieWorks(t *testing.T) {
 func TestSignup_NoCookieRejectedNoUserCreated(t *testing.T) {
 	env := newTestPages(t)
 	form := url.Values{
-		"eposta": {"yeni@ornek.com"}, "ad": {"Yeni"},
-		"sifre": {"uzunSifre123"}, "authRequestID": {"abc"}, fieldCSRF: {"x"},
+		"email": {"yeni@ornek.com"}, "name": {"Yeni"},
+		"password": {"uzunSifre123"}, "authRequestID": {"abc"}, fieldCSRF: {"x"},
 	}
 	w := postForm(env, pathSignup, form, nil)
 	if w.Code != http.StatusForbidden {
@@ -566,7 +566,7 @@ func TestSignup_SecondSignupKeepsSubject(t *testing.T) {
 	signUp := func(email string) *httptest.ResponseRecorder {
 		cookie, csrf := openForm(t, env, pathSignup, id)
 		form := url.Values{
-			"eposta": {email}, "ad": {"K"}, "sifre": {"uzunSifre123"},
+			"email": {email}, "name": {"K"}, "password": {"uzunSifre123"},
 			"authRequestID": {id}, fieldCSRF: {csrf},
 		}
 		return postForm(env, pathSignup, form, cookie)
@@ -610,7 +610,7 @@ func TestLogin_FailureDoesNotRevealUserExistence(t *testing.T) {
 
 	tryLogin := func() *httptest.ResponseRecorder {
 		form := url.Values{
-			"eposta": {email}, "sifre": {"yanlis"},
+			"email": {email}, "password": {"yanlis"},
 			"authRequestID": {"istek-1"}, fieldCSRF: {csrf},
 		}
 		return postForm(env, pathLogin, form, cookie)
@@ -670,7 +670,7 @@ func TestLogin_EchoedEmailEscaped(t *testing.T) {
 	cookie, csrf := openForm(t, env, pathLogin, "istek-1")
 	bad := `"><script>alert(1)</script>`
 	form := url.Values{
-		"eposta": {bad}, "sifre": {"yanlis"},
+		"email": {bad}, "password": {"yanlis"},
 		"authRequestID": {"istek-1"}, fieldCSRF: {csrf},
 	}
 	w := postForm(env, pathLogin, form, cookie)
@@ -697,7 +697,7 @@ func TestSignup_ShowsForm(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d", w.Code)
 	}
-	for _, want := range []string{`name="eposta"`, `name="sifre"`, `name="ad"`, `name="csrf"`} {
+	for _, want := range []string{`name="email"`, `name="password"`, `name="name"`, `name="csrf"`} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("page does not contain %q", want)
 		}
@@ -713,8 +713,8 @@ func TestSignup_EmailInUse(t *testing.T) {
 	}
 	cookie, csrf := openForm(t, env, pathSignup, "istek-1")
 	form := url.Values{
-		"eposta": {"var@ornek.com"}, "ad": {"Yeni"},
-		"sifre": {"baskaSifre12"}, "authRequestID": {"istek-1"}, fieldCSRF: {csrf},
+		"email": {"var@ornek.com"}, "name": {"Yeni"},
+		"password": {"baskaSifre12"}, "authRequestID": {"istek-1"}, fieldCSRF: {csrf},
 	}
 	w := postForm(env, pathSignup, form, cookie)
 	if w.Code != http.StatusConflict {
@@ -829,9 +829,9 @@ func TestLogin_WorksAfterSignupWithPaddedEmail(t *testing.T) {
 	w := postForm(env, pathSignup, url.Values{
 		"authRequestID": {"istek-kayit"},
 		fieldCSRF:       {csrf},
-		"eposta":        {padded},
-		"ad":            {"Bosluk Kullanici"},
-		"sifre":         {password},
+		"email":         {padded},
+		"name":          {"Bosluk Kullanici"},
+		"password":      {password},
 	}, cookie)
 	if w.Code != http.StatusFound {
 		t.Fatalf("signup status = %d, want 302 (body: %s)", w.Code, w.Body.String())
@@ -854,8 +854,8 @@ func TestLogin_WorksAfterSignupWithPaddedEmail(t *testing.T) {
 			w := postForm(env, pathLogin, url.Values{
 				"authRequestID": {id},
 				fieldCSRF:       {csrf},
-				"eposta":        {input},
-				"sifre":         {password},
+				"email":         {input},
+				"password":      {password},
 			}, cookie)
 			if w.Code != http.StatusFound {
 				t.Errorf("sign-in status = %d, want 302 (body: %s)", w.Code, w.Body.String())
@@ -870,8 +870,8 @@ func TestLogin_WorksAfterSignupWithPaddedEmail(t *testing.T) {
 	w = postForm(env, pathLogin, url.Values{
 		"authRequestID": {"istek-yanlis"},
 		fieldCSRF:       {csrf},
-		"eposta":        {padded},
-		"sifre":         {"yanlisSifre12"},
+		"email":         {padded},
+		"password":      {"yanlisSifre12"},
 	}, cookie)
 	if w.Code != http.StatusUnauthorized {
 		t.Errorf("wrong password status = %d, want 401", w.Code)
@@ -917,7 +917,7 @@ func isBound(t *testing.T, env *pagesEnv, session, id string) bool {
 // LOGIN-CSRF: an /authorize that comes by cross-site navigation DOES NOT ADD
 // A NEW BINDING to the victim's EXISTING cookie. The request the attacker
 // prepared (carrying their own PKCE challenge) cannot enter the victim's set;
-// the victim cannot do GET /giris with that id (403) and the request CANNOT
+// the victim cannot do GET /login with that id (403) and the request CANNOT
 // BE COMPLETED.
 func TestWrapAuthorize_CrossSiteAddsNoBinding(t *testing.T) {
 	env := newTestPages(t)
@@ -943,7 +943,7 @@ func TestWrapAuthorize_CrossSiteAddsNoBinding(t *testing.T) {
 	}
 	// The victim cannot open the form with that id: 403.
 	if g := formRequest(env, pathLogin, "saldirgan-1", victimCookie); g.Code != http.StatusForbidden {
-		t.Fatalf("GET /giris status for the injected id = %d, want 403", g.Code)
+		t.Fatalf("GET /login status for the injected id = %d, want 403", g.Code)
 	}
 	// The victim's EXISTING binding must NOT BE BROKEN (we did not turn it into a DoS).
 	if !isBound(t, env, victimCookie.Value, "mesru-1") {
@@ -1005,7 +1005,7 @@ func TestLogin_ShowsOnlyConfiguredProviders(t *testing.T) {
 		t.Fatalf("status = %d, want 200", w.Code)
 	}
 	body := w.Body.String()
-	if !strings.Contains(body, "/federasyon/google/baslat") {
+	if !strings.Contains(body, "/federation/google/start") {
 		t.Errorf("no configured google button:\n%s", body)
 	}
 	if !strings.Contains(body, "Google ile giris yap") {
@@ -1031,7 +1031,7 @@ func TestLogin_ButtonCarriesAuthRequestID(t *testing.T) {
 		t.Fatalf("status = %d, want 200", w.Code)
 	}
 	body := w.Body.String()
-	pattern := regexp.MustCompile(`href="(/federasyon/google/baslat[^"]*)"`)
+	pattern := regexp.MustCompile(`href="(/federation/google/start[^"]*)"`)
 	matches := pattern.FindStringSubmatch(body)
 	if matches == nil {
 		t.Fatalf("google button link was not found:\n%s", body)

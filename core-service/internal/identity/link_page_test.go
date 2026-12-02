@@ -36,7 +36,7 @@ func buildClaims(sub, email string, verified bool) *auth.Claims {
 
 // bindSession imitates what the /authorize leg does: it binds the given
 // authRequestID to a browser and returns that browser's session cookie. The
-// /baglama page requires the SAME session binding as Phase 1's login page.
+// /link page requires the SAME session binding as Phase 1's login page.
 func (env *fedEnv) bindSession(t *testing.T, authReqID string) *http.Cookie {
 	t.Helper()
 	session, err := randomToken()
@@ -82,7 +82,7 @@ func (env *fedEnv) linkPostRequest(value url.Values, cookie *http.Cookie) *httpt
 
 // setupPendingLink runs the REAL federation flow: with an account that has a
 // PASSWORD and a conflicting email, it logs in with Google and the flow
-// redirects to /baglama. Returns: the pending record's id, the CSRF token in
+// redirects to /link. Returns: the pending record's id, the CSRF token in
 // the form, the browser's session cookie and the conflicting account.
 func (env *fedEnv) setupPendingLink(t *testing.T) (string, string, *http.Cookie, *User) {
 	t.Helper()
@@ -94,7 +94,7 @@ func (env *fedEnv) setupPendingLink(t *testing.T) (string, string, *http.Cookie,
 
 	w := env.runFlow(t, providerGoogle, false)
 	if w.Code != http.StatusFound {
-		t.Fatalf("status = %d, want 302 (redirect to /baglama), body = %q", w.Code, w.Body.String())
+		t.Fatalf("status = %d, want 302 (redirect to /link), body = %q", w.Code, w.Body.String())
 	}
 	location, err := url.Parse(w.Header().Get("Location"))
 	if err != nil {
@@ -105,7 +105,7 @@ func (env *fedEnv) setupPendingLink(t *testing.T) (string, string, *http.Cookie,
 	}
 	pendingID := location.Query().Get(fieldPendingID)
 	if pendingID == "" {
-		t.Fatal("no beklemeID in the redirect")
+		t.Fatal("no pendingID in the redirect")
 	}
 	if env.requests.subject(env.authReqID) != "" {
 		t.Fatal("the request must NOT be completed while there is a conflict")
@@ -374,8 +374,8 @@ func TestLinkGet_WithoutBindingRejected(t *testing.T) {
 		id     string
 		cookie *http.Cookie
 	}{
-		{"no beklemeID", "", cookie},
-		{"made-up beklemeID", "uydurma-bekleme-id", cookie},
+		{"no pendingID", "", cookie},
+		{"made-up pendingID", "uydurma-bekleme-id", cookie},
 		{"no session cookie", pendingID, nil},
 		{"session bound to ANOTHER request", pendingID, env.bindSession(t, "baska-istek")},
 	}
@@ -399,7 +399,7 @@ func TestLinkPost_WrongCSRFRejected(t *testing.T) {
 	w := env.linkPostRequest(url.Values{
 		fieldPendingID: {pendingID},
 		fieldCSRF:      {"yanlis-csrf"},
-		"sifre":        {testPassword},
+		"password":     {testPassword},
 	}, cookie)
 	if w.Code != http.StatusForbidden {
 		t.Errorf("status = %d, want 403", w.Code)
@@ -419,7 +419,7 @@ func TestLinkPost_CorrectPasswordLinksAndLogsIn(t *testing.T) {
 	w := env.linkPostRequest(url.Values{
 		fieldPendingID: {pendingID},
 		fieldCSRF:      {csrf},
-		"sifre":        {testPassword},
+		"password":     {testPassword},
 	}, cookie)
 	if w.Code != http.StatusFound {
 		t.Fatalf("status = %d, want 302, body = %q", w.Code, w.Body.String())
@@ -449,7 +449,7 @@ func TestLinkPost_WrongPasswordDoesNotLink(t *testing.T) {
 	w := env.linkPostRequest(url.Values{
 		fieldPendingID: {pendingID},
 		fieldCSRF:      {csrf},
-		"sifre":        {"yanlis-sifre-degeri"},
+		"password":     {"yanlis-sifre-degeri"},
 	}, cookie)
 	if w.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", w.Code)
@@ -470,7 +470,7 @@ func TestLinkPost_WrongPasswordDoesNotLink(t *testing.T) {
 func TestPendingLink_SingleUse(t *testing.T) {
 	env := newTestFederationPages(t)
 	pendingID, csrf, cookie, _ := env.setupPendingLink(t)
-	form := url.Values{fieldPendingID: {pendingID}, fieldCSRF: {csrf}, "sifre": {testPassword}}
+	form := url.Values{fieldPendingID: {pendingID}, fieldCSRF: {csrf}, "password": {testPassword}}
 
 	first := env.linkPostRequest(form, cookie)
 	if first.Code != http.StatusFound {
@@ -498,7 +498,7 @@ func TestLink_CannotCompleteInOtherBrowser(t *testing.T) {
 	w := env.linkPostRequest(url.Values{
 		fieldPendingID: {pendingID},
 		fieldCSRF:      {csrf},
-		"sifre":        {testPassword},
+		"password":     {testPassword},
 	}, attacker)
 	if w.Code != http.StatusForbidden {
 		t.Errorf("status = %d, want 403", w.Code)
@@ -530,7 +530,7 @@ func TestLink_RateLimitApplied(t *testing.T) {
 	env.pages.MountLink(mux, interceptor, limiter)
 	env.mux = mux
 
-	form := url.Values{fieldPendingID: {pendingID}, fieldCSRF: {csrf}, "sifre": {"yanlis-sifre-degeri"}}
+	form := url.Values{fieldPendingID: {pendingID}, fieldCSRF: {csrf}, "password": {"yanlis-sifre-degeri"}}
 	first := env.linkPostRequest(form, cookie)
 	if first.Code == http.StatusTooManyRequests {
 		t.Fatalf("first attempt got 429; the limit is set up wrong")
@@ -549,10 +549,10 @@ func TestLink_RateLimitApplied(t *testing.T) {
 	}
 	var hasBinding bool
 	for _, a := range keyList {
-		if strings.Contains(a, ":baglama:") {
+		if strings.Contains(a, ":link:") {
 			hasBinding = true
 		}
-		if strings.Contains(a, ":giris:") {
+		if strings.Contains(a, ":login:") {
 			t.Errorf("a link attempt consumed the LOGIN counter: %q", a)
 		}
 	}
@@ -584,7 +584,7 @@ func TestLink_AccountRateLimitApplied(t *testing.T) {
 	env.mux = mux
 
 	first := env.linkPostRequest(url.Values{
-		fieldPendingID: {pendingID}, fieldCSRF: {csrf}, "sifre": {"yanlis-sifre-degeri"},
+		fieldPendingID: {pendingID}, fieldCSRF: {csrf}, "password": {"yanlis-sifre-degeri"},
 	}, cookie)
 	if first.Code != http.StatusUnauthorized {
 		t.Fatalf("first attempt status = %d, want 401", first.Code)
@@ -614,7 +614,7 @@ func TestLink_AccountRateLimitApplied(t *testing.T) {
 	}
 
 	second := env.linkPostRequest(url.Values{
-		fieldPendingID: {newID}, fieldCSRF: {matches[1]}, "sifre": {"yanlis-sifre-degeri"},
+		fieldPendingID: {newID}, fieldCSRF: {matches[1]}, "password": {"yanlis-sifre-degeri"},
 	}, cookie)
 	if second.Code != http.StatusTooManyRequests {
 		t.Errorf("second attempt status = %d, want 429 (account counter)", second.Code)
@@ -626,7 +626,7 @@ func TestLink_AccountRateLimitApplied(t *testing.T) {
 	}
 	var hasAccount bool
 	for _, a := range keyList {
-		if strings.Contains(a, ":baglama-hesap:") {
+		if strings.Contains(a, ":link-account:") {
 			hasAccount = true
 		}
 	}
@@ -651,7 +651,7 @@ func TestPendingLink_UnboundPostCannotDestroy(t *testing.T) {
 
 	// The attacker: NO cookie, NO CSRF.
 	attack := env.linkPostRequest(url.Values{
-		fieldPendingID: {pendingID}, "sifre": {"herhangi"},
+		fieldPendingID: {pendingID}, "password": {"herhangi"},
 	}, nil)
 	if attack.Code != http.StatusForbidden {
 		t.Fatalf("attack status = %d, want 403", attack.Code)
@@ -659,7 +659,7 @@ func TestPendingLink_UnboundPostCannotDestroy(t *testing.T) {
 
 	// The victim must STILL be able to complete their own flow.
 	w := env.linkPostRequest(url.Values{
-		fieldPendingID: {pendingID}, fieldCSRF: {csrf}, "sifre": {testPassword},
+		fieldPendingID: {pendingID}, fieldCSRF: {csrf}, "password": {testPassword},
 	}, cookie)
 	if w.Code != http.StatusFound {
 		t.Fatalf("the victim's pending was destroyed: status = %d, body = %q", w.Code, w.Body.String())
@@ -707,7 +707,7 @@ func TestLink_NotOpenedForPasswordlessAccount(t *testing.T) {
 	w := env.linkPostRequest(url.Values{
 		fieldPendingID: {pendingID},
 		fieldCSRF:      {csrf},
-		"sifre":        {testPassword},
+		"password":     {testPassword},
 	}, cookie)
 	if w.Code != http.StatusConflict {
 		t.Errorf("status = %d, want 409", w.Code)
@@ -737,7 +737,7 @@ func TestLinkPost_ExpiredRequestReturns400(t *testing.T) {
 	w := env.linkPostRequest(url.Values{
 		fieldPendingID: {pendingID},
 		fieldCSRF:      {csrf},
-		"sifre":        {testPassword},
+		"password":     {testPassword},
 	}, cookie)
 	if w.Code == http.StatusInternalServerError {
 		t.Fatalf("an ordinary expiry produced a 500: body = %q", w.Body.String())

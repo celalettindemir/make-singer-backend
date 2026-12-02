@@ -14,17 +14,17 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/op"
 )
 
-// Paths of the federation endpoints. The {saglayici} path value is used ONLY
+// Paths of the federation endpoints. The {provider} path value is used ONLY
 // WHEN STARTING the flow; on return the provider is read from the state
 // RECORD (see Callback).
 const (
-	pathFederationStart    = "/federasyon/{saglayici}/baslat"
-	pathFederationCallback = "/federasyon/{saglayici}/geri"
+	pathFederationStart    = "/federation/{provider}/start"
+	pathFederationCallback = "/federation/{provider}/callback"
 )
 
 // providerPlaceholder is the ServeMux path value that stands in for the
 // provider name in the patterns above.
-const providerPlaceholder = "{saglayici}"
+const providerPlaceholder = "{provider}"
 
 // federationStartPath builds the REAL path of a provider's start endpoint.
 //
@@ -51,7 +51,7 @@ func federationStartPath(provider string) string {
 // federation return. So the federation flow uses its own cookie with
 // SameSite=None. The session cookie is NOT CHANGED: making it None would
 // weaken Phase 1's login-CSRF protection.
-const cookieNameFederation = "kimlik_fed"
+const cookieNameFederation = "auth_federation"
 
 // msgRequestInvalid is shown when the federation flow is started for an auth
 // request that does not exist (or has expired).
@@ -134,7 +134,7 @@ type FederationPages struct {
 	// as a field so tests can inject an httptest client.
 	httpClient *http.Client
 
-	// limiter is used in the /baglama handler for the PER-ACCOUNT password
+	// limiter is used in the /link handler for the PER-ACCOUNT password
 	// attempt counter; it is set by MountLink and MAY BE nil (unit tests only).
 	limiter *RateLimiter
 }
@@ -145,7 +145,7 @@ type FederationPages struct {
 // id_token's signature, iss, aud and nonce are verified THERE and not
 // re-verified here.
 //
-// sessions is ONLY so that the /baglama page enforces the same session
+// sessions is ONLY so that the /link page enforces the same session
 // binding as Phase 1 (see link_page.go); the federation return uses its own
 // cookie.
 //
@@ -186,7 +186,7 @@ func NewFederationPages(
 // mounting it without the wrapper breaks the flow at the redirect stage.
 // Start is NOT wrapped: it does not call authCallback.
 //
-// POST /federasyon/{saglayici}/geri is REQUIRED: when Apple is asked for the
+// POST /federation/{provider}/callback is REQUIRED: when Apple is asked for the
 // name/email scope it returns its response with form_post (K2).
 //
 // limiter MAY BE nil, in which case NO rate limit is APPLIED; this is only
@@ -212,7 +212,7 @@ func (f *FederationPages) Mount(mux *http.ServeMux, interceptor *op.IssuerInterc
 // manual string concatenation.
 func (f *FederationPages) upstreamRedirectURI(provider string) string {
 	base := strings.TrimSuffix(f.issuer, "/")
-	return base + "/federasyon/" + url.PathEscape(provider) + "/geri"
+	return base + "/federation/" + url.PathEscape(provider) + "/callback"
 }
 
 // federationCookie: K2. SameSite=None is REQUIRED because Apple's form_post
@@ -234,7 +234,7 @@ func (f *FederationPages) federationCookie(value string) *http.Cookie {
 	return &http.Cookie{
 		Name:     cookieNameFederation,
 		Value:    value,
-		Path:     "/federasyon",
+		Path:     "/federation",
 		HttpOnly: true,
 		Secure:   f.secureCookie,
 		SameSite: http.SameSiteNoneMode,
@@ -242,7 +242,7 @@ func (f *FederationPages) federationCookie(value string) *http.Cookie {
 	}
 }
 
-// clearFederationCookie produces the cookie that DELETES the kimlik_fed
+// clearFederationCookie produces the cookie that DELETES the auth_federation
 // cookie.
 //
 // The attributes MUST match the ones used when writing EXACTLY (especially
@@ -300,7 +300,7 @@ func (f *FederationPages) writeCompletionError(w http.ResponseWriter, err error)
 // THIS LEG IS NOT EXEMPT FROM K3. The exemption belongs ONLY to the return
 // endpoint (see Callback): there the return is cross-site BY DEFINITION.
 // Start, on the other hand, is a SAME-SITE top-level GET coming from the
-// button on the /giris page or, with the provider hint, straight from the
+// button on the /login page or, with the provider hint, straight from the
 // /authorize redirect (see Pages.WrapAuthorize), so both of Phase 1's protections apply here as
 // they do there, and both are REQUIRED:
 //
@@ -309,22 +309,22 @@ func (f *FederationPages) writeCompletionError(w http.ResponseWriter, err error)
 //     authRequestID could run the federation leg in THEIR OWN browser and
 //     complete the request to THEIR OWN account at Callback; the victim's
 //     app would receive tokens belonging to the attacker's account. The
-//     kimlik_fed cookie ties start and callback together but ties neither
+//     auth_federation cookie ties start and callback together but ties neither
 //     to the browser that STARTED /authorize; the only thing that does is
-//     Phase 1's kimlik_oturum binding.
+//     Phase 1's auth_session binding.
 //
 //  2. CROSS-SITE REJECTION (isCrossSite): when /authorize is reached FROM A
 //     CROSS-SITE ORIGIN, WrapAuthorize DELIBERATELY does NOT set the binding,
 //     and the invariant it relies on is: "the auth request is created but
-//     no browser is bound to it, so GET /giris returns 403 and the request
+//     no browser is bound to it, so GET /login returns 403 and the request
 //     CANNOT BE COMPLETED". Requiring a binding in Start already preserves
 //     this invariant; the cross-site rejection is the second belt and makes
 //     the intent readable.
 //
-// The legitimate flow is unaffected: kimlik_oturum is SameSite=Lax and is
-// SENT on the same-site top-level GET coming from /giris.
+// The legitimate flow is unaffected: auth_session is SameSite=Lax and is
+// SENT on the same-site top-level GET coming from /login.
 func (f *FederationPages) Start(w http.ResponseWriter, r *http.Request) {
-	flow, ok := f.upstreams[r.PathValue("saglayici")]
+	flow, ok := f.upstreams[r.PathValue("provider")]
 	if !ok {
 		// The button of an unconfigured provider is never visible, so normally we
 		// do not get here; if we do, 404, not "500".
@@ -409,7 +409,7 @@ func (f *FederationPages) stateAndCode(r *http.Request) (string, string) {
 // guard here would break Apple sign-in entirely. The guard's place is taken
 // by the state (single-use) + cookie (K2) + nonce triangle; ALL THREE are
 // REQUIRED. This exemption belongs ONLY to this endpoint: the guard stays in
-// place on the /authorize and /giris legs.
+// place on the /authorize and /login legs.
 func (f *FederationPages) Callback(w http.ResponseWriter, r *http.Request) {
 	state, code := f.stateAndCode(r)
 	// TakeState is GETDEL: the record is SINGLE-USE. A captured callback
@@ -434,7 +434,7 @@ func (f *FederationPages) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The provider is read from the RECORD, NOT THE PATH: otherwise an attacker
-	// could bring a flow started at Google to /federasyon/apple/geri and mix up
+	// could bring a flow started at Google to /federation/apple/callback and mix up
 	// the choice of token endpoint, PKCE verifier and id_token verifier.
 	flow, flowExists := f.upstreams[d.Provider]
 	verifier, verifierExists := f.verifiers[d.Provider]
@@ -502,7 +502,7 @@ func (f *FederationPages) Callback(w http.ResponseWriter, r *http.Request) {
 		f.writeCompletionError(w, err)
 		return
 	}
-	// HYGIENE: the flow is over, and there is no reason for the kimlik_fed
+	// HYGIENE: the flow is over, and there is no reason for the auth_federation
 	// cookie to stay in the browser. This is NOT a security fix -- the security
 	// basis is that the state record is single-use via GETDEL, so a leftover
 	// cookie alone cannot replay any flow. The deletion cookie's

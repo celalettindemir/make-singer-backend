@@ -19,10 +19,10 @@ import (
 // pathLink is the path of the account-link page. It is a step in the
 // MIDDLE of the federation flow: the user was verified upstream but their
 // email collides with an existing account that HAS A PASSWORD.
-const pathLink = "/baglama"
+const pathLink = "/link"
 
 // fieldPendingID is the form/query field name of the pending link record.
-const fieldPendingID = "beklemeID"
+const fieldPendingID = "pendingID"
 
 // privateRelaySuffix is the suffix of Apple's "Hide My Email" addresses.
 //
@@ -38,7 +38,7 @@ const privateRelaySuffix = "@privaterelay.appleid.com"
 // record to lose its value.
 const pendingLinkTTL = 10 * time.Minute
 
-// PendingLink holds everything the /baglama page needs to complete a POST
+// PendingLink holds everything the /link page needs to complete a POST
 // safely. It is kept in Redis, short-lived and SINGLE-USE.
 //
 // The fields MUST be exported (capitalized): the record is written as JSON
@@ -51,10 +51,10 @@ type PendingLink struct {
 	// another account's password.
 	UserID string
 	// Provider and Sub are the federated identity to link once the correct password is entered.
-	Provider string `json:"Saglayici"`
+	Provider string `json:"provider"`
 	Sub      string
 	// Email is the address SHOWN on the page (read-only).
-	Email string `json:"Eposta"`
+	Email string `json:"email"`
 	// CSRF is the token specific to this record and this browser.
 	CSRF string
 }
@@ -85,7 +85,7 @@ type PendingLinkStore interface {
 
 var _ PendingLinkStore = (*RequestStore)(nil)
 
-func pendingLinkKey(id string) string { return "kimlik:baglama:" + id }
+func pendingLinkKey(id string) string { return "auth:link:" + id }
 
 func (d *RequestStore) WritePendingLink(ctx context.Context, id string, b PendingLink, ttl time.Duration) error {
 	// A zero/negative TTL means a PERSISTENT key in Redis: a record that must
@@ -133,12 +133,12 @@ func (d *RequestStore) decodePendingLink(data []byte, err error) (PendingLink, e
 // Conflict describes the situation where the federation flow stops WITHOUT
 // logging in. It has two forms:
 //
-//	HasPassword = true  -> /baglama page: the existing account's password is
+//	HasPassword = true  -> /link page: the existing account's password is
 //	                       asked ONCE and, if correct, the identity is linked.
 //	HasPassword = false -> 409 conflict page (K1): no password to ask, NO
 //	                       link, NO new account.
 type Conflict struct {
-	// PendingID is the record key of the /baglama flow. It is set only when
+	// PendingID is the record key of the /link flow. It is set only when
 	// HasPassword is true.
 	PendingID string
 	// Email is the conflicting address (shown to the user).
@@ -259,7 +259,7 @@ func (f *FederationPages) linkedProviders(ctx context.Context, userID string) []
 	return providers
 }
 
-// buildConflict produces the identifiers of the /baglama flow for a conflict
+// buildConflict produces the identifiers of the /link flow for a conflict
 // with an account that HAS A PASSWORD. It does NOT WRITE the record to
 // Redis: handleConflict carries authRequestID, so there is a single write point.
 func (f *FederationPages) buildConflict(
@@ -285,7 +285,7 @@ func (f *FederationPages) buildConflict(
 }
 
 // handleConflict turns the two forms of conflict into a response: for an
-// account with a password it redirects to the /baglama page, for one
+// account with a password it redirects to the /link page, for one
 // without it writes the 409 conflict page. NO login happens in ANY branch.
 func (f *FederationPages) handleConflict(
 	w http.ResponseWriter, r *http.Request, authRequestID string, c *Conflict,
@@ -313,7 +313,7 @@ func (f *FederationPages) handleConflict(
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
-// linkData is the data given to the baglama.html template.
+// linkData is the data given to the link.html template.
 type linkData struct {
 	Email     string
 	PendingID string
@@ -322,7 +322,7 @@ type linkData struct {
 	LinkPath  string
 }
 
-// conflictData holds the fields cakisma.html expects. The Conflict struct is
+// conflictData holds the fields conflict.html expects. The Conflict struct is
 // NOT passed directly: the template wants the text to SHOW the user, not the
 // provider list.
 type conflictData struct {
@@ -372,7 +372,7 @@ func (f *FederationPages) renderConflict(w http.ResponseWriter, authRequestID, e
 		LoginURL:     pathLogin + "?" + url.Values{"authRequestID": {authRequestID}}.Encode(),
 	}
 	w.WriteHeader(http.StatusConflict)
-	if err := templates.ExecuteTemplate(w, "cakisma.html", data); err != nil {
+	if err := templates.ExecuteTemplate(w, "conflict.html", data); err != nil {
 		log.Printf("could not write the conflict template: %v", err)
 	}
 }
@@ -386,16 +386,16 @@ func (f *FederationPages) renderLink(w http.ResponseWriter, status int, b Pendin
 		LinkPath:  pathLink,
 	}
 	w.WriteHeader(status)
-	if err := templates.ExecuteTemplate(w, "baglama.html", data); err != nil {
+	if err := templates.ExecuteTemplate(w, "link.html", data); err != nil {
 		log.Printf("could not write the link template: %v", err)
 	}
 }
 
-// MountLink mounts the /baglama page on the mux.
+// MountLink mounts the /link page on the mux.
 //
 // The POST is WRAPPED with the issuer interceptor (authCallback reads the
 // issuer from the context). Rate limiting uses a SEPARATE counter from the
-// LOGIN endpoint: /baglama is the SECOND password-guessing surface in this
+// LOGIN endpoint: /link is the SECOND password-guessing surface in this
 // system, and opening the form and guessing a password must not consume the
 // same budget.
 //
@@ -408,17 +408,17 @@ func (f *FederationPages) MountLink(mux *http.ServeMux, interceptor *op.IssuerIn
 	var get http.Handler = http.HandlerFunc(f.linkGet)
 	post := interceptor.Handler(http.HandlerFunc(f.linkPost))
 	if limiter != nil {
-		get = limiter.WrapPageGet("baglama", get)
+		get = limiter.WrapPageGet("link", get)
 		post = limiter.WrapLink(post)
 	}
 	mux.Handle("GET "+pathLink, get)
 	mux.Handle("POST "+pathLink, post)
 }
 
-// verifyLinkBinding verifies TWO conditions together for a /baglama
+// verifyLinkBinding verifies TWO conditions together for a /link
 // request: (1) a valid pending record exists, (2) the auth request the
 // record is bound to is bound to THIS browser (Phase 1's session cookie; the
-// federation cookie has Path=/federasyon so it is NEVER sent to /baglama).
+// federation cookie has Path=/federation so it is NEVER sent to /link).
 //
 // THE RECORD IS NOT CONSUMED HERE. Doing GETDEL BEFORE the checks would let
 // a third party who learns a pendingID destroy the victim's pending link
@@ -507,7 +507,7 @@ func (f *FederationPages) linkPost(w http.ResponseWriter, r *http.Request) {
 	if f.limiter != nil && !f.limiter.AllowAccount(w, r, b.UserID) {
 		return
 	}
-	if !existing.PasswordMatches(r.FormValue("sifre")) {
+	if !existing.PasswordMatches(r.FormValue("password")) {
 		// The record is NOT CONSUMED: a typo should not force the whole federation
 		// round to be redone. What limits the attempts is the rate limits (per IP
 		// + the per-account counter above).

@@ -10,18 +10,18 @@
   label { display: block; margin-top: 1rem; font-weight: 600; }
   input { width: 100%; padding: 0.5rem; margin-top: 0.25rem; box-sizing: border-box; font-size: 1rem; }
   button { margin-top: 1.5rem; padding: 0.6rem 1.2rem; font-size: 1rem; width: 100%; }
-  .hata { color: #b00020; margin-top: 1rem; }
+  .error { color: #b00020; margin-top: 1rem; }
 </style>
 </head>
 <body>
   <h1>Hesabini bagla</h1>
   <p>{{.Email}} adresiyle zaten bir hesabin var. Baglamak icin mevcut sifreni gir.</p>
-  {{if .Error}}<p class="hata">{{.Error}}</p>{{end}}
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
   <form method="post" action="{{.LinkPath}}">
-    <input type="hidden" name="beklemeID" value="{{.PendingID}}">
+    <input type="hidden" name="pendingID" value="{{.PendingID}}">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label for="sifre">Mevcut sifren</label>
-    <input type="password" id="sifre" name="sifre" required autofocus>
+    <label for="password">Mevcut sifren</label>
+    <input type="password" id="password" name="password" required autofocus>
     <button type="submit">Bagla ve giris yap</button>
   </form>
 </body>
