@@ -82,7 +82,7 @@ func TestPostgresStore_FeedNewPaging(t *testing.T) {
 	want := []string{a, b, c1, c2, tied}
 	for _, limit := range []int{1, 2, 5, 50} {
 		got := allTimePages(t, func(cur *TimeCursor) ([]PublicationSummary, error) { return store.FeedNew(ctx, me, cur, limit) }, limit)
-		assertOrder(t, "yeni", got, want)
+		assertOrder(t, "new", got, want)
 	}
 }
 

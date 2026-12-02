@@ -34,27 +34,27 @@ import (
 // and ARE edited by the package-rename tasks. Only file contents are
 // hashed, so moving a file keeps its line identical.
 var assets = map[string]string{
-	"kimlik-migration-001":    "internal/identity/migrations/001_kullanici.sql",
-	"kimlik-migration-002":    "internal/identity/migrations/002_refresh_indeks.sql",
-	"kimlik-migration-003":    "internal/identity/migrations/003_federe_kimlik.sql",
-	"kimlik-template-baglama": "internal/identity/templates/link.html",
-	"kimlik-template-cakisma": "internal/identity/templates/conflict.html",
-	"kimlik-template-giris":   "internal/identity/templates/login.html",
-	"kimlik-template-kayit":   "internal/identity/templates/signup.html",
-	"kredi-migration-001":     "internal/credit/migrations/001_kredi.sql",
-	"uretim-migration-001":    "internal/jobs/migrations/001_isler.sql",
-	"uretim-migration-002":    "internal/jobs/migrations/002_ses_araligi.sql",
-	"kredi-migration-002":     "internal/credit/migrations/002_indeksler.sql",
-	"kredi-migration-003":     "internal/credit/migrations/003_dilim.sql",
-	"kredi-migration-004":     "internal/credit/migrations/004_ayar.sql",
-	"sosyal-migration-001":    "internal/social/migrations/001_sosyal.sql",
-	"sosyal-migration-002":    "internal/social/migrations/002_hazirlik_baslangic.sql",
-	"sosyal-migration-003":    "internal/social/migrations/003_moderasyon.sql",
-	"filtre-liste-en":         "internal/contentfilter/lists/en.txt",
-	"filtre-liste-fr":         "internal/contentfilter/lists/fr.txt",
-	"filtre-liste-tr":         "internal/contentfilter/lists/tr.txt",
-	"config-yaml":             "config.yaml",
-	"env-example":             ".env.example",
+	"identity-migration-001":     "internal/identity/migrations/001_users.sql",
+	"identity-migration-002":     "internal/identity/migrations/002_refresh_index.sql",
+	"identity-migration-003":     "internal/identity/migrations/003_federated_identities.sql",
+	"identity-template-link":     "internal/identity/templates/link.html",
+	"identity-template-conflict": "internal/identity/templates/conflict.html",
+	"identity-template-login":    "internal/identity/templates/login.html",
+	"identity-template-signup":   "internal/identity/templates/signup.html",
+	"credit-migration-001":       "internal/credit/migrations/001_credit.sql",
+	"jobs-migration-001":         "internal/jobs/migrations/001_jobs.sql",
+	"jobs-migration-002":         "internal/jobs/migrations/002_vocal_ranges.sql",
+	"credit-migration-002":       "internal/credit/migrations/002_indexes.sql",
+	"credit-migration-003":       "internal/credit/migrations/003_lots.sql",
+	"credit-migration-004":       "internal/credit/migrations/004_settings.sql",
+	"social-migration-001":       "internal/social/migrations/001_social.sql",
+	"social-migration-002":       "internal/social/migrations/002_preparation_started.sql",
+	"social-migration-003":       "internal/social/migrations/003_moderation.sql",
+	"filter-list-en":             "internal/contentfilter/lists/en.txt",
+	"filter-list-fr":             "internal/contentfilter/lists/fr.txt",
+	"filter-list-tr":             "internal/contentfilter/lists/tr.txt",
+	"config-yaml":                "config.yaml",
+	"env-example":                ".env.example",
 }
 
 // assetGlobs must be fully covered by the assets table, so a new
@@ -68,8 +68,15 @@ var assetGlobs = []string{
 
 // skipDirs are not scanned (relative to core-service/).
 var skipDirs = map[string]bool{
-	"docs":  true,
-	"tools": true,
+	"docs":               true,
+	"tools":              true,
+	"internal/dbrename":  true, // holds the legacy Turkish names on purpose
+	"cmd/rename-migrate": true, // maps legacy Redis/asynq/R2 prefixes on purpose
+}
+
+// skipFiles are single files that hold legacy names on purpose.
+var skipFiles = map[string]bool{
+	"internal/jobs/legacy.go": true,
 }
 
 // routeMethods are Fiber/net/http registration calls whose first argument,
@@ -121,7 +128,7 @@ func Snapshot(root string) ([]string, error) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
+		if skipFiles[rel] || !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
 			return nil
 		}
 		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)

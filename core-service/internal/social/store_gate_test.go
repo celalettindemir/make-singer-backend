@@ -263,7 +263,7 @@ func TestSummary_RemovedFlagOnlyInOwnerList(t *testing.T) {
 	for _, item := range others {
 		raw, _ := json.Marshal(item)
 		if strings.Contains(string(raw), `"removed"`) {
-			t.Errorf("B's JSON has the kaldirildi key: %s", raw)
+			t.Errorf("B's JSON has the removed key: %s", raw)
 		}
 	}
 	feed, err := store.FeedNew(ctx, a, nil, 50)

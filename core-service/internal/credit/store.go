@@ -350,10 +350,10 @@ type Subscription struct {
 	RefillCount  int
 	Env          string
 	// NextProduct is the internal product that starts at the next renewal
-	// after a downgrade (sonraki_urun), or nil.
+	// after a downgrade (next_product), or nil.
 	NextProduct *string
-	// GraceEnd is the end of the store's grace period (ek_sure_bitis) while
-	// the status is ek_sure and the store told it, else nil.
+	// GraceEnd is the end of the store's grace period (grace_end) while
+	// the status is grace and the store told it, else nil.
 	GraceEnd *time.Time
 }
 

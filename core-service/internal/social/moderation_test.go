@@ -130,7 +130,7 @@ func TestModeration_Dismiss_KeepsContent(t *testing.T) {
 		t.Fatal("content must stay")
 	}
 	if n := e.count(t, `SELECT count(*) FROM social.reports WHERE target_id = $1 AND result = 'dismissed'`, pub); n != 1 {
-		t.Fatal("report must be closed as asilsiz")
+		t.Fatal("report must be closed as dismissed")
 	}
 	if e.logCount(t, "dismissed") != 1 {
 		t.Fatal("one log row expected")
@@ -197,7 +197,7 @@ func TestModeration_RemoveDeletedTarget_Conflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := e.count(t, `SELECT count(*) FROM social.reports WHERE target_id = $1 AND status = 'closed' AND result = 'target_deleted'`, c); n != 1 {
-		t.Fatal("report must close as hedef_silindi")
+		t.Fatal("report must close as target_deleted")
 	}
 	if e.logCount(t, "close") != 1 {
 		t.Fatal("one close row expected")
@@ -428,8 +428,8 @@ func TestModeration_ReportDetail_SignsAudio(t *testing.T) {
 	e.report(t, TargetPublication, pub, pub)
 
 	fake := &signFake{}
-	mod := NewModeration(e.store, fake, nil)
-	d, err := mod.ReportDetail(ctx, TargetPublication, pub)
+	moderation := NewModeration(e.store, fake, nil)
+	d, err := moderation.ReportDetail(ctx, TargetPublication, pub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,10 +445,10 @@ func TestModeration_ReportDetail_SignsAudio(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `UPDATE social.publications SET files_cleaned = true WHERE id = $1`, pub); err != nil {
 		t.Fatal(err)
 	}
-	if d, _ = mod.ReportDetail(ctx, TargetPublication, pub); d.Publication.AudioURL != nil {
+	if d, _ = moderation.ReportDetail(ctx, TargetPublication, pub); d.Publication.AudioURL != nil {
 		t.Fatal("cleaned files must give a null audioUrl")
 	}
-	if _, err := mod.ReportDetail(ctx, TargetPublication, uuid.NewString()); !errors.Is(err, ErrNotFound) {
+	if _, err := moderation.ReportDetail(ctx, TargetPublication, uuid.NewString()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown = %v", err)
 	}
 }

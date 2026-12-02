@@ -46,7 +46,7 @@ func TestImportRedisJobs_CopiesAndRefreshesNonTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !expires.Equal(created.Add(ResultRetention)) {
-		t.Errorf("son_kullanma = %v, want created + 30d", expires)
+		t.Errorf("expires_at = %v, want created + 30d", expires)
 	}
 	evs, _ := repo.EventsAfter(ctx, "u1", a.ID, 0, 10)
 	if len(evs) != 1 || evs[0].Kind != KindQueued {

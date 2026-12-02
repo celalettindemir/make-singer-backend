@@ -323,7 +323,7 @@ type subFacts struct {
 	store, originalID, product, status, env string
 	periodStart, periodEnd                  time.Time
 	autoRenew                               bool
-	// refillRef is the plan_dolum ref of this paid period ("" = none).
+	// refillRef is the plan_refill ref of this paid period ("" = none).
 	refillRef string
 	// orderID is the store transaction / order id for the audit row.
 	orderID string
@@ -332,7 +332,7 @@ type subFacts struct {
 	// linkedID is a previous subscription this one replaces (Google).
 	linkedID string
 	raw      json.RawMessage
-	// graceEnd is the end of the store's grace period (status ek_sure).
+	// graceEnd is the end of the store's grace period (status grace).
 	graceEnd time.Time
 	// nextKnown says the store told what renews next; nextProduct is that
 	// internal product when it differs from product ("" = no change).
@@ -584,7 +584,7 @@ func (p *Purchases) appleSubFacts(tx *appstore.Transaction, product, status stri
 }
 
 // applyAppleTx applies a verified transaction: a pack is credited, a
-// subscription becomes active (refill) or, when already expired, bitti.
+// subscription becomes active (refill) or, when already expired, becomes expired.
 func (p *Purchases) applyAppleTx(ctx context.Context, tx *appstore.Transaction, renewal *appstore.RenewalInfo, submitter string) (string, string, error) {
 	product, ok := p.appleProduct(tx.ProductID)
 	if !ok {

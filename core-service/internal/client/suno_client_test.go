@@ -19,7 +19,7 @@ func testSuno(t *testing.T, h http.HandlerFunc) *SunoClient {
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return NewSunoClient(&config.SunoConfig{
-		APIKey: "anahtar", BaseURL: srv.URL, Model: "V6", CallbackURL: "https://ornek.test/geri",
+		APIKey: "key", BaseURL: srv.URL, Model: "V6", CallbackURL: "https://ornek.test/callback",
 	})
 }
 
@@ -33,7 +33,7 @@ func TestGenerateMusic_ProviderContract(t *testing.T) {
 		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/generate" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
-		if r.Header.Get("Authorization") != "Bearer anahtar" {
+		if r.Header.Get("Authorization") != "Bearer key" {
 			t.Errorf("Authorization = %q", r.Header.Get("Authorization"))
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -49,7 +49,7 @@ func TestGenerateMusic_ProviderContract(t *testing.T) {
 	}
 	want := map[string]any{
 		"customMode": true, "instrumental": true, "model": "V6",
-		"callBackUrl": "https://ornek.test/geri", "style": "pop, instrumental", "title": "pop instrumental",
+		"callBackUrl": "https://ornek.test/callback", "style": "pop, instrumental", "title": "pop instrumental",
 	}
 	for k, v := range want {
 		if body[k] != v {
@@ -157,7 +157,7 @@ func TestSplitStems_ProviderContract(t *testing.T) {
 	if id != "s1" {
 		t.Errorf("stemTaskID = %q", id)
 	}
-	want := map[string]any{"taskId": "t1", "audioId": "a1", "type": "split_stem", "callBackUrl": "https://ornek.test/geri"}
+	want := map[string]any{"taskId": "t1", "audioId": "a1", "type": "split_stem", "callBackUrl": "https://ornek.test/callback"}
 	for k, v := range want {
 		if body[k] != v {
 			t.Errorf("body[%q] = %v, want %v", k, body[k], v)
@@ -173,7 +173,7 @@ func TestWaitStems_MapsInstrumentsSkipsVocals(t *testing.T) {
 		writeEnvelope(w, 200, map[string]any{"successFlag": "SUCCESS", "response": map[string]any{
 			"originData":       []any{map[string]any{"duration": 1.0}},
 			"vocalUrl":         "https://cdn.test/vokal.mp3",
-			"backingVocalsUrl": "https://cdn.test/geri.mp3",
+			"backingVocalsUrl": "https://cdn.test/backing.mp3",
 			"keyboardUrl":      "https://cdn.test/klavye.mp3",
 			"drumsUrl":         "https://cdn.test/davul.mp3",
 			"bassUrl":          nil,
@@ -342,7 +342,7 @@ func TestSeparateVocal_ProviderContract(t *testing.T) {
 	if err != nil || id != "sv1" {
 		t.Fatalf("SeparateVocal = %q, %v", id, err)
 	}
-	want := map[string]any{"taskId": "av1", "audioId": "aud1", "type": "separate_vocal", "callBackUrl": "https://ornek.test/geri"}
+	want := map[string]any{"taskId": "av1", "audioId": "aud1", "type": "separate_vocal", "callBackUrl": "https://ornek.test/callback"}
 	for k, v := range want {
 		if body[k] != v {
 			t.Errorf("body[%q] = %v, want %v", k, body[k], v)
@@ -467,11 +467,11 @@ func TestSeparateVocalURL_Body(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		writeEnvelope(w, 200, map[string]any{"taskId": "sv2"})
 	})
-	id, err := c.SeparateVocalURL(context.Background(), "https://cdn.test/kayit.m4a")
+	id, err := c.SeparateVocalURL(context.Background(), "https://cdn.test/recording.m4a")
 	if err != nil || id != "sv2" {
 		t.Fatalf("SeparateVocalURL = %q, %v", id, err)
 	}
-	want := map[string]any{"audioUrl": "https://cdn.test/kayit.m4a", "type": "separate_vocal", "callBackUrl": "https://ornek.test/geri"}
+	want := map[string]any{"audioUrl": "https://cdn.test/recording.m4a", "type": "separate_vocal", "callBackUrl": "https://ornek.test/callback"}
 	for k, v := range want {
 		if body[k] != v {
 			t.Errorf("body[%q] = %v, want %v", k, body[k], v)

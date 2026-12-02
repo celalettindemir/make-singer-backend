@@ -60,7 +60,7 @@ func TestSocialHandler_CommentErrorCodes(t *testing.T) {
 	status, body = doSocialRequest(t, newSocialApp(&fakeSocialService{}, socialTestUser), http.MethodPost,
 		"/api/social/publications/abc/comments", `{"text":"x","timeMs":1.5}`)
 	if status != http.StatusUnprocessableEntity || errorCode(body) != "VALIDATION_ERROR" {
-		t.Fatalf("fractional zamanMs: status=%d body=%v", status, body)
+		t.Fatalf("fractional timeMs: status=%d body=%v", status, body)
 	}
 }
 

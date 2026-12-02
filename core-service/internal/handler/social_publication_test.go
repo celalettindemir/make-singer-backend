@@ -87,7 +87,7 @@ func TestSocialHandler_PublicationDetailContractFields(t *testing.T) {
 		t.Errorf("waveform must be an array: %v", body["waveform"])
 	}
 	if body["createdAt"] != "2026-10-12T10:00:00Z" {
-		t.Errorf("olusturma must be RFC3339: %v", body["createdAt"])
+		t.Errorf("createdAt must be RFC3339: %v", body["createdAt"])
 	}
 	tone := body["key"].(map[string]any)
 	if _, ok := tone["tonic"]; !ok {

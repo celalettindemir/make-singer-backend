@@ -84,7 +84,7 @@ func TestUpstream_AuthorizeURLGoogle(t *testing.T) {
 // parameter risks breaking the flow.
 func TestUpstream_AuthorizeURLAppleOmitsPKCE(t *testing.T) {
 	y := &Upstream{
-		Name: "apple", ClientID: "tr.makesinger.giris",
+		Name: "apple", ClientID: "tr.makesinger.login",
 		AuthURL:      "https://appleid.apple.com/auth/authorize",
 		Scopes:       []string{"openid", "email", "name"},
 		SupportsPKCE: false, FormPost: true,

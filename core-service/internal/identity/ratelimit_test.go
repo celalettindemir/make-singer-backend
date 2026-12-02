@@ -139,11 +139,11 @@ func TestNewRateLimiter_RejectsInvalidConfig(t *testing.T) {
 		cfg  RateLimitConfig
 		key  []byte
 	}{
-		{"no redis", nil, valid, []byte("anahtar")},
-		{"login ip limit 0", rdb, broken(func(a *RateLimitConfig) { a.LoginIPPerMin = 0 }), []byte("anahtar")},
-		{"login email limit 0", rdb, broken(func(a *RateLimitConfig) { a.LoginEmailPerHour = 0 }), []byte("anahtar")},
-		{"signup ip limit 0", rdb, broken(func(a *RateLimitConfig) { a.SignupIPPerHour = 0 }), []byte("anahtar")},
-		{"trusted proxy negative", rdb, broken(func(a *RateLimitConfig) { a.TrustedProxies = -1 }), []byte("anahtar")},
+		{"no redis", nil, valid, []byte("key")},
+		{"login ip limit 0", rdb, broken(func(a *RateLimitConfig) { a.LoginIPPerMin = 0 }), []byte("key")},
+		{"login email limit 0", rdb, broken(func(a *RateLimitConfig) { a.LoginEmailPerHour = 0 }), []byte("key")},
+		{"signup ip limit 0", rdb, broken(func(a *RateLimitConfig) { a.SignupIPPerHour = 0 }), []byte("key")},
+		{"trusted proxy negative", rdb, broken(func(a *RateLimitConfig) { a.TrustedProxies = -1 }), []byte("key")},
 		{"email digest key empty", rdb, valid, nil},
 	}
 	for _, d := range statuses {

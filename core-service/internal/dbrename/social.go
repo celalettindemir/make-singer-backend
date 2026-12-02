@@ -139,7 +139,7 @@ var socialIndexes = [][2]string{
 }
 
 // socialDroppedChecks are the constraints that mention stored values. They
-// are dropped before the UPDATEs and re-added afterwards. The two partial
+// are dropped before the UPDATEs and re-added afterwards. The three partial
 // indexes below are rebuilt for the same reason (their predicates).
 var socialDroppedChecks = [][2]string{
 	{"publications", "publications_visibility_check"},

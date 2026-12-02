@@ -103,7 +103,7 @@ func TestPostgresStore_CommentOrderAndPaging(t *testing.T) {
 	// commentCount does not count deleted ones.
 	rec, err := store.GetPublication(context.Background(), pub, viewer)
 	if err != nil || rec.CommentCount != 9 {
-		t.Fatalf("yorumSayisi = %d, %v; want 9", rec.CommentCount, err)
+		t.Fatalf("commentCount = %d, %v; want 9", rec.CommentCount, err)
 	}
 }
 

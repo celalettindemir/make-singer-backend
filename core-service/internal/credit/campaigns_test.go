@@ -153,14 +153,14 @@ func TestCampaigns_SignupAfterStartGetsGift(t *testing.T) {
 		t.Fatalf("lot = %+v, want campaign 50 ending +60d", lots[0])
 	}
 	var kind string
-	var kampanya *int64
-	var tutar int
+	var campaign *int64
+	var amount int
 	if err := e.pool.QueryRow(context.Background(),
-		`SELECT kind, campaign_id, amount FROM credit.movements WHERE user_id = $1::uuid`, u.ID).Scan(&kind, &kampanya, &tutar); err != nil {
+		`SELECT kind, campaign_id, amount FROM credit.movements WHERE user_id = $1::uuid`, u.ID).Scan(&kind, &campaign, &amount); err != nil {
 		t.Fatal(err)
 	}
-	if kind != "campaign" || kampanya == nil || *kampanya != c.ID || tutar != 50 {
-		t.Fatalf("movement = %s %v %d", kind, kampanya, tutar)
+	if kind != "campaign" || campaign == nil || *campaign != c.ID || amount != 50 {
+		t.Fatalf("movement = %s %v %d", kind, campaign, amount)
 	}
 	if got := e.campaign(c.ID); got.Joined != 1 || got.Status != CampaignActive {
 		t.Fatalf("campaign = %+v", got)

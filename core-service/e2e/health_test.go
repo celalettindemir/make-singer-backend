@@ -42,7 +42,7 @@ func TestHealth(t *testing.T) {
 	if _, ok := services["auth"]; !ok {
 		t.Error("expected 'auth' in services")
 	}
-	if _, ok := services["kimlik"]; ok {
-		t.Error("the legacy 'kimlik' services key must be gone")
+	if _, ok := services["kimlik"]; ok { // legacy-names:ignore
+		t.Error("the legacy 'kimlik' services key must be gone") // legacy-names:ignore
 	}
 }

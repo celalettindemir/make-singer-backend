@@ -20,7 +20,7 @@ const testWebKey = "web-key-at-least-thirty-two-characters-long"
 // ipApp attaches LimitIP to an unauthenticated endpoint.
 func ipApp(rdb *redis.Client, perIP int, webKey string, webMax int) *fiber.App {
 	app := fiber.New()
-	app.Get("/uc", NewRateLimiter(rdb, nil).LimitIP("onizleme", perIP, time.Minute, webKey, webMax, 0),
+	app.Get("/uc", NewRateLimiter(rdb, nil).LimitIP("preview", perIP, time.Minute, webKey, webMax, 0),
 		func(c *fiber.Ctx) error { return c.SendString("tamam") })
 	return app
 }
@@ -71,10 +71,10 @@ func TestLiveLimitIP_CountsPerIP(t *testing.T) {
 	if status, _ := ipRequest(t, app, map[string]string{"X-Real-Ip": "203.0.113.6"}); status != fiber.StatusOK {
 		t.Fatalf("another IP must not be affected: status = %d", status)
 	}
-	if n, err := rdb.Get(ctx, "ratelimit:onizleme:ip:203.0.113.5").Int(); err != nil || n != 3 {
+	if n, err := rdb.Get(ctx, "ratelimit:preview:ip:203.0.113.5").Int(); err != nil || n != 3 {
 		t.Fatalf("IP key = %d (err %v), want 3", n, err)
 	}
-	if ttl, err := rdb.TTL(ctx, "ratelimit:onizleme:ip:203.0.113.5").Result(); err != nil || ttl <= 0 || ttl > time.Minute {
+	if ttl, err := rdb.TTL(ctx, "ratelimit:preview:ip:203.0.113.5").Result(); err != nil || ttl <= 0 || ttl > time.Minute {
 		t.Fatalf("TTL = %v (err %v)", ttl, err)
 	}
 }
@@ -90,10 +90,10 @@ func TestLiveLimitIP_InvalidHeaderFallsBackToConnIP(t *testing.T) {
 		t.Fatalf("status = %d", status)
 	}
 	// app.Test's connection address is 0.0.0.0; both requests are counted on it.
-	if n, err := rdb.Get(ctx, "ratelimit:onizleme:ip:0.0.0.0").Int(); err != nil || n != 2 {
+	if n, err := rdb.Get(ctx, "ratelimit:preview:ip:0.0.0.0").Int(); err != nil || n != 2 {
 		t.Fatalf("connection address key = %d (err %v), want 2", n, err)
 	}
-	if keys, _ := rdb.Keys(ctx, "ratelimit:onizleme:ip:1.2.3.4*").Result(); len(keys) != 0 {
+	if keys, _ := rdb.Keys(ctx, "ratelimit:preview:ip:1.2.3.4*").Result(); len(keys) != 0 {
 		t.Fatalf("an invalid header must not produce a key: %v", keys)
 	}
 }
@@ -113,10 +113,10 @@ func TestLiveLimitIP_WebKeySharedLimit(t *testing.T) {
 	if status, _ := ipRequest(t, app, map[string]string{"X-Real-Ip": "198.51.100.3", WebKeyHeader: testWebKey}); status != fiber.StatusTooManyRequests {
 		t.Fatalf("429 is expected once the web limit is exceeded: %d", status)
 	}
-	if n, err := rdb.Get(ctx, "ratelimit:onizleme:web").Int(); err != nil || n != 4 {
+	if n, err := rdb.Get(ctx, "ratelimit:preview:web").Int(); err != nil || n != 4 {
 		t.Fatalf("web key = %d (err %v), want 4", n, err)
 	}
-	if keys, _ := rdb.Keys(ctx, "ratelimit:onizleme:ip:*").Result(); len(keys) != 0 {
+	if keys, _ := rdb.Keys(ctx, "ratelimit:preview:ip:*").Result(); len(keys) != 0 {
 		t.Fatalf("a correct web key must not touch the IP counter: %v", keys)
 	}
 
@@ -141,7 +141,7 @@ func TestLiveLimitIP_EmptyConfigDisablesWebPath(t *testing.T) {
 	if status, _ := ipRequest(t, app, map[string]string{"X-Real-Ip": "192.0.2.10", WebKeyHeader: ""}); status != fiber.StatusTooManyRequests {
 		t.Fatalf("status = %d, want 429", status)
 	}
-	if n, _ := rdb.Exists(context.Background(), "ratelimit:onizleme:web").Result(); n != 0 {
+	if n, _ := rdb.Exists(context.Background(), "ratelimit:preview:web").Result(); n != 0 {
 		t.Fatal("no web counter may be created when the web key is empty")
 	}
 }
@@ -207,7 +207,7 @@ func TestLiveLimitIP_IPv6Same64SharesCounter(t *testing.T) {
 	if status, _ := ipRequest(t, app, map[string]string{"X-Real-Ip": "2001:db8:1:3::1"}); status != fiber.StatusOK {
 		t.Fatalf("a neighboring /64 must not be affected: %d", status)
 	}
-	if n, err := rdb.Get(context.Background(), "ratelimit:onizleme:ip:2001:db8:1:2::").Int(); err != nil || n != 3 {
+	if n, err := rdb.Get(context.Background(), "ratelimit:preview:ip:2001:db8:1:2::").Int(); err != nil || n != 3 {
 		t.Fatalf("/64 key = %d (err %v), want 3", n, err)
 	}
 }
@@ -221,7 +221,7 @@ func TestLiveLimitIP_IPv4MappedSharesCounter(t *testing.T) {
 			t.Fatalf("%s: status = %d", ip, status)
 		}
 	}
-	if n, err := rdb.Get(context.Background(), "ratelimit:onizleme:ip:203.0.113.7").Int(); err != nil || n != 2 {
+	if n, err := rdb.Get(context.Background(), "ratelimit:preview:ip:203.0.113.7").Int(); err != nil || n != 2 {
 		t.Fatalf("IPv4 key = %d (err %v), want 2", n, err)
 	}
 }

@@ -66,7 +66,7 @@ func TestPurchases_PlusMonthlyGrantsPlanLotUntilPeriodEnd(t *testing.T) {
 		t.Fatalf("plan lot = %d until %v, want 300 until period end", left, end)
 	}
 	if got := movementTier(t, e, u, "plan_refill"); got != "plus" {
-		t.Fatalf("plan_dolum tier = %q, want plus", got)
+		t.Fatalf("plan_refill tier = %q, want plus", got)
 	}
 	if pl := res.Summary.Plan; pl == nil || pl.Tier != TierPlus || pl.Period != "monthly" {
 		t.Fatalf("plan = %+v", pl)
@@ -96,7 +96,7 @@ func TestPurchases_ProYearlyRefillsMonthlyWith1000(t *testing.T) {
 		t.Fatalf("second lot = %d until %v, want 1000 until %v", left, end, refillAt(start, 2))
 	}
 	if got := movementTier(t, e, u, "plan_refill"); got != "pro" {
-		t.Fatalf("plan_dolum tier = %q, want pro", got)
+		t.Fatalf("plan_refill tier = %q, want pro", got)
 	}
 }
 
@@ -131,7 +131,7 @@ func TestPurchases_UpgradePlusToProEndsPlusLotAndGrantsPro(t *testing.T) {
 		t.Fatalf("plan_bitis tier = %q, want plus", got)
 	}
 	if got := movementTier(t, e, u, "plan_refill"); got != "pro" {
-		t.Fatalf("plan_dolum tier = %q, want pro", got)
+		t.Fatalf("plan_refill tier = %q, want pro", got)
 	}
 	if sub := e.sub(t, storeApple, "orig-1"); sub.Product != productProMonthly {
 		t.Fatalf("product = %q", sub.Product)
@@ -238,7 +238,7 @@ func TestPurchases_DowngradeSetsPendingTierAndAppliesOnRenewal(t *testing.T) {
 		t.Fatalf("after renewal: plan %+v balance %d %v, want plus, no pending, 300", sum.Plan, sum.Balance, err)
 	}
 	if got := movementTier(t, e, u, "plan_refill"); got != "plus" {
-		t.Fatalf("plan_dolum tier = %q, want plus", got)
+		t.Fatalf("plan_refill tier = %q, want plus", got)
 	}
 }
 
@@ -582,7 +582,7 @@ func TestPurchases_YearlyRenewalThenSweepGrantsMonth12Once(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := e.movements(t, u); n != 13 {
-		t.Fatalf("plan_dolum rows = %d, want 13 (start + 11 months + renewal)", n)
+		t.Fatalf("plan_refill rows = %d, want 13 (start + 11 months + renewal)", n)
 	}
 	left, end := liveLotOf(t, e, u)
 	if left != 1000 || end == nil || !end.Equal(refillAt(renewAt, 1)) {
@@ -594,7 +594,7 @@ func TestPurchases_YearlyRenewalThenSweepGrantsMonth12Once(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := e.movements(t, u); n != 14 {
-		t.Fatalf("plan_dolum rows after month 1 of year 2 = %d, want 14", n)
+		t.Fatalf("plan_refill rows after month 1 of year 2 = %d, want 14", n)
 	}
 }
 

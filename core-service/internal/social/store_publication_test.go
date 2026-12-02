@@ -205,12 +205,12 @@ func TestPostgresStore_UpdateDeleteRetry(t *testing.T) {
 	testInsertProfile(t, store, owner, "owner")
 	id := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusFailed, BackingEnabled: true})
 
-	description, disabled := "yeni", false
+	description, disabled := "new", false
 	if err := store.UpdatePublication(ctx, id, owner, PublicationPatch{Description: &description, BackingEnabled: &disabled}); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	rec, _ := store.GetPublication(ctx, id, owner)
-	if rec.Description != "yeni" || rec.BackingEnabled || !rec.CommentsEnabled || rec.Visibility != VisibilityPublic {
+	if rec.Description != "new" || rec.BackingEnabled || !rec.CommentsEnabled || rec.Visibility != VisibilityPublic {
 		t.Fatalf("only the sent fields must change: %+v", rec)
 	}
 	if err := store.UpdatePublication(ctx, id, another, PublicationPatch{Description: &description}); !errors.Is(err, ErrNotFound) {

@@ -33,7 +33,7 @@ type VisibilityInput struct {
 //   - nobody sees a publication across a block (either direction).
 //   - a moderation-removed publication is hidden in the detail from everyone
 //     (owner included); in lists only its owner sees it.
-//   - the owner sees their own publication in every status (hazirlaniyor and hata included).
+//   - the owner sees their own publication in every status (preparing and failed included).
 //   - a suspended owner's publications are hidden from everyone else.
 //   - others see only "published": everyone always, followers only those who
 //     follow, link only in the detail.

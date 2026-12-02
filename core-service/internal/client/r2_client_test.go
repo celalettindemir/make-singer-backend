@@ -19,7 +19,7 @@ import (
 func testR2Cfg() *config.R2Config {
 	return &config.R2Config{
 		AccountID:       "hesap123",
-		AccessKeyID:     "anahtar",
+		AccessKeyID:     "key",
 		SecretAccessKey: "gizli",
 		PublicBucket:    "makeasinger-public",
 		PrivateBucket:   "makeasinger-private",

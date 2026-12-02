@@ -118,7 +118,7 @@ func main() {
 	}()
 
 	// Discover (social): same database as identity, but its own pool, its own
-	// schema (sosyal) and its own migration table. FATAL like identity:
+	// schema (social) and its own migration table. FATAL like identity:
 	// a pod without the social tables answers every /api/social request with 500.
 	socialPool, err := identity.Connect(ctx, cfg.Auth.DBURL)
 	if err != nil {

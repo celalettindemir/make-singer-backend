@@ -23,7 +23,7 @@ import (
 
 // The fixed address used in tests: the jar selects by host + path and
 // does not use the scheme.
-const jarTarget = "http://kimlik.ornek/federation/google/callback"
+const jarTarget = "http://identity.example/federation/google/callback"
 
 // TestCookieJar_EnforcesSameSite checks that sendable REALLY enforces the
 // browser rule. The standard net/http/cookiejar only STORES SameSite and
@@ -117,7 +117,7 @@ func TestCookieJar_PathScope(t *testing.T) {
 
 	// The path must be enforced IN THE JAR too: the helper being right alone
 	// does not prove that Cookies() calls it.
-	writer, err := url.Parse("http://kimlik.ornek/federation/google/start")
+	writer, err := url.Parse("http://identity.example/federation/google/start")
 	if err != nil {
 		t.Fatalf("could not parse address: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestCookieJar_PathScope(t *testing.T) {
 		Name: "deneme", Value: "deger", Path: "/federation", SameSite: http.SameSiteNoneMode,
 	}})
 	jar.setContext(ctxSameSite)
-	outsidePath, err := url.Parse("http://kimlik.ornek/login")
+	outsidePath, err := url.Parse("http://identity.example/login")
 	if err != nil {
 		t.Fatalf("could not parse address: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestCookieJar_PathScope(t *testing.T) {
 // fake upstream and our own listener are SEPARATE hosts, and one's
 // cookie must NOT go to the other.
 func TestCookieJar_HostIsolation(t *testing.T) {
-	ours, err := url.Parse("http://kimlik.ornek/federation")
+	ours, err := url.Parse("http://identity.example/federation")
 	if err != nil {
 		t.Fatalf("could not parse address: %v", err)
 	}
@@ -203,8 +203,8 @@ func TestStepContext(t *testing.T) {
 		}
 		return u
 	}
-	ours := parse("http://kimlik.ornek/federation/google/start")
-	otherSite := parse("http://kimlik.ornek/authorize/callback")
+	ours := parse("http://identity.example/federation/google/start")
+	otherSite := parse("http://identity.example/authorize/callback")
 	upstream := parse("http://yukari.ornek/authorize")
 
 	statuses := []struct {

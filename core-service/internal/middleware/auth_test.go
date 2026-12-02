@@ -12,7 +12,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const testIssuer = "https://kimlik.ornek.dev"
+const testIssuer = "https://identity.example.dev"
 const testClientID = "makesinger-mobile"
 
 func testKey(t *testing.T) *rsa.PrivateKey {
@@ -392,7 +392,7 @@ func TestAuthenticate_ZeroValueMiddlewareRejectsAll(t *testing.T) {
 	}
 }
 
-// The OIDC client id is makesinger-mobile; the old makesinger-mobil audience is rejected.
+// The OIDC client id is makesinger-mobile; the old makesinger-mobil audience is rejected. // legacy-names:ignore
 func TestAuth_AudMakesingerMobile(t *testing.T) {
 	privKey := testKey(t)
 	claims := func(aud string) jwt.MapClaims {
@@ -405,7 +405,7 @@ func TestAuth_AudMakesingerMobile(t *testing.T) {
 	if status, _ := doRequest(t, app, "Bearer "+signTestToken(t, privKey, claims("makesinger-mobile"))); status != 200 {
 		t.Errorf("makesinger-mobile status = %d, want 200", status)
 	}
-	if status, _ := doRequest(t, app, "Bearer "+signTestToken(t, privKey, claims("makesinger-mobil"))); status != 401 {
-		t.Errorf("makesinger-mobil status = %d, want 401", status)
+	if status, _ := doRequest(t, app, "Bearer "+signTestToken(t, privKey, claims("makesinger-mobil"))); status != 401 { // legacy-names:ignore
+		t.Errorf("makesinger-mobil status = %d, want 401", status) // legacy-names:ignore
 	}
 }

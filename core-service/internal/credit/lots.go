@@ -47,7 +47,7 @@ type Grant struct {
 	ExpiresAt  *time.Time
 	By, Note   string
 	CampaignID *int64
-	// Tier is the plan tier of a plan lot (recorded on plan_dolum).
+	// Tier is the plan tier of a plan lot (recorded on plan_refill).
 	Tier Tier
 }
 
@@ -477,9 +477,9 @@ func grantTx(ctx context.Context, tx pgx.Tx, userID, kind, ref string, g Grant, 
 	return bal + g.Amount, nil
 }
 
-// endLivePlan ends the user's live plan lots under (plan_bitis, ref) when
+// endLivePlan ends the user's live plan lots under (plan_expiry, ref) when
 // there are any; with none it writes nothing, so a first refill leaves no
-// empty plan_end row. The caller holds the account lock.
+// empty plan_expiry row. The caller holds the account lock.
 func endLivePlan(ctx context.Context, tx pgx.Tx, userID, ref string, now time.Time) error {
 	var live bool
 	if err := tx.QueryRow(ctx,
@@ -604,8 +604,8 @@ func freshRef(ctx context.Context, tx pgx.Tx, userID, kind, base string) (string
 // ExtendPlanLot moves the end of the user's newest plan lot to until (grace,
 // P3). It is the only update of expires_at. When the expiry sweep already took
 // that lot (the grace notice came late), the lot is re-opened: the swept
-// remainder comes back under a plan_dolum movement (ref grace:<lot id>) and
-// the lot lasts until until. A lot ended on purpose (plan_bitis) is never
+// remainder comes back under a plan_refill movement (ref grace:<lot id>) and
+// the lot lasts until until. A lot ended on purpose (plan_expiry) is never
 // re-opened. No plan lot is not an error.
 func (s *PostgresStore) ExtendPlanLot(ctx context.Context, userID string, until time.Time) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {

@@ -180,7 +180,7 @@ auth:
   # understands ("15m", "1440h"). Viper does NOT fall back to the default
   # for an unparsable value such as "15min" or "60d" — it silently yields
   # 0s. identity.Start refuses to start on a non-positive TTL.
-  # Rate limits for the OP listener's /giris and /kayit endpoints (GET
+  # Rate limits for the OP listener's /login and /signup endpoints (GET
   # and POST). These run on a separate net/http listener, outside the
   # Fiber middleware chain, so internal/middleware/ratelimit.go never
   # sees them. GET pages are counted on SEPARATE keys from POST so that

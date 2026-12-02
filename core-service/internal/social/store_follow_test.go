@@ -112,7 +112,7 @@ func TestPostgresStore_Suggestions(t *testing.T) {
 	for _, out := range suggestions {
 		names = append(names, out.Username)
 	}
-	assertOrder(t, "oneriler", names, []string{"cok_begenilen", "takipcili", "eski_begeniler", "begenisiz"})
+	assertOrder(t, "suggestions", names, []string{"cok_begenilen", "takipcili", "eski_begeniler", "begenisiz"})
 
 	first, err := store.Suggestions(ctx, me, 2)
 	if err != nil || len(first) != 2 || first[0].Username != "cok_begenilen" {

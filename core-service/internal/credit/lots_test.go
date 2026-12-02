@@ -555,7 +555,7 @@ func TestStore_PlanMovementsCarryTier(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := tierOfMovement(t, s, "plan_refill", "p1"); got != "plus" {
-		t.Fatalf("plan_dolum tier = %q, want plus", got)
+		t.Fatalf("plan_refill tier = %q, want plus", got)
 	}
 	if _, err := s.EndPlanLots(ctx, u, "plan_expiry", "e1", lotNow); err != nil {
 		t.Fatal(err)

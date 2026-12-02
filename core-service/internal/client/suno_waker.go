@@ -19,7 +19,7 @@ type Waker interface {
 
 type redisWaker struct{ rdb *redis.Client }
 
-// NewRedisWaker wakes on a PUBLISH to suno:uyan:<taskId>.
+// NewRedisWaker wakes on a PUBLISH to suno:wake:<taskId>.
 func NewRedisWaker(rdb *redis.Client) Waker { return &redisWaker{rdb: rdb} }
 
 func (w *redisWaker) Wait(ctx context.Context, taskID string) (<-chan struct{}, func()) {

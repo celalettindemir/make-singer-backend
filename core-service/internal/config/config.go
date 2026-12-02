@@ -351,9 +351,9 @@ type AuthConfig struct {
 	// API's Fiber chain, so internal/middleware/ratelimit.go never sees
 	// them; the limits are defined here and internal/identity/ratelimit.go
 	// enforces them.
-	LoginIPPerMin     int // POST /giris, per IP per minute
-	LoginEmailPerHour int // POST /giris, per email per hour
-	SignupIPPerHour   int // POST /kayit, per IP per hour
+	LoginIPPerMin     int // POST /login, per IP per minute
+	LoginEmailPerHour int // POST /login, per email per hour
+	SignupIPPerHour   int // POST /signup, per IP per hour
 
 	// TrustedProxies is the number of TRUSTED reverse proxies a request
 	// passes through before reaching the OP. The element that many

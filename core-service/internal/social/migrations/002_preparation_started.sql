@@ -1,5 +1,5 @@
 -- When the publication entered the preparing status. The stale sweep
--- (sosyal:bayat-tara) uses it to fail publications whose prepare job was lost.
+-- (social:sweep-stale) uses it to fail publications whose prepare job was lost.
 -- Additive and idempotent: existing rows get now() (the migration time) as a
 -- grace period, so nothing is swept on the first run.
 ALTER TABLE social.publications
