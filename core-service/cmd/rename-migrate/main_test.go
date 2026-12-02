@@ -1,0 +1,316 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/makeasinger/api/internal/identity"
+	"github.com/makeasinger/api/internal/social"
+)
+
+func TestRenameMigrate_RefusesNonEmptyLegacyQueues(t *testing.T) {
+	mr := miniredis.RunT(t)
+	opt := asynq.RedisClientOpt{Addr: mr.Addr()}
+	in := asynq.NewInspector(opt)
+	defer in.Close()
+	var out bytes.Buffer
+	if code := run(context.Background(), []string{"check-queues"}, &deps{inspector: in}, &out); code != exitOK {
+		t.Fatalf("empty queues: exit %d, want 0\n%s", code, out.String())
+	}
+
+	c := asynq.NewClient(opt)
+	defer c.Close()
+	if _, err := c.Enqueue(asynq.NewTask("lyrics:generate", nil), asynq.Queue("soz")); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := run(context.Background(), []string{"check-queues"}, &deps{inspector: in}, &out); code != exitQueuesNotEmpty {
+		t.Fatalf("exit %d, want 2\n%s", code, out.String())
+	}
+	if !strings.Contains(out.String(), "queue soz: pending=1") {
+		t.Errorf("output does not list the soz count:\n%s", out.String())
+	}
+}
+
+func TestRenameMigrate_RedisMovesDurableKeysWithTTL(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	defer rdb.Close()
+	ctx := context.Background()
+	d := &deps{rdb: rdb}
+	if err := rdb.Set(ctx, "kimlik:at:x", "v", 600*time.Second).Err(); err != nil {
+		t.Fatal(err)
+	}
+	rdb.Set(ctx, "kimlik:silindi:u1", "1", 0)
+	rdb.Set(ctx, "kimlik:kod:short", "1", time.Minute) // short-lived: not moved
+
+	var out bytes.Buffer
+	if code := run(ctx, []string{"redis", "--dry-run"}, d, &out); code != exitOK {
+		t.Fatalf("dry-run exit %d\n%s", code, out.String())
+	}
+	if rdb.Exists(ctx, "kimlik:at:x").Val() != 1 || rdb.Exists(ctx, "auth:at:x").Val() != 0 {
+		t.Fatal("dry-run changed keys")
+	}
+
+	out.Reset()
+	if code := run(ctx, []string{"redis"}, d, &out); code != exitOK {
+		t.Fatalf("exit %d\n%s", code, out.String())
+	}
+	if rdb.Exists(ctx, "kimlik:at:x").Val() != 0 {
+		t.Error("old key still present")
+	}
+	if ttl := rdb.TTL(ctx, "auth:at:x").Val(); ttl <= 590*time.Second {
+		t.Errorf("TTL = %v, want > 590s", ttl)
+	}
+	if rdb.Exists(ctx, "auth:deleted:u1").Val() != 1 {
+		t.Error("deleted marker not moved")
+	}
+	if ttl := rdb.TTL(ctx, "auth:deleted:u1").Val(); ttl > 0 {
+		t.Errorf("persistent key gained a TTL: %v", ttl)
+	}
+	if rdb.Exists(ctx, "kimlik:kod:short").Val() != 1 {
+		t.Error("short-lived key was touched")
+	}
+
+	out.Reset()
+	run(ctx, []string{"redis"}, d, &out)
+	if !strings.Contains(out.String(), "kimlik:at:* -> auth:at:*: moved 0") {
+		t.Errorf("second run should move 0:\n%s", out.String())
+	}
+
+	if code := run(ctx, []string{"redis", "--reverse"}, d, &out); code != exitOK {
+		t.Fatalf("reverse exit %d", code)
+	}
+	if rdb.Exists(ctx, "kimlik:at:x").Val() != 1 || rdb.Exists(ctx, "auth:at:x").Val() != 0 {
+		t.Error("reverse did not restore kimlik:at:x")
+	}
+	if ttl := rdb.TTL(ctx, "kimlik:at:x").Val(); ttl <= 590*time.Second {
+		t.Errorf("reverse TTL = %v", ttl)
+	}
+}
+
+func TestRenameMigrate_RedisDoesNotOverwrite(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	defer rdb.Close()
+	ctx := context.Background()
+	rdb.Set(ctx, "kimlik:at:x", "old", 0)
+	rdb.Set(ctx, "auth:at:x", "new", 0)
+	var out bytes.Buffer
+	run(ctx, []string{"redis"}, &deps{rdb: rdb}, &out)
+	if rdb.Get(ctx, "auth:at:x").Val() != "new" || rdb.Get(ctx, "kimlik:at:x").Val() != "old" {
+		t.Errorf("existing destination was overwritten:\n%s", out.String())
+	}
+}
+
+// fakeStorage is an in-memory object store.
+type fakeStorage struct {
+	objs      map[string]int64
+	deleted   []string
+	copyCalls int
+}
+
+func (f *fakeStorage) Size(_ context.Context, k string) (int64, bool, error) {
+	s, ok := f.objs[k]
+	return s, ok, nil
+}
+func (f *fakeStorage) Copy(_ context.Context, src, dst string) error {
+	f.copyCalls++
+	f.objs[dst] = f.objs[src]
+	return nil
+}
+func (f *fakeStorage) Delete(_ context.Context, k string) error {
+	delete(f.objs, k)
+	f.deleted = append(f.deleted, k)
+	return nil
+}
+
+func testPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("AUTH_TEST_DB_URL")
+	if dsn == "" {
+		dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	pool, err := identity.Connect(ctx, dsn)
+	if err != nil {
+		t.Skip("no local Postgres, skipping")
+	}
+	t.Cleanup(pool.Close)
+	if err := social.Migrate(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+func slug() string { return strings.ReplaceAll(uuid.NewString(), "-", "")[:8] }
+
+func insertPub(t *testing.T, pool *pgxpool.Pool, id, slug, master, preview string, stems string) {
+	t.Helper()
+	// The shared test database is also used by other packages: no TRUNCATE
+	// here, rows are told apart by their random ids.
+	var m, p any
+	if master != "" {
+		m = master
+	}
+	if preview != "" {
+		p = preview
+	}
+	_, err := pool.Exec(context.Background(), `
+		INSERT INTO social.publications (id, slug, owner_id, title, genre, bpm, key_tonic, key_mode, duration_sec,
+			visibility, backing_enabled, comments_enabled, lyrics, structure, stem_list, preparation,
+			master_key, preview_key, status)
+		VALUES ($1,$2,$3,'t','pop',120,'A','minor',60,'public',true,true,'{}','[]',$4::jsonb,'{}',$5,$6,'published')`,
+		id, slug, uuid.NewString(), stems, m, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readPub(t *testing.T, pool *pgxpool.Pool, id string) (master, preview string, stems []map[string]any) {
+	t.Helper()
+	var raw []byte
+	if err := pool.QueryRow(context.Background(),
+		`SELECT coalesce(master_key,''), coalesce(preview_key,''), stem_list FROM social.publications WHERE id=$1`, id).
+		Scan(&master, &preview, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &stems); err != nil {
+		t.Fatal(err)
+	}
+	return
+}
+
+func TestRenameMigrate_R2(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	id := uuid.NewString()
+	insertPub(t, pool, id, slug(), "sosyal/"+id+"/master.wav", "sosyal/"+id+"/onizleme.mp3",
+		`[{"id":"s1","instrument":"drums","duration":12.5,"objectKey":"sosyal/`+id+`/stems/s1.mp3"}]`)
+	// A row already on social/ and one without files must be left alone.
+	cur := uuid.NewString()
+	insertPub(t, pool, cur, slug(), "social/"+cur+"/master.wav", "social/"+cur+"/preview.mp3", `[]`)
+	insertPub(t, pool, uuid.NewString(), slug(), "", "", `[]`)
+
+	st := &fakeStorage{objs: map[string]int64{
+		"sosyal/" + id + "/master.wav":   1000,
+		"sosyal/" + id + "/onizleme.mp3": 200,
+		"sosyal/" + id + "/stems/s1.mp3": 300,
+		"social/" + cur + "/master.wav":  5,
+		"social/" + cur + "/preview.mp3": 6,
+	}}
+
+	var out bytes.Buffer
+	if code := run(ctx, []string{"r2", "--dry-run"}, &deps{pool: pool, storage: st}, &out); code != exitOK {
+		t.Fatalf("dry-run exit %d\n%s", code, out.String())
+	}
+	if st.copyCalls != 0 || len(st.deleted) != 0 {
+		t.Fatal("dry-run touched storage")
+	}
+	if m, _, _ := readPub(t, pool, id); !strings.HasPrefix(m, "sosyal/") {
+		t.Fatal("dry-run changed the row")
+	}
+
+	out.Reset()
+	if code := run(ctx, []string{"r2"}, &deps{pool: pool, storage: st}, &out); code != exitOK {
+		t.Fatalf("exit %d\n%s", code, out.String())
+	}
+	master, preview, stems := readPub(t, pool, id)
+	if master != "social/"+id+"/master.wav" || preview != "social/"+id+"/preview.mp3" {
+		t.Errorf("keys = %q, %q", master, preview)
+	}
+	if len(stems) != 1 || stems[0]["objectKey"] != "social/"+id+"/stems/s1.mp3" || stems[0]["instrument"] != "drums" || stems[0]["duration"] != 12.5 {
+		t.Errorf("stem_list = %v", stems)
+	}
+	for k, want := range map[string]int64{"social/" + id + "/master.wav": 1000, "social/" + id + "/preview.mp3": 200, "social/" + id + "/stems/s1.mp3": 300} {
+		if st.objs[k] != want {
+			t.Errorf("%s size = %d, want %d", k, st.objs[k], want)
+		}
+	}
+	for k := range st.objs {
+		if strings.HasPrefix(k, "sosyal/") {
+			t.Errorf("old object %s still present", k)
+		}
+	}
+
+	copies, dels := st.copyCalls, len(st.deleted)
+	out.Reset()
+	if code := run(ctx, []string{"r2"}, &deps{pool: pool, storage: st}, &out); code != exitOK {
+		t.Fatalf("second run exit %d\n%s", code, out.String())
+	}
+	if st.copyCalls != copies || len(st.deleted) != dels {
+		t.Errorf("second run changed storage:\n%s", out.String())
+	}
+}
+
+func TestRenameMigrate_R2ResumesAfterCrashAndSkipsMissing(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+
+	// Crash after the row update: row is on social/, old objects remain.
+	done := uuid.NewString()
+	insertPub(t, pool, done, slug(), "social/"+done+"/master.wav", "social/"+done+"/preview.mp3", `[]`)
+	// Crash after the copy: both copies exist, row still legacy.
+	half := uuid.NewString()
+	insertPub(t, pool, half, slug(), "sosyal/"+half+"/master.wav", "", `[]`)
+	// Missing source object: reported and skipped, not fatal.
+	gone := uuid.NewString()
+	insertPub(t, pool, gone, slug(), "sosyal/"+gone+"/master.wav", "", `[]`)
+
+	st := &fakeStorage{objs: map[string]int64{
+		"social/" + done + "/master.wav":   10,
+		"social/" + done + "/preview.mp3":  20,
+		"sosyal/" + done + "/master.wav":   10,
+		"sosyal/" + done + "/onizleme.mp3": 20,
+		"sosyal/" + half + "/master.wav":   30,
+		"social/" + half + "/master.wav":   30,
+	}}
+	var out bytes.Buffer
+	if code := run(ctx, []string{"r2"}, &deps{pool: pool, storage: st}, &out); code != exitOK {
+		t.Fatalf("exit %d\n%s", code, out.String())
+	}
+	for _, k := range []string{"sosyal/" + done + "/master.wav", "sosyal/" + done + "/onizleme.mp3", "sosyal/" + half + "/master.wav"} {
+		if _, ok := st.objs[k]; ok {
+			t.Errorf("%s should be deleted", k)
+		}
+	}
+	if m, _, _ := readPub(t, pool, half); m != "social/"+half+"/master.wav" {
+		t.Errorf("half row key = %q", m)
+	}
+	if m, _, _ := readPub(t, pool, gone); m != "sosyal/"+gone+"/master.wav" {
+		t.Errorf("row with missing object was changed: %q", m)
+	}
+	if !strings.Contains(out.String(), "is missing in R2, skipped") {
+		t.Errorf("missing object not reported:\n%s", out.String())
+	}
+}
+
+func TestKeyMapping(t *testing.T) {
+	cases := map[string]string{
+		"sosyal/abc/master.wav":   "social/abc/master.wav",
+		"sosyal/abc/onizleme.mp3": "social/abc/preview.mp3",
+		"sosyal/abc/stems/s1.mp3": "social/abc/stems/s1.mp3",
+		"stems/u/p/onizleme.mp3":  "stems/u/p/onizleme.mp3",
+		"social/abc/preview.mp3":  "social/abc/preview.mp3",
+	}
+	for in, want := range cases {
+		if got := newKey(in); got != want {
+			t.Errorf("newKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if oldKey("social/abc/preview.mp3") != "sosyal/abc/onizleme.mp3" {
+		t.Error("oldKey preview")
+	}
+}
