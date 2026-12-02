@@ -1087,7 +1087,7 @@ func (o *flowEnv) refresh(t *testing.T, refresh string) (int, map[string]any) {
 	resp, err := http.PostForm(o.issuer+"/oauth/token", url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {refresh},
-		"client_id":     {"makesinger-mobil"},
+		"client_id":     {"makesinger-mobile"},
 	})
 	if err != nil {
 		t.Fatalf("POST /oauth/token (refresh): %v", err)

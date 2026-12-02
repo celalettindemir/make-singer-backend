@@ -158,8 +158,8 @@ func TestE2E_GoogleLogin(t *testing.T) {
 	if header["alg"] != "RS256" {
 		t.Errorf("access token alg = %v, want RS256", header["alg"])
 	}
-	if !audContains(accessClaims["aud"], "makesinger-mobil") {
-		t.Errorf("access token aud = %v, want makesinger-mobil", accessClaims["aud"])
+	if !audContains(accessClaims["aud"], "makesinger-mobile") {
+		t.Errorf("access token aud = %v, want makesinger-mobile", accessClaims["aud"])
 	}
 
 	// 2) amr = ["fed"]: the fact that the user was verified through federation

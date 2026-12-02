@@ -12,9 +12,9 @@ import (
 func newRefresh(userID string) *RefreshRecord {
 	return &RefreshRecord{
 		UserID:    userID,
-		ClientID:  "makesinger-mobil",
+		ClientID:  "makesinger-mobile",
 		Scopes:    []string{"openid", "offline_access"},
-		Audience:  []string{"makesinger-mobil"},
+		Audience:  []string{"makesinger-mobile"},
 		AMR:       []string{"pwd"},
 		AuthTime:  time.Now().UTC(),
 		ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
@@ -120,7 +120,7 @@ func TestTokenStore_RevokeUserRevokesAll(t *testing.T) {
 	otherClient := newRefresh("k1")
 	otherClient.ClientID = "makesinger-web"
 	d, _ := store.CreateRefresh(ctx, otherClient)
-	if err := store.RevokeUser(ctx, "k1", "makesinger-mobil"); err != nil {
+	if err := store.RevokeUser(ctx, "k1", "makesinger-mobile"); err != nil {
 		t.Fatalf("RevokeUser: %v", err)
 	}
 	for name, token := range map[string]string{"a": a, "b": b} {
@@ -229,7 +229,7 @@ func TestFakeTokenStore_ReturnsCopies(t *testing.T) {
 
 	// The same isolation for the access record.
 	scope := []string{"openid"}
-	if err := store.SaveAccess(ctx, "at1", "k1", "makesinger-mobil", scope, time.Now().UTC().Add(time.Minute)); err != nil {
+	if err := store.SaveAccess(ctx, "at1", "k1", "makesinger-mobile", scope, time.Now().UTC().Add(time.Minute)); err != nil {
 		t.Fatalf("SaveAccess: %v", err)
 	}
 	scope[0] = "BOZULDU"
@@ -271,7 +271,7 @@ func TestTokenStore_SaveAndGetAccess(t *testing.T) {
 	store := NewFakeTokenStore()
 	ctx := context.Background()
 	last := time.Now().UTC().Add(15 * time.Minute)
-	if err := store.SaveAccess(ctx, "at1", "k1", "makesinger-mobil", []string{"openid"}, last); err != nil {
+	if err := store.SaveAccess(ctx, "at1", "k1", "makesinger-mobile", []string{"openid"}, last); err != nil {
 		t.Fatalf("SaveAccess: %v", err)
 	}
 	record, err := store.GetAccess(ctx, "at1")

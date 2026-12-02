@@ -223,7 +223,7 @@ func (o *flowEnv) authorizeURL(challenge, method string) string {
 // well (the id_token and userinfo claims are measured).
 func (o *flowEnv) authorizeURLWithScope(challenge, method, scope string) string {
 	q := url.Values{
-		"client_id":     {"makesinger-mobil"},
+		"client_id":     {"makesinger-mobile"},
 		"redirect_uri":  {testRedirectURI},
 		"response_type": {"code"},
 		"scope":         {scope},
@@ -375,7 +375,7 @@ func (o *flowEnv) exchangeToken(t *testing.T, code, verifier string) (int, map[s
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
 		"redirect_uri":  {testRedirectURI},
-		"client_id":     {"makesinger-mobil"},
+		"client_id":     {"makesinger-mobile"},
 		"code_verifier": {verifier},
 	}
 	resp, err := http.PostForm(o.issuer+"/oauth/token", form)
@@ -758,7 +758,7 @@ func TestToken_PlainChallengeRejected(t *testing.T) {
 	// Write a request with a plain challenge BY BYPASSING /authorize.
 	verifier, _ := pkceS256(t)
 	req, err := o.requests.Create(ctx, &oidc.AuthRequest{
-		ClientID:            "makesinger-mobil",
+		ClientID:            "makesinger-mobile",
 		RedirectURI:         testRedirectURI,
 		Scopes:              oidc.SpaceDelimitedArray{oidc.ScopeOpenID},
 		ResponseType:        oidc.ResponseTypeCode,

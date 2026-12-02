@@ -34,7 +34,7 @@ func TestRequestStore_CreateAndGet(t *testing.T) {
 	store := NewRequestStore(testRedis(t))
 	ctx := context.Background()
 	req, err := store.Create(ctx, &oidc.AuthRequest{
-		ClientID:            "makesinger-mobil",
+		ClientID:            "makesinger-mobile",
 		RedirectURI:         "com.makesinger.app:/oauth2redirect",
 		Scopes:              oidc.SpaceDelimitedArray{oidc.ScopeOpenID},
 		ResponseType:        oidc.ResponseTypeCode,
@@ -64,7 +64,7 @@ func TestRequestStore_CodeSingleUse(t *testing.T) {
 	store := NewRequestStore(testRedis(t))
 	ctx := context.Background()
 	req, err := store.Create(ctx, &oidc.AuthRequest{
-		ClientID:     "makesinger-mobil",
+		ClientID:     "makesinger-mobile",
 		ResponseType: oidc.ResponseTypeCode,
 	}, "")
 	if err != nil {
@@ -93,7 +93,7 @@ func TestRequestStore_MissingRequest(t *testing.T) {
 func TestAuthRequest_InitiallyNotDone(t *testing.T) {
 	store := NewRequestStore(testRedis(t))
 	ctx := context.Background()
-	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobil"}, "")
+	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobile"}, "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestAuthRequest_InitiallyNotDone(t *testing.T) {
 func TestRequestStore_MarkDoneKeepsSubject(t *testing.T) {
 	store := NewRequestStore(testRedis(t))
 	ctx := context.Background()
-	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobil"}, "")
+	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobile"}, "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestRequestStore_MarkDoneKeepsSubject(t *testing.T) {
 func TestRequestStore_MarkDoneSameUserNoOp(t *testing.T) {
 	store := NewRequestStore(testRedis(t))
 	ctx := context.Background()
-	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobil"}, "")
+	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobile"}, "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestRequestStore_IDIsNotHintSubject(t *testing.T) {
 	store := NewRequestStore(testRedis(t))
 	ctx := context.Background()
 	const hint = "kullanici-42"
-	firstRecord, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobil"}, hint)
+	firstRecord, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobile"}, hint)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -193,7 +193,7 @@ func TestRequestStore_IDIsNotHintSubject(t *testing.T) {
 		t.Error("a request with a hint looks completed")
 	}
 	// A concurrent second flow must NOT overwrite the same key.
-	second, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobil"}, hint)
+	second, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobile"}, hint)
 	if err != nil {
 		t.Fatalf("second Create: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestRequestStore_IDIsNotHintSubject(t *testing.T) {
 func TestAMR_PasswordLoginIsPwd(t *testing.T) {
 	store := NewRequestStore(testRedis(t))
 	ctx := context.Background()
-	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobil"}, "")
+	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobile"}, "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -226,7 +226,7 @@ func TestAMR_PasswordLoginIsPwd(t *testing.T) {
 func TestAMR_FederationIsNotPwd(t *testing.T) {
 	store := NewRequestStore(testRedis(t))
 	ctx := context.Background()
-	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobil"}, "")
+	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobile"}, "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -262,7 +262,7 @@ func TestAMR_DefaultIsNotPwd(t *testing.T) {
 func TestAMR_NotOverwrittenOnNoOp(t *testing.T) {
 	store := NewRequestStore(testRedis(t))
 	ctx := context.Background()
-	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobil"}, "")
+	req, err := store.Create(ctx, &oidc.AuthRequest{ClientID: "makesinger-mobile"}, "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -294,7 +294,7 @@ func TestAMR_PreservedOnRefresh(t *testing.T) {
 	ctx := context.Background()
 	req := &AuthRequest{
 		ID:       "istek-amr-1",
-		ClientID: "makesinger-mobil",
+		ClientID: "makesinger-mobile",
 		Subject:  "kullanici-1",
 		Scopes:   []string{"openid", "offline_access"},
 		AuthTime: time.Now().UTC(),

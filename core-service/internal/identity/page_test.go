@@ -890,7 +890,7 @@ func wrapAuthorize(env *pagesEnv, fetchSite, id string, cookie *http.Cookie) *ht
 		w.WriteHeader(http.StatusFound)
 	})
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/authorize?client_id=makesinger-mobil", nil)
+	r := httptest.NewRequest(http.MethodGet, "/authorize?client_id=makesinger-mobile", nil)
 	if fetchSite != "" {
 		r.Header.Set(headerFetchSite, fetchSite)
 		r.Header.Set(headerFetchMode, "navigate")

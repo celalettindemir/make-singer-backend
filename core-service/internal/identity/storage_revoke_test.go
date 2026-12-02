@@ -45,7 +45,7 @@ func TestStorage_TerminateSessionEmptyIDsSkipStore(t *testing.T) {
 
 	statuses := []struct{ userID, clientID string }{
 		{"", ""},
-		{"", "makesinger-mobil"},
+		{"", "makesinger-mobile"},
 		{"k1", ""},
 	}
 	for _, c := range statuses {
@@ -58,7 +58,7 @@ func TestStorage_TerminateSessionEmptyIDsSkipStore(t *testing.T) {
 	}
 
 	// NEGATIVE CONTROL: the guard must not cut off a VALID call too.
-	if err := d.TerminateSession(ctx, "k1", "makesinger-mobil"); err != nil {
+	if err := d.TerminateSession(ctx, "k1", "makesinger-mobile"); err != nil {
 		t.Fatalf("valid TerminateSession = %v", err)
 	}
 	if tracking.revokeUserCalls != 1 {
@@ -91,7 +91,7 @@ func TestStorage_GetRefreshTokenInfoReuseRevokesFamily(t *testing.T) {
 	// Present the USED token: by the library contract it must return
 	// op.ErrInvalidRefreshToken (the behavior must NOT CHANGE; /revoke
 	// should keep returning 200 per RFC 7009 §2.2).
-	if _, _, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobil", old); !errors.Is(err, op.ErrInvalidRefreshToken) {
+	if _, _, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobile", old); !errors.Is(err, op.ErrInvalidRefreshToken) {
 		t.Fatalf("error = %v, want op.ErrInvalidRefreshToken", err)
 	}
 
@@ -113,7 +113,7 @@ func TestStorage_GetRefreshTokenInfoUnknownTokenNoRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRefresh: %v", err)
 	}
-	if _, _, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobil", "boyle-bir-jeton-yok"); !errors.Is(err, op.ErrInvalidRefreshToken) {
+	if _, _, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobile", "boyle-bir-jeton-yok"); !errors.Is(err, op.ErrInvalidRefreshToken) {
 		t.Fatalf("error = %v, want op.ErrInvalidRefreshToken", err)
 	}
 	if _, err := store.GetRefresh(ctx, valid); err != nil {
@@ -132,7 +132,7 @@ func TestStorage_GetRefreshTokenInfoReturnsValidToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRefresh: %v", err)
 	}
-	userID, tokenID, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobil", token)
+	userID, tokenID, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobile", token)
 	if err != nil {
 		t.Fatalf("GetRefreshTokenInfo: %v", err)
 	}
