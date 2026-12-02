@@ -273,17 +273,17 @@
       {
         "source": "campaign",
         "amount": 3,
-        "expiresAt": "2031-03-24T15:00:00+03:00"
+        "expiresAt": "2031-03-24T12:00:00Z"
       },
       {
         "source": "plan",
         "amount": 300,
-        "expiresAt": "2031-04-09T15:00:00+03:00"
+        "expiresAt": "2031-04-09T12:00:00Z"
       },
       {
         "source": "admin",
         "amount": 15,
-        "expiresAt": "2031-05-09T15:00:00+03:00"
+        "expiresAt": "2031-05-09T12:00:00Z"
       },
       {
         "source": "pack",
@@ -295,7 +295,7 @@
       "tier": "plus",
       "period": "monthly",
       "status": "active",
-      "periodEnd": "2031-03-30T15:00:00+03:00",
+      "periodEnd": "2031-03-30T12:00:00Z",
       "autoRenew": true,
       "pendingTier": "pro"
     },
@@ -318,7 +318,7 @@
     },
     "gift": {
       "amount": 20,
-      "expiresAt": "2031-03-24T15:00:00+03:00"
+      "expiresAt": "2031-03-24T12:00:00Z"
     },
     "storeAccountToken": "<token>",
     "enforced": true

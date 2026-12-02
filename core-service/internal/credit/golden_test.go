@@ -16,6 +16,10 @@ import (
 // English; it must not change when the stored names or values change.
 // Set CREDITS_GOLDEN_UPDATE=1 to rewrite it.
 func TestCreditsAPI_JSONUnchanged(t *testing.T) {
+	// pgx decodes timestamptz into time.Local; pin UTC so the golden file does not depend on the machine's zone.
+	prevLocal := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = prevLocal })
 	s, _ := newStore(t)
 	ctx := context.Background()
 	const user = "11111111-1111-4111-8111-111111111111"

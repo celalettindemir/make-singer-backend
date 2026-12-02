@@ -484,7 +484,7 @@ func TestLyricsJob_FailStaleQueuedJobAsksTheInspector(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(tc.insp.asked) != 1 || tc.insp.asked[0] != "soz/"+resp.JobID+":0" {
+			if len(tc.insp.asked) != 1 || tc.insp.asked[0] != "lyrics/"+resp.JobID+":0" {
 				t.Errorf("asked = %v, want the job's current task id", tc.insp.asked)
 			}
 			job, _ := e.repo.Get(context.Background(), resp.JobID)
