@@ -43,7 +43,7 @@ type UsernameAvailability struct {
 	Suggestion *string `json:"suggestion"`
 }
 
-// ProfileRecord is a sosyal.profil row.
+// ProfileRecord is a social.profiles row.
 type ProfileRecord struct {
 	UserID      string
 	Username    string

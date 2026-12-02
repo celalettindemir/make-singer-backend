@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ReportAdminStore is the admin side of sosyal.sikayet: report groups and
+// ReportAdminStore is the admin side of social.reports: report groups and
 // their detail. It is separate from Store; only the admin module needs it.
 type ReportAdminStore interface {
 	// ListOpenReportGroups returns open groups, newest last report first.
@@ -30,17 +30,17 @@ var _ ReportAdminStore = (*PostgresStore)(nil)
 // ownerExpr and the joins resolve a report row's owner, preview and
 // deletion state per target type. A profile target with no profile row is
 // deleted.
-const ownerExpr = `CASE a.hedef_turu WHEN 'yayin' THEN y.sahip_id WHEN 'yorum' THEN c.yazar_id ELSE a.hedef_id END`
+const ownerExpr = `CASE a.target_type WHEN 'publication' THEN y.owner_id WHEN 'comment' THEN c.author_id ELSE a.target_id END`
 
 // queryGroups aggregates the report rows matching filter (a constant SQL
-// fragment over sosyal.sikayet, with its args) into groups, one per target
-// and close batch. sortCol is "l" (last report) for open groups or "kapanma"
+// fragment over social.reports, with its args) into groups, one per target
+// and close batch. sortCol is "l" (last report) for open groups or "closed_at"
 // for closed ones; the order is sortCol DESC, target id DESC.
 func (s *PostgresStore) queryGroups(ctx context.Context, filter, sortCol string, cursor *TimeCursor, limit int, args ...any) ([]ReportGroup, error) {
 	cursorSQL := ""
 	if cursor != nil {
 		args = append(args, cursor.T, cursor.ID)
-		cursorSQL = fmt.Sprintf(` WHERE (a.%s, a.hedef_id) < ($%d::timestamptz, $%d::uuid)`, sortCol, len(args)-1, len(args))
+		cursorSQL = fmt.Sprintf(` WHERE (a.%s, a.target_id) < ($%d::timestamptz, $%d::uuid)`, sortCol, len(args)-1, len(args))
 	}
 	limitSQL := ""
 	if limit > 0 {
@@ -49,32 +49,32 @@ func (s *PostgresStore) queryGroups(ctx context.Context, filter, sortCol string,
 	}
 	rows, err := s.pool.Query(ctx, `
 		WITH g AS (
-		  SELECT hedef_turu, hedef_id, kapanma, sonuc, neden,
-		         count(*) AS n, min(olusturma) AS f, max(olusturma) AS l
-		    FROM sosyal.sikayet WHERE `+filter+`
-		   GROUP BY hedef_turu, hedef_id, kapanma, sonuc, neden),
+		  SELECT target_type, target_id, closed_at, result, reason,
+		         count(*) AS n, min(created_at) AS f, max(created_at) AS l
+		    FROM social.reports WHERE `+filter+`
+		   GROUP BY target_type, target_id, closed_at, result, reason),
 		a AS (
-		  SELECT hedef_turu, hedef_id, kapanma, min(sonuc) AS sonuc,
+		  SELECT target_type, target_id, closed_at, min(result) AS result,
 		         sum(n)::int AS n, min(f) AS f, max(l) AS l,
-		         jsonb_object_agg(neden, n) AS reasons
-		    FROM g GROUP BY hedef_turu, hedef_id, kapanma)
-		SELECT a.hedef_turu, a.hedef_id::text,
-		       CASE a.hedef_turu
-		         WHEN 'yayin' THEN COALESCE(y.baslik, '')
-		         WHEN 'yorum' THEN COALESCE(left(c.metin, 120), '')
-		         ELSE COALESCE('@' || p.kullanici_adi || ' · ' || p.gorunen_ad, '') END,
-		       COALESCE(`+ownerExpr+`, a.hedef_id)::text, op.kullanici_adi,
-		       CASE a.hedef_turu
-		         WHEN 'yayin' THEN y.silinme IS NOT NULL
-		         WHEN 'yorum' THEN c.silinme IS NOT NULL
-		         ELSE p.kullanici_id IS NULL END,
-		       a.n, a.f, a.l, a.kapanma, COALESCE(a.sonuc, ''), a.reasons
+		         jsonb_object_agg(reason, n) AS reasons
+		    FROM g GROUP BY target_type, target_id, closed_at)
+		SELECT a.target_type, a.target_id::text,
+		       CASE a.target_type
+		         WHEN 'publication' THEN COALESCE(y.title, '')
+		         WHEN 'comment' THEN COALESCE(left(c.text, 120), '')
+		         ELSE COALESCE('@' || p.username || ' · ' || p.display_name, '') END,
+		       COALESCE(`+ownerExpr+`, a.target_id)::text, op.username,
+		       CASE a.target_type
+		         WHEN 'publication' THEN y.deleted_at IS NOT NULL
+		         WHEN 'comment' THEN c.deleted_at IS NOT NULL
+		         ELSE p.user_id IS NULL END,
+		       a.n, a.f, a.l, a.closed_at, COALESCE(a.result, ''), a.reasons
 		  FROM a
-		  LEFT JOIN sosyal.yayin y ON a.hedef_turu = 'yayin' AND y.id = a.hedef_id
-		  LEFT JOIN sosyal.yorum c ON a.hedef_turu = 'yorum' AND c.id = a.hedef_id
-		  LEFT JOIN sosyal.profil p ON a.hedef_turu = 'profil' AND p.kullanici_id = a.hedef_id
-		  LEFT JOIN sosyal.profil op ON op.kullanici_id = `+ownerExpr+cursorSQL+`
-		 ORDER BY a.`+sortCol+` DESC, a.hedef_id DESC`+limitSQL, args...)
+		  LEFT JOIN social.publications y ON a.target_type = 'publication' AND y.id = a.target_id
+		  LEFT JOIN social.comments c ON a.target_type = 'comment' AND c.id = a.target_id
+		  LEFT JOIN social.profiles p ON a.target_type = 'profile' AND p.user_id = a.target_id
+		  LEFT JOIN social.profiles op ON op.user_id = `+ownerExpr+cursorSQL+`
+		 ORDER BY a.`+sortCol+` DESC, a.target_id DESC`+limitSQL, args...)
 	if err != nil {
 		return nil, fmt.Errorf("could not list the report groups: %w", err)
 	}
@@ -92,17 +92,17 @@ func (s *PostgresStore) queryGroups(ctx context.Context, filter, sortCol string,
 }
 
 func (s *PostgresStore) ListOpenReportGroups(ctx context.Context, cursor *TimeCursor, limit int) ([]ReportGroup, error) {
-	return s.queryGroups(ctx, `durum = 'acik'`, "l", cursor, limit)
+	return s.queryGroups(ctx, `status = 'open'`, "l", cursor, limit)
 }
 
 func (s *PostgresStore) ListClosedReportGroups(ctx context.Context, since time.Time, cursor *TimeCursor, limit int) ([]ReportGroup, error) {
-	return s.queryGroups(ctx, `durum = 'kapali' AND kapanma >= $1`, "kapanma", cursor, limit, since)
+	return s.queryGroups(ctx, `status = 'closed' AND closed_at >= $1`, "closed_at", cursor, limit, since)
 }
 
 func (s *PostgresStore) CountOpenReportGroups(ctx context.Context) (int, error) {
 	var n int
 	if err := s.pool.QueryRow(ctx,
-		`SELECT count(*) FROM (SELECT 1 FROM sosyal.sikayet WHERE durum = 'acik' GROUP BY hedef_turu, hedef_id) g`).Scan(&n); err != nil {
+		`SELECT count(*) FROM (SELECT 1 FROM social.reports WHERE status = 'open' GROUP BY target_type, target_id) g`).Scan(&n); err != nil {
 		return 0, fmt.Errorf("could not count the open report groups: %w", err)
 	}
 	return n, nil
@@ -110,16 +110,16 @@ func (s *PostgresStore) CountOpenReportGroups(ctx context.Context) (int, error) 
 
 func (s *PostgresStore) GetReportDetail(ctx context.Context, targetType, targetID string) (*ReportDetail, error) {
 	// The open group, else the target's latest closed batch.
-	reportFilter := `hedef_turu = $1 AND hedef_id = $2::uuid AND durum = 'acik'`
+	reportFilter := `target_type = $1 AND target_id = $2::uuid AND status = 'open'`
 	args := []any{targetType, targetID}
 	groups, err := s.queryGroups(ctx, reportFilter, "l", nil, 1, args...)
 	if err != nil {
 		return nil, err
 	}
 	if len(groups) == 0 {
-		reportFilter = `hedef_turu = $1 AND hedef_id = $2::uuid AND durum = 'kapali'
-		   AND kapanma = (SELECT max(kapanma) FROM sosyal.sikayet WHERE hedef_turu = $1 AND hedef_id = $2::uuid AND durum = 'kapali')`
-		if groups, err = s.queryGroups(ctx, reportFilter, "kapanma", nil, 1, args...); err != nil {
+		reportFilter = `target_type = $1 AND target_id = $2::uuid AND status = 'closed'
+		   AND closed_at = (SELECT max(closed_at) FROM social.reports WHERE target_type = $1 AND target_id = $2::uuid AND status = 'closed')`
+		if groups, err = s.queryGroups(ctx, reportFilter, "closed_at", nil, 1, args...); err != nil {
 			return nil, err
 		}
 	}
@@ -133,9 +133,9 @@ func (s *PostgresStore) GetReportDetail(ctx context.Context, targetType, targetI
 		var p ReportedPublication
 		var lyrics Lyrics
 		err = s.pool.QueryRow(ctx, `
-			SELECT baslik, aciklama, sozler, gorunurluk, durum, kaldirilma IS NOT NULL, silinme IS NOT NULL,
-			       CASE WHEN dosya_temizlendi OR silinme < now() - interval '24 hours' THEN NULL ELSE master_anahtari END
-			  FROM sosyal.yayin WHERE id = $1`, targetID).
+			SELECT title, description, lyrics, visibility, status, removed_at IS NOT NULL, deleted_at IS NOT NULL,
+			       CASE WHEN files_cleaned OR deleted_at < now() - interval '24 hours' THEN NULL ELSE master_key END
+			  FROM social.publications WHERE id = $1`, targetID).
 			Scan(&p.Title, &p.Description, &lyrics, &p.Visibility, &p.Status, &p.Removed, &p.Deleted, &p.AudioKey)
 		if err == nil {
 			p.Lyrics = lyricsText(lyrics)
@@ -144,8 +144,8 @@ func (s *PostgresStore) GetReportDetail(ctx context.Context, targetType, targetI
 	case TargetComment:
 		var c ReportedComment
 		err = s.pool.QueryRow(ctx, `
-			SELECT c.metin, c.zaman_ms, y.baslik, c.kaldirilma IS NOT NULL, c.silinme IS NOT NULL
-			  FROM sosyal.yorum c JOIN sosyal.yayin y ON y.id = c.yayin_id WHERE c.id = $1`, targetID).
+			SELECT c.text, c.time_ms, y.title, c.removed_at IS NOT NULL, c.deleted_at IS NOT NULL
+			  FROM social.comments c JOIN social.publications y ON y.id = c.publication_id WHERE c.id = $1`, targetID).
 			Scan(&c.Text, &c.TimeMs, &c.PublicationTitle, &c.Removed, &c.Deleted)
 		if err == nil {
 			detail.Comment = &c
@@ -153,7 +153,7 @@ func (s *PostgresStore) GetReportDetail(ctx context.Context, targetType, targetI
 	case TargetProfile:
 		var p ReportedProfile
 		err = s.pool.QueryRow(ctx,
-			`SELECT kullanici_adi, gorunen_ad, bio FROM sosyal.profil WHERE kullanici_id = $1`, targetID).
+			`SELECT username, display_name, bio FROM social.profiles WHERE user_id = $1`, targetID).
 			Scan(&p.Username, &p.DisplayName, &p.Bio)
 		if err == nil {
 			detail.Profile = &p
@@ -172,10 +172,10 @@ func (s *PostgresStore) GetReportDetail(ctx context.Context, targetType, targetI
 
 	// The group's reports, oldest first. The group filter is the one used above.
 	rows, err := s.pool.Query(ctx, `
-		SELECT r.bildiren_id::text, p.kullanici_adi, r.neden, r.aciklama, r.olusturma
-		  FROM (SELECT * FROM sosyal.sikayet WHERE `+reportFilter+`) r
-		  LEFT JOIN sosyal.profil p ON p.kullanici_id = r.bildiren_id
-		 ORDER BY r.olusturma, r.id`, args...)
+		SELECT r.reporter_id::text, p.username, r.reason, r.description, r.created_at
+		  FROM (SELECT * FROM social.reports WHERE `+reportFilter+`) r
+		  LEFT JOIN social.profiles p ON p.user_id = r.reporter_id
+		 ORDER BY r.created_at, r.id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the reports: %w", err)
 	}
@@ -204,13 +204,13 @@ func lyricsText(l Lyrics) string {
 // their content received and the number of removals done on them.
 func (s *PostgresStore) moderationCounts(ctx context.Context, userID string) (suspended bool, received, removals int, err error) {
 	err = s.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM sosyal.askiya_alma WHERE kullanici_id = $1),
-		       (SELECT count(*) FROM sosyal.sikayet r
-		         WHERE (r.hedef_turu = 'profil' AND r.hedef_id = $1)
-		            OR (r.hedef_turu = 'yayin' AND EXISTS (SELECT 1 FROM sosyal.yayin y WHERE y.id = r.hedef_id AND y.sahip_id = $1))
-		            OR (r.hedef_turu = 'yorum' AND EXISTS (SELECT 1 FROM sosyal.yorum c WHERE c.id = r.hedef_id AND c.yazar_id = $1))),
-		       (SELECT count(*) FROM sosyal.moderasyon_kaydi m
-		         WHERE m.hedef_kullanici_id = $1 AND m.eylem IN ('kaldir', 'profil_temizle', 'kullanici_adi_sifirla'))`,
+		SELECT EXISTS (SELECT 1 FROM social.suspensions WHERE user_id = $1),
+		       (SELECT count(*) FROM social.reports r
+		         WHERE (r.target_type = 'profile' AND r.target_id = $1)
+		            OR (r.target_type = 'publication' AND EXISTS (SELECT 1 FROM social.publications y WHERE y.id = r.target_id AND y.owner_id = $1))
+		            OR (r.target_type = 'comment' AND EXISTS (SELECT 1 FROM social.comments c WHERE c.id = r.target_id AND c.author_id = $1))),
+		       (SELECT count(*) FROM social.moderation_log m
+		         WHERE m.target_user_id = $1 AND m.action IN ('remove', 'clean_profile', 'reset_username'))`,
 		userID).Scan(&suspended, &received, &removals)
 	if err != nil {
 		return false, 0, 0, fmt.Errorf("could not read the owner's moderation history: %w", err)

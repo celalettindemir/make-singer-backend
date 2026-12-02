@@ -13,7 +13,7 @@ func blockCount(t *testing.T, store *PostgresStore, blocker string) int {
 	t.Helper()
 	var n int
 	if err := store.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM sosyal.engel WHERE engelleyen_id = $1`, blocker).Scan(&n); err != nil {
+		`SELECT count(*) FROM social.blocks WHERE blocker_id = $1`, blocker).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -23,8 +23,8 @@ func followCount(t *testing.T, store *PostgresStore, a, b string) int {
 	t.Helper()
 	var n int
 	if err := store.pool.QueryRow(context.Background(), `
-		SELECT count(*) FROM sosyal.takip
-		 WHERE (takipci_id = $1 AND takip_edilen_id = $2) OR (takipci_id = $2 AND takip_edilen_id = $1)`, a, b).Scan(&n); err != nil {
+		SELECT count(*) FROM social.follows
+		 WHERE (follower_id = $1 AND followed_id = $2) OR (follower_id = $2 AND followed_id = $1)`, a, b).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -65,7 +65,7 @@ func TestBlock_LimitIs1000(t *testing.T) {
 	ctx := context.Background()
 	a := uuid.NewString()
 	if _, err := store.pool.Exec(ctx, `
-		INSERT INTO sosyal.engel (engelleyen_id, engellenen_id)
+		INSERT INTO social.blocks (blocker_id, blocked_id)
 		SELECT $1, gen_random_uuid() FROM generate_series(1, 1000)`, a); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestBlock_LimitIs1000(t *testing.T) {
 	}
 	// Repeating an existing block at the limit is still fine.
 	var existing string
-	if err := store.pool.QueryRow(ctx, `SELECT engellenen_id::text FROM sosyal.engel WHERE engelleyen_id = $1 LIMIT 1`, a).Scan(&existing); err != nil {
+	if err := store.pool.QueryRow(ctx, `SELECT blocked_id::text FROM social.blocks WHERE blocker_id = $1 LIMIT 1`, a).Scan(&existing); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Block(ctx, a, existing); err != nil {
@@ -111,7 +111,7 @@ func TestBlocked_PagesNewestFirst(t *testing.T) {
 		id := uuid.NewString()
 		testInsertProfile(t, store, id, "blk_"+id[:8])
 		if _, err := store.pool.Exec(ctx,
-			`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id, olusturma) VALUES ($1, $2, $3)`,
+			`INSERT INTO social.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, $3)`,
 			me, id, base.Add(-time.Duration(i)*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
@@ -121,7 +121,7 @@ func TestBlocked_PagesNewestFirst(t *testing.T) {
 	}
 	// A blocked person with no profile (deleted account) is not listed.
 	if _, err := store.pool.Exec(ctx,
-		`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id, olusturma) VALUES ($1, gen_random_uuid(), $2)`,
+		`INSERT INTO social.blocks (blocker_id, blocked_id, created_at) VALUES ($1, gen_random_uuid(), $2)`,
 		me, base.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}

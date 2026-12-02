@@ -106,7 +106,7 @@ func TestReport_ProfileTarget(t *testing.T) {
 	if err := store.Block(ctx, blocked, reporter); err != nil { // either direction hides it
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, suspended); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO social.suspensions (user_id) VALUES ($1)`, suspended); err != nil {
 		t.Fatal(err)
 	}
 	report := func(from, to string) error {
@@ -117,9 +117,9 @@ func TestReport_ProfileTarget(t *testing.T) {
 		t.Fatalf("visible profile: %v", err)
 	}
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sosyal.sikayet
-		WHERE hedef_turu = 'profil' AND hedef_id = $1 AND yayin_id IS NULL`, target).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("rows %d, %v; want 1 with NULL yayin_id", n, err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM social.reports
+		WHERE target_type = 'profile' AND target_id = $1 AND publication_id IS NULL`, target).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("rows %d, %v; want 1 with NULL publication_id", n, err)
 	}
 	if err := report(reporter, target); err != nil { // repeat is not an error
 		t.Fatal(err)
@@ -155,13 +155,13 @@ func TestReport_SameReporterAfterCloseOpensNewGroup(t *testing.T) {
 		}
 	}
 	report()
-	if _, err := pool.Exec(ctx, `UPDATE sosyal.sikayet SET durum = 'kapali', sonuc = 'asilsiz', kapatan = 'a@b.c', kapanma = now()`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE social.reports SET status = 'closed', result = 'dismissed', closed_by = 'a@b.c', closed_at = now()`); err != nil {
 		t.Fatal(err)
 	}
 	report()
 	var open, closed int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE durum = 'acik'), count(*) FILTER (WHERE durum = 'kapali')
-		FROM sosyal.sikayet`).Scan(&open, &closed); err != nil || open != 1 || closed != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status = 'open'), count(*) FILTER (WHERE status = 'closed')
+		FROM social.reports`).Scan(&open, &closed); err != nil || open != 1 || closed != 1 {
 		t.Fatalf("open %d closed %d (%v), want 1 and 1", open, closed, err)
 	}
 }

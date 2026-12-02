@@ -33,7 +33,7 @@ func testPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("Migrate: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`TRUNCATE sosyal.engel, sosyal.askiya_alma, sosyal.kosul_onayi, sosyal.moderasyon_kaydi, sosyal.sikayet, sosyal.yorum, sosyal.begeni, sosyal.takip, sosyal.yayin, sosyal.profil`); err != nil {
+		`TRUNCATE social.blocks, social.suspensions, social.terms_acceptances, social.moderation_log, social.reports, social.comments, social.likes, social.follows, social.publications, social.profiles`); err != nil {
 		t.Fatalf("could not truncate the social tables: %v", err)
 	}
 	return pool
@@ -49,11 +49,11 @@ func TestMigrations_EmbeddedAndSorted(t *testing.T) {
 			t.Errorf("migrations are not sorted: %q, %q", names[i-1], names[i])
 		}
 	}
-	content, err := migrationFS.ReadFile("migrations/001_sosyal.sql")
+	content, err := migrationFS.ReadFile("migrations/001_social.sql")
 	if err != nil {
-		t.Fatalf("could not read 001_sosyal.sql: %v", err)
+		t.Fatalf("could not read 001_social.sql: %v", err)
 	}
-	for _, table := range []string{"sosyal.profil", "sosyal.yayin", "sosyal.begeni", "sosyal.takip", "sosyal.yorum", "sosyal.sikayet"} {
+	for _, table := range []string{"social.profiles", "social.publications", "social.likes", "social.follows", "social.comments", "social.reports"} {
 		if !strings.Contains(string(content), "CREATE TABLE IF NOT EXISTS "+table) {
 			t.Errorf("migration %s does not create the table", table)
 		}
@@ -73,8 +73,8 @@ func TestMigrate_RunsTwiceAndCreatesTables(t *testing.T) {
 	var count int
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FROM information_schema.tables
-		WHERE table_schema = 'sosyal'
-		  AND table_name IN ('profil','yayin','begeni','takip','yorum','sikayet','schema_migrations')`,
+		WHERE table_schema = 'social'
+		  AND table_name IN ('profiles','publications','likes','follows','comments','reports','schema_migrations')`,
 	).Scan(&count); err != nil {
 		t.Fatalf("could not count the tables: %v", err)
 	}
@@ -90,26 +90,26 @@ func TestMigrate_DeletingPublicationCascades(t *testing.T) {
 	pubID := "7a1c2a9e-1b2c-4d3e-8f9a-0b1c2d3e4f5a"
 	person := "8b1c2a9e-1b2c-4d3e-8f9a-0b1c2d3e4f5a"
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO sosyal.yayin (id, slug, sahip_id, baslik, tur, bpm, ton_tonik, ton_mod, sure_sn,
-			gorunurluk, altyapi_acik, yorum_acik, sozler, yapi, hazirlik, durum)
-		VALUES ($1, 'Abcd1234', $2, 'b', 'pop', 120, 'A', 'minor', 60, 'herkes', false, true,
-			'{}', '[]', '{}', 'yayinda')`, pubID, person); err != nil {
+		INSERT INTO social.publications (id, slug, owner_id, title, genre, bpm, key_tonic, key_mode, duration_sec,
+			visibility, backing_enabled, comments_enabled, lyrics, structure, preparation, status)
+		VALUES ($1, 'Abcd1234', $2, 'b', 'pop', 120, 'A', 'minor', 60, 'public', false, true,
+			'{}', '[]', '{}', 'published')`, pubID, person); err != nil {
 		t.Fatalf("could not add the publication: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO sosyal.begeni (kullanici_id, yayin_id) VALUES ($1, $2)`, person, pubID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO social.likes (user_id, publication_id) VALUES ($1, $2)`, person, pubID); err != nil {
 		t.Fatalf("like: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO sosyal.yorum (id, yayin_id, yazar_id, metin) VALUES (gen_random_uuid(), $1, $2, 'm')`, pubID, person); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO social.comments (id, publication_id, author_id, text) VALUES (gen_random_uuid(), $1, $2, 'm')`, pubID, person); err != nil {
 		t.Fatalf("comment: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, yayin_id, neden) VALUES (gen_random_uuid(), $1, 'yayin', $2, $2, 'spam')`, person, pubID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO social.reports (id, reporter_id, target_type, target_id, publication_id, reason) VALUES (gen_random_uuid(), $1, 'publication', $2, $2, 'spam')`, person, pubID); err != nil {
 		t.Fatalf("report: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM sosyal.yayin WHERE id = $1`, pubID); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM social.publications WHERE id = $1`, pubID); err != nil {
 		t.Fatalf("could not delete the publication: %v", err)
 	}
 	var remaining int
-	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM sosyal.begeni) + (SELECT count(*) FROM sosyal.yorum) + (SELECT count(*) FROM sosyal.sikayet)`).Scan(&remaining); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM social.likes) + (SELECT count(*) FROM social.comments) + (SELECT count(*) FROM social.reports)`).Scan(&remaining); err != nil {
 		t.Fatalf("count: %v", err)
 	}
 	if remaining != 0 {
@@ -124,11 +124,11 @@ func TestMigrate_003_Constraints(t *testing.T) {
 		t.Fatalf("second Migrate: %v", err)
 	}
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE conname = 'sikayet_bildiren_id_hedef_turu_hedef_id_key'`).Scan(&n); err != nil || n != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE conname = 'reports_reporter_id_target_type_target_id_key'`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("old unique constraint still present: n=%d err=%v", n, err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_indexes WHERE schemaname='sosyal' AND indexname = 'sikayet_acik_tekil'`).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("sikayet_acik_tekil missing: n=%d err=%v", n, err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_indexes WHERE schemaname='social' AND indexname = 'reports_open_unique'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("reports_open_unique missing: n=%d err=%v", n, err)
 	}
 	ins := func(target, pub string, status, result string) error {
 		pubArg := any(nil)
@@ -140,18 +140,18 @@ func TestMigrate_003_Constraints(t *testing.T) {
 			resArg = result
 		}
 		_, err := pool.Exec(ctx, `
-			INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, yayin_id, neden, durum, sonuc)
+			INSERT INTO social.reports (id, reporter_id, target_type, target_id, publication_id, reason, status, result)
 			VALUES (gen_random_uuid(), gen_random_uuid(), $1, gen_random_uuid(), $2::uuid, 'spam', $3, $4)`,
 			target, pubArg, status, resArg)
 		return err
 	}
-	if err := ins("profil", "", "acik", ""); err != nil {
+	if err := ins("profile", "", "open", ""); err != nil {
 		t.Fatalf("profile report without publication: %v", err)
 	}
-	if err := ins("yayin", "", "acik", ""); err == nil {
-		t.Fatal("publication report without yayin_id must fail the CHECK")
+	if err := ins("publication", "", "open", ""); err == nil {
+		t.Fatal("publication report without publication_id must fail the CHECK")
 	}
-	if err := ins("profil", "", "kapali", ""); err == nil {
+	if err := ins("profile", "", "closed", ""); err == nil {
 		t.Fatal("closed report without result must fail the CHECK")
 	}
 }
@@ -167,8 +167,8 @@ func TestMigrate_003_ReopenAfterClose(t *testing.T) {
 	_ = pub
 	ins := func() error {
 		_, err := pool.Exec(ctx, `
-			INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, neden)
-			VALUES (gen_random_uuid(), $1, 'profil', $2, 'spam')`, reporter, target)
+			INSERT INTO social.reports (id, reporter_id, target_type, target_id, reason)
+			VALUES (gen_random_uuid(), $1, 'profile', $2, 'spam')`, reporter, target)
 		return err
 	}
 	if err := ins(); err != nil {
@@ -177,7 +177,7 @@ func TestMigrate_003_ReopenAfterClose(t *testing.T) {
 	if err := ins(); err == nil {
 		t.Fatal("second open report must violate uniqueness")
 	}
-	if _, err := pool.Exec(ctx, `UPDATE sosyal.sikayet SET durum='kapali', sonuc='asilsiz', kapatan='a@b.c', kapanma=now()`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE social.reports SET status='closed', result='dismissed', closed_by='a@b.c', closed_at=now()`); err != nil {
 		t.Fatalf("close: %v", err)
 	}
 	if err := ins(); err != nil {

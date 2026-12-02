@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// PublicationStore covers the endpoint operations on sosyal.yayin.
+// PublicationStore covers the endpoint operations on social.publications.
 type PublicationStore interface {
 	// InsertPublication writes the publication in the preparing status. If the
 	// slug belongs to another publication it returns errSlugConflict; the
@@ -23,7 +23,7 @@ type PublicationStore interface {
 	// UpdatePublication changes only the filled fields of the owner's
 	// non-deleted publication. If there is no row, ErrNotFound.
 	UpdatePublication(ctx context.Context, id, ownerID string, patch PublicationPatch) error
-	// DeletePublication soft-deletes (silinme = now()). If there is no row,
+	// DeletePublication soft-deletes (deleted_at = now()). If there is no row,
 	// the caller is not the owner, or it is already deleted, ErrNotFound.
 	DeletePublication(ctx context.Context, id, ownerID string) error
 	// RemovePublication deletes the publication permanently. It exists only to
@@ -63,28 +63,28 @@ type StaleSweeper interface {
 // source's owner, the source is moderation-removed, or its owner is suspended
 // (viewer not the owner), the source reads as deleted with no owner name and
 // no title.
-var sourceMasked = `(` + blockExists("k.sahip_id", "$1") + ` OR k.kaldirilma IS NOT NULL OR (k.sahip_id <> $1 AND ` + suspendedExists("k.sahip_id") + `))`
+var sourceMasked = `(` + blockExists("k.owner_id", "$1") + ` OR k.removed_at IS NOT NULL OR (k.owner_id <> $1 AND ` + suspendedExists("k.owner_id") + `))`
 
 var summarySelect = `
-	y.id::text, y.slug, y.baslik, y.sahip_id::text, p.kullanici_adi, p.gorunen_ad,
-	y.tur, y.bpm, y.ton_tonik, y.ton_mod, y.sure_sn, y.dalga_formu, y.altyapi_acik,
-	y.kaynak_yayin_id::text,
-	CASE WHEN ` + sourceMasked + ` THEN '' ELSE COALESCE(k.baslik, y.kaynak_baslik, '') END,
-	CASE WHEN ` + sourceMasked + ` THEN '' ELSE COALESCE(kp.kullanici_adi, y.kaynak_sahip_adi, '') END,
-	(k.id IS NULL OR k.silinme IS NOT NULL OR ` + sourceMasked + `),
-	y.olusturma,
-	(SELECT count(*) FROM sosyal.begeni b WHERE b.yayin_id = y.id),
-	(SELECT count(*) FROM sosyal.yorum c WHERE c.yayin_id = y.id AND c.silinme IS NULL),
-	(SELECT count(*) FROM sosyal.yayin cv
-	  WHERE cv.kaynak_yayin_id = y.id AND cv.durum = 'yayinda' AND cv.silinme IS NULL),
-	EXISTS (SELECT 1 FROM sosyal.begeni b WHERE b.yayin_id = y.id AND b.kullanici_id = $1),
-	y.kaldirilma IS NOT NULL`
+	y.id::text, y.slug, y.title, y.owner_id::text, p.username, p.display_name,
+	y.genre, y.bpm, y.key_tonic, y.key_mode, y.duration_sec, y.waveform, y.backing_enabled,
+	y.source_publication_id::text,
+	CASE WHEN ` + sourceMasked + ` THEN '' ELSE COALESCE(k.title, y.source_title, '') END,
+	CASE WHEN ` + sourceMasked + ` THEN '' ELSE COALESCE(kp.username, y.source_owner_username, '') END,
+	(k.id IS NULL OR k.deleted_at IS NOT NULL OR ` + sourceMasked + `),
+	y.created_at,
+	(SELECT count(*) FROM social.likes b WHERE b.publication_id = y.id),
+	(SELECT count(*) FROM social.comments c WHERE c.publication_id = y.id AND c.deleted_at IS NULL),
+	(SELECT count(*) FROM social.publications cv
+	  WHERE cv.source_publication_id = y.id AND cv.status = 'published' AND cv.deleted_at IS NULL),
+	EXISTS (SELECT 1 FROM social.likes b WHERE b.publication_id = y.id AND b.user_id = $1),
+	y.removed_at IS NOT NULL`
 
 const summaryFrom = `
-	FROM sosyal.yayin y
-	JOIN sosyal.profil p ON p.kullanici_id = y.sahip_id
-	LEFT JOIN sosyal.yayin k ON k.id = y.kaynak_yayin_id
-	LEFT JOIN sosyal.profil kp ON kp.kullanici_id = k.sahip_id`
+	FROM social.publications y
+	JOIN social.profiles p ON p.user_id = y.owner_id
+	LEFT JOIN social.publications k ON k.id = y.source_publication_id
+	LEFT JOIN social.profiles kp ON kp.user_id = k.owner_id`
 
 // summaryScanner holds the scan destinations of the summarySelect columns.
 type summaryScanner struct {
@@ -146,14 +146,14 @@ func (s *PostgresStore) getPublication(ctx context.Context, condition, value, vi
 		&record.Removed, &record.Blocked, &record.OwnerSuspended)
 	err := s.pool.QueryRow(ctx, `
 		SELECT `+summarySelect+`,
-		  y.aciklama, y.yorum_acik, y.sozler, y.yapi, y.durum, y.gorunurluk,
-		  y.silinme IS NOT NULL,
-		  (jsonb_typeof(y.hazirlik->'stems') = 'array' AND jsonb_array_length(y.hazirlik->'stems') > 0),
-		  y.master_anahtari,
-		  EXISTS (SELECT 1 FROM sosyal.takip tk WHERE tk.takipci_id = $1 AND tk.takip_edilen_id = y.sahip_id),
-		  y.kaldirilma IS NOT NULL,
-		  `+blockExists("y.sahip_id", "$1")+`,
-		  `+suspendedExists("y.sahip_id")+`
+		  y.description, y.comments_enabled, y.lyrics, y.structure, y.status, y.visibility,
+		  y.deleted_at IS NOT NULL,
+		  (jsonb_typeof(y.preparation->'stems') = 'array' AND jsonb_array_length(y.preparation->'stems') > 0),
+		  y.master_key,
+		  EXISTS (SELECT 1 FROM social.follows tk WHERE tk.follower_id = $1 AND tk.followed_id = y.owner_id),
+		  y.removed_at IS NOT NULL,
+		  `+blockExists("y.owner_id", "$1")+`,
+		  `+suspendedExists("y.owner_id")+`
 		`+summaryFrom+`
 		WHERE `+condition+` = $2`, viewerID, value).Scan(dests...)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -205,15 +205,15 @@ func (s *PostgresStore) InsertPublication(ctx context.Context, input Publication
 		input.Preparation.Stems = []PreparationStem{}
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO sosyal.yayin (id, slug, sahip_id, baslik, aciklama, tur, bpm, ton_tonik, ton_mod,
-			sure_sn, gorunurluk, altyapi_acik, yorum_acik, sozler, yapi, hazirlik,
-			kaynak_yayin_id, kaynak_baslik, kaynak_sahip_adi, durum)
+		INSERT INTO social.publications (id, slug, owner_id, title, description, genre, bpm, key_tonic, key_mode,
+			duration_sec, visibility, backing_enabled, comments_enabled, lyrics, structure, preparation,
+			source_publication_id, source_title, source_owner_username, status)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-			$17, NULLIF($18, ''), NULLIF($19, ''), 'hazirlaniyor')`,
+			$17, NULLIF($18, ''), NULLIF($19, ''), 'preparing')`,
 		input.ID, input.Slug, input.OwnerID, input.Title, input.Description, input.Genre, input.BPM, input.MusicalKey.Tonic, input.MusicalKey.Mode,
 		input.DurationSec, input.Visibility, input.BackingEnabled, input.CommentsEnabled, input.Lyrics, input.Structure, input.Preparation,
 		source, input.SourceTitle, input.SourceOwnerUsername)
-	if constraint, ok := uniqueViolation(err); ok && constraint == "yayin_slug_key" {
+	if constraint, ok := uniqueViolation(err); ok && constraint == "publications_slug_key" {
 		return errSlugConflict
 	}
 	if err != nil {
@@ -224,12 +224,12 @@ func (s *PostgresStore) InsertPublication(ctx context.Context, input Publication
 
 func (s *PostgresStore) UpdatePublication(ctx context.Context, id, ownerID string, patch PublicationPatch) error {
 	result, err := s.pool.Exec(ctx, `
-		UPDATE sosyal.yayin
-		   SET aciklama     = COALESCE($3, aciklama),
-		       altyapi_acik = COALESCE($4, altyapi_acik),
-		       gorunurluk   = COALESCE($5, gorunurluk),
-		       yorum_acik   = COALESCE($6, yorum_acik)
-		 WHERE id = $1 AND sahip_id = $2 AND silinme IS NULL`,
+		UPDATE social.publications
+		   SET description     = COALESCE($3, description),
+		       backing_enabled = COALESCE($4, backing_enabled),
+		       visibility   = COALESCE($5, visibility),
+		       comments_enabled   = COALESCE($6, comments_enabled)
+		 WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL`,
 		id, ownerID, patch.Description, patch.BackingEnabled, patch.Visibility, patch.CommentsEnabled)
 	if err != nil {
 		return fmt.Errorf("could not update the publication: %w", err)
@@ -242,8 +242,8 @@ func (s *PostgresStore) UpdatePublication(ctx context.Context, id, ownerID strin
 
 func (s *PostgresStore) DeletePublication(ctx context.Context, id, ownerID string) error {
 	result, err := s.pool.Exec(ctx, `
-		UPDATE sosyal.yayin SET silinme = now()
-		 WHERE id = $1 AND sahip_id = $2 AND silinme IS NULL`, id, ownerID)
+		UPDATE social.publications SET deleted_at = now()
+		 WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL`, id, ownerID)
 	if err != nil {
 		return fmt.Errorf("could not delete the publication: %w", err)
 	}
@@ -254,7 +254,7 @@ func (s *PostgresStore) DeletePublication(ctx context.Context, id, ownerID strin
 }
 
 func (s *PostgresStore) RemovePublication(ctx context.Context, id string) error {
-	if _, err := s.pool.Exec(ctx, `DELETE FROM sosyal.yayin WHERE id = $1 AND durum = 'hazirlaniyor'`, id); err != nil {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM social.publications WHERE id = $1 AND status = 'preparing'`, id); err != nil {
 		return fmt.Errorf("could not unpublish the publication: %w", err)
 	}
 	return nil
@@ -262,8 +262,8 @@ func (s *PostgresStore) RemovePublication(ctx context.Context, id string) error 
 
 func (s *PostgresStore) ResetForRetry(ctx context.Context, id, ownerID string) error {
 	result, err := s.pool.Exec(ctx, `
-		UPDATE sosyal.yayin SET durum = 'hazirlaniyor', hazirlik_baslangic = now()
-		 WHERE id = $1 AND sahip_id = $2 AND silinme IS NULL AND durum = 'hata'`, id, ownerID)
+		UPDATE social.publications SET status = 'preparing', preparation_started_at = now()
+		 WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL AND status = 'failed'`, id, ownerID)
 	if err != nil {
 		return fmt.Errorf("could not queue the publication for retry: %w", err)
 	}
@@ -272,7 +272,7 @@ func (s *PostgresStore) ResetForRetry(ctx context.Context, id, ownerID string) e
 	}
 	var exists bool
 	if err := s.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM sosyal.yayin WHERE id = $1 AND sahip_id = $2 AND silinme IS NULL)`,
+		SELECT EXISTS (SELECT 1 FROM social.publications WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL)`,
 		id, ownerID).Scan(&exists); err != nil {
 		return fmt.Errorf("could not read the publication: %w", err)
 	}
@@ -285,8 +285,8 @@ func (s *PostgresStore) ResetForRetry(ctx context.Context, id, ownerID string) e
 func (s *PostgresStore) GetPreparation(ctx context.Context, id string) (*PreparationRecord, error) {
 	var record PreparationRecord
 	err := s.pool.QueryRow(ctx, `
-		SELECT id::text, sahip_id::text, durum, silinme IS NOT NULL, hazirlik
-		  FROM sosyal.yayin WHERE id = $1`, id,
+		SELECT id::text, owner_id::text, status, deleted_at IS NOT NULL, preparation
+		  FROM social.publications WHERE id = $1`, id,
 	).Scan(&record.ID, &record.OwnerID, &record.Status, &record.Deleted, &record.Preparation)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -307,10 +307,10 @@ func (s *PostgresStore) Publish(ctx context.Context, id string, result Preparati
 		waveform = []float64{}
 	}
 	_, err := s.pool.Exec(ctx, `
-		UPDATE sosyal.yayin
-		   SET durum = 'yayinda', master_anahtari = $2, stem_listesi = $3,
-		       dalga_formu = $4, onizleme_anahtari = NULLIF($5, '')
-		 WHERE id = $1 AND durum = 'hazirlaniyor' AND silinme IS NULL`,
+		UPDATE social.publications
+		   SET status = 'published', master_key = $2, stem_list = $3,
+		       waveform = $4, preview_key = NULLIF($5, '')
+		 WHERE id = $1 AND status = 'preparing' AND deleted_at IS NULL`,
 		id, result.MasterKey, stems, waveform, result.PreviewKey)
 	if err != nil {
 		return fmt.Errorf("could not publish the publication: %w", err)
@@ -320,7 +320,7 @@ func (s *PostgresStore) Publish(ctx context.Context, id string, result Preparati
 
 func (s *PostgresStore) MarkFailed(ctx context.Context, id string) error {
 	_, err := s.pool.Exec(ctx, `
-		UPDATE sosyal.yayin SET durum = 'hata' WHERE id = $1 AND durum = 'hazirlaniyor' AND silinme IS NULL`, id)
+		UPDATE social.publications SET status = 'failed' WHERE id = $1 AND status = 'preparing' AND deleted_at IS NULL`, id)
 	if err != nil {
 		return fmt.Errorf("could not mark the publication as failed: %w", err)
 	}
@@ -329,9 +329,9 @@ func (s *PostgresStore) MarkFailed(ctx context.Context, id string) error {
 
 func (s *PostgresStore) MarkStalePreparations(ctx context.Context, olderThan time.Duration) (int64, error) {
 	result, err := s.pool.Exec(ctx, `
-		UPDATE sosyal.yayin SET durum = 'hata'
-		 WHERE durum = 'hazirlaniyor' AND silinme IS NULL
-		   AND hazirlik_baslangic < now() - $1::interval`, olderThan)
+		UPDATE social.publications SET status = 'failed'
+		 WHERE status = 'preparing' AND deleted_at IS NULL
+		   AND preparation_started_at < now() - $1::interval`, olderThan)
 	if err != nil {
 		return 0, fmt.Errorf("could not mark stale preparations: %w", err)
 	}

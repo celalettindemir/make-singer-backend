@@ -40,18 +40,18 @@ func TestProfile_BlockedOrSuspendedIsNotFound(t *testing.T) {
 	testBlock(t, pool, b, a)
 	expectHidden("owner blocked viewer")
 	testUnblockAll(t, pool)
-	testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, b)
+	testExec(t, pool, `INSERT INTO social.suspensions (user_id) VALUES ($1)`, b)
 	expectHidden("owner suspended")
 	// A suspended user can still read their own profile.
-	testExec(t, pool, `DELETE FROM sosyal.askiya_alma`)
-	testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, a)
+	testExec(t, pool, `DELETE FROM social.suspensions`)
+	testExec(t, pool, `INSERT INTO social.suspensions (user_id) VALUES ($1)`, a)
 	if _, err := svc.MyProfile(ctx, a); err != nil {
 		t.Errorf("MyProfile while suspended: %v", err)
 	}
 	if _, err := svc.Profile(ctx, a, "alice"); err != nil {
 		t.Errorf("own Profile while suspended: %v", err)
 	}
-	testExec(t, pool, `DELETE FROM sosyal.askiya_alma`)
+	testExec(t, pool, `DELETE FROM social.suspensions`)
 }
 
 func TestListComments_HidesBlockedSuspendedAndRemoved(t *testing.T) {
@@ -70,9 +70,9 @@ func TestListComments_HidesBlockedSuspendedAndRemoved(t *testing.T) {
 	cd := testInsertComment(t, pool, uuid.NewString(), pub, d, nil, now.Add(-2*time.Second))
 	cc := testInsertComment(t, pool, uuid.NewString(), pub, c, nil, now.Add(-1*time.Second))
 	testBlock(t, pool, b, a)
-	testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, d)
+	testExec(t, pool, `INSERT INTO social.suspensions (user_id) VALUES ($1)`, d)
 	defer testUnblockAll(t, pool)
-	defer testExec(t, pool, `DELETE FROM sosyal.askiya_alma`)
+	defer testExec(t, pool, `DELETE FROM social.suspensions`)
 
 	ids := func(viewer string) map[string]Comment {
 		t.Helper()
@@ -105,7 +105,7 @@ func TestListComments_HidesBlockedSuspendedAndRemoved(t *testing.T) {
 	}
 
 	testUnblockAll(t, pool)
-	testExec(t, pool, `UPDATE sosyal.yorum SET kaldirilma = now() WHERE id = $1`, ca)
+	testExec(t, pool, `UPDATE social.comments SET removed_at = now() WHERE id = $1`, ca)
 	own := ids(a)[ca]
 	if !own.Removed || own.Text != "" {
 		t.Errorf("author view of a removed comment = %+v", own)
@@ -140,12 +140,12 @@ func TestReport_CommentTargetHiddenIsNotFound(t *testing.T) {
 		t.Errorf("blocked author: %v", err)
 	}
 	testUnblockAll(t, pool)
-	testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, b)
+	testExec(t, pool, `INSERT INTO social.suspensions (user_id) VALUES ($1)`, b)
 	if err := report(); !errors.Is(err, ErrNotFound) {
 		t.Errorf("suspended author: %v", err)
 	}
-	testExec(t, pool, `DELETE FROM sosyal.askiya_alma`)
-	testExec(t, pool, `UPDATE sosyal.yorum SET kaldirilma = now() WHERE id = $1`, comment)
+	testExec(t, pool, `DELETE FROM social.suspensions`)
+	testExec(t, pool, `UPDATE social.comments SET removed_at = now() WHERE id = $1`, comment)
 	if err := report(); !errors.Is(err, ErrNotFound) {
 		t.Errorf("removed comment: %v", err)
 	}

@@ -122,7 +122,7 @@ type PublicationFiles struct {
 	Master FileLink `json:"master"`
 }
 
-// PreparationStem and Preparation are the yayin.hazirlik column: the source
+// PreparationStem and Preparation are the publications.preparation column: the source
 // keys to copy. They stay on the row so that retry can run again with the
 // same input; they are never returned to clients.
 type PreparationStem struct {
@@ -137,7 +137,7 @@ type Preparation struct {
 	Stems     []PreparationStem `json:"stems"`
 }
 
-// StemRecord is an item of yayin.stem_listesi: a copied stem. Key is the
+// StemRecord is an item of publications.stem_list: a copied stem. Key is the
 // sosyal/{pubId}/stems/{stemId}.{ext} copy.
 type StemRecord struct {
 	ID         string  `json:"id"`

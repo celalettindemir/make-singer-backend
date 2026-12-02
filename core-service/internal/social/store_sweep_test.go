@@ -19,11 +19,11 @@ func TestStore_RemovedPublicationsDue(t *testing.T) {
 	cleaned := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 	live := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 	for id, age := range map[string]string{old: "31 days", recent: "29 days", cleaned: "40 days"} {
-		if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET kaldirilma = now() - $2::interval WHERE id = $1`, id, age); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE social.publications SET removed_at = now() - $2::interval WHERE id = $1`, id, age); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET dosya_temizlendi = true WHERE id = $1`, cleaned); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE social.publications SET files_cleaned = true WHERE id = $1`, cleaned); err != nil {
 		t.Fatal(err)
 	}
 	ids, err := store.RemovedPublicationsDue(ctx, 30*24*time.Hour, 50)
@@ -55,8 +55,8 @@ func TestStore_PurgeModerationLog(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	for _, age := range []string{"366 days", "10 days"} {
-		if _, err := pool.Exec(ctx, `INSERT INTO sosyal.moderasyon_kaydi (id, admin_eposta, eylem, olusturma)
-			VALUES ($1, 'sweep-test@x.y', 'askiya_al', now() - $2::interval)`, uuid.NewString(), age); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO social.moderation_log (id, admin_email, action, created_at)
+			VALUES ($1, 'sweep-test@x.y', 'suspend', now() - $2::interval)`, uuid.NewString(), age); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -65,7 +65,7 @@ func TestStore_PurgeModerationLog(t *testing.T) {
 		t.Fatalf("purged %d, %v", n, err)
 	}
 	var left int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sosyal.moderasyon_kaydi WHERE admin_eposta = 'sweep-test@x.y'`).Scan(&left); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM social.moderation_log WHERE admin_email = 'sweep-test@x.y'`).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
 	if left != 1 {

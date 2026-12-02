@@ -97,7 +97,7 @@ func TestPostgresStore_VisibilitySQLMatchesGo(t *testing.T) {
 				for _, removed := range []bool{false, true} {
 					id := testInsertPublication(t, pool, testPublication{OwnerID: owner, Visibility: vis, Status: status, Deleted: deleted})
 					if removed {
-						if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET kaldirilma = now() WHERE id = $1`, id); err != nil {
+						if _, err := pool.Exec(ctx, `UPDATE social.publications SET removed_at = now() WHERE id = $1`, id); err != nil {
 							t.Fatalf("remove: %v", err)
 						}
 					}
@@ -109,7 +109,7 @@ func TestPostgresStore_VisibilitySQLMatchesGo(t *testing.T) {
 	// Two passes: owner active, then owner suspended.
 	for pass := 0; pass < 2; pass++ {
 		if pass == 1 {
-			testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, owner)
+			testExec(t, pool, `INSERT INTO social.suspensions (user_id) VALUES ($1)`, owner)
 		}
 		for _, viewer := range []string{owner, follower, stranger, blocker, blocked} {
 			for _, id := range pubs {
@@ -120,7 +120,7 @@ func TestPostgresStore_VisibilitySQLMatchesGo(t *testing.T) {
 				for _, detail := range []bool{true, false} {
 					var sqlDecision bool
 					if err := pool.QueryRow(ctx, fmt.Sprintf(
-						`SELECT EXISTS (SELECT 1 FROM sosyal.yayin y WHERE y.id = $2 AND %s)`,
+						`SELECT EXISTS (SELECT 1 FROM social.publications y WHERE y.id = $2 AND %s)`,
 						visibilityCondition("y", "$1", detail)), viewer, id).Scan(&sqlDecision); err != nil {
 						t.Fatalf("condition: %v", err)
 					}
@@ -148,12 +148,12 @@ func TestPostgresStore_CountersAndSource(t *testing.T) {
 	testInsertPublication(t, pool, testPublication{OwnerID: coverOwner, SourceID: original, Status: StatusFailed})
 	testInsertPublication(t, pool, testPublication{OwnerID: coverOwner, SourceID: original, Deleted: true})
 	for _, person := range []string{viewer, coverOwner} {
-		if _, err := pool.Exec(ctx, `INSERT INTO sosyal.begeni (kullanici_id, yayin_id) VALUES ($1, $2)`, person, original); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO social.likes (user_id, publication_id) VALUES ($1, $2)`, person, original); err != nil {
 			t.Fatalf("like: %v", err)
 		}
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO sosyal.yorum (id, yayin_id, yazar_id, metin, silinme)
+		INSERT INTO social.comments (id, publication_id, author_id, text, deleted_at)
 		VALUES (gen_random_uuid(), $1, $2, 'a', NULL), (gen_random_uuid(), $1, $2, 'b', now())`, original, viewer); err != nil {
 		t.Fatalf("comment: %v", err)
 	}
@@ -188,11 +188,11 @@ func TestPostgresStore_CountersAndSource(t *testing.T) {
 	}
 	// Hard-deleted original (like account deletion): the snapshot on the cover.
 	// RemovePublication deletes only preparing rows, hence raw SQL.
-	if _, err := pool.Exec(ctx, `DELETE FROM sosyal.yayin WHERE id = $1`, original); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM social.publications WHERE id = $1`, original); err != nil {
 		t.Fatalf("permanent delete: %v", err)
 	}
 	c, _ = store.GetPublication(ctx, cover, viewer)
-	if *c.Source != (SourceSummary{PublicationID: original, Title: "Eski baslik", OwnerUsername: "eski_ad", Deleted: true}) {
+	if *c.Source != (SourceSummary{PublicationID: original, Title: "Eski title", OwnerUsername: "eski_ad", Deleted: true}) {
 		t.Fatalf("permanently deleted source = %+v", *c.Source)
 	}
 }
@@ -280,8 +280,8 @@ func TestPostgresStore_Preparation(t *testing.T) {
 	}
 	var stems []StemRecord
 	var preview *string
-	if err := pool.QueryRow(ctx, `SELECT stem_listesi, onizleme_anahtari FROM sosyal.yayin WHERE id = $1`, ins.ID).Scan(&stems, &preview); err != nil {
-		t.Fatalf("stem_listesi: %v", err)
+	if err := pool.QueryRow(ctx, `SELECT stem_list, preview_key FROM social.publications WHERE id = $1`, ins.ID).Scan(&stems, &preview); err != nil {
+		t.Fatalf("stem_list: %v", err)
 	}
 	if len(stems) != 1 || stems[0].Key != result.Stems[0].Key || preview != nil {
 		t.Fatalf("stems = %+v preview = %v", stems, preview)
@@ -340,7 +340,7 @@ func TestPostgresStore_InsertAndGetWithNilStems(t *testing.T) {
 		t.Fatal("HasStems must be false when there are no stems")
 	}
 	var kind string
-	if err := pool.QueryRow(ctx, `SELECT jsonb_typeof(hazirlik->'stems') FROM sosyal.yayin WHERE id = $1`, ins.ID).Scan(&kind); err != nil || kind != "array" {
+	if err := pool.QueryRow(ctx, `SELECT jsonb_typeof(preparation->'stems') FROM social.publications WHERE id = $1`, ins.ID).Scan(&kind); err != nil || kind != "array" {
 		t.Fatalf("stems must be stored as an array: %q, %v", kind, err)
 	}
 }
@@ -353,7 +353,7 @@ func TestPostgresStore_NullStemsAndLinesKeepDetailValid(t *testing.T) {
 	owner := uuid.NewString()
 	testInsertProfile(t, store, owner, "owner")
 	id := testInsertPublication(t, pool, testPublication{OwnerID: owner, Preparation: `{"masterKey":"masters/u/p/m.wav","stems":null}`})
-	if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET sozler = '{"sections":[{"sectionId":"b1","type":"verse","lines":null}]}' WHERE id = $1`, id); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE social.publications SET lyrics = '{"sections":[{"sectionId":"b1","type":"verse","lines":null}]}' WHERE id = $1`, id); err != nil {
 		t.Fatalf("lyrics: %v", err)
 	}
 	rec, err := store.GetPublication(ctx, id, owner)
@@ -411,7 +411,7 @@ func TestPostgresStore_MarkStalePreparations(t *testing.T) {
 	oldPublished := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPublished})
 	for _, id := range []string{oldPreparing, oldDeleted, oldPublished} {
 		if _, err := pool.Exec(ctx,
-			`UPDATE sosyal.yayin SET hazirlik_baslangic = now() - interval '2 hours' WHERE id = $1`, id); err != nil {
+			`UPDATE social.publications SET preparation_started_at = now() - interval '2 hours' WHERE id = $1`, id); err != nil {
 			t.Fatalf("backdate: %v", err)
 		}
 	}
@@ -425,7 +425,7 @@ func TestPostgresStore_MarkStalePreparations(t *testing.T) {
 	}
 	status := func(id string) string {
 		var s string
-		if err := pool.QueryRow(ctx, `SELECT durum FROM sosyal.yayin WHERE id = $1`, id).Scan(&s); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT status FROM social.publications WHERE id = $1`, id).Scan(&s); err != nil {
 			t.Fatalf("read status: %v", err)
 		}
 		return s

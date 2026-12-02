@@ -24,12 +24,12 @@ func TestPostgresStore_DeleteUserData(t *testing.T) {
 	testInsertFollow(t, pool, leaver, stayer)
 	testInsertFollow(t, pool, stayer, leaver)
 	for _, query := range []string{
-		`INSERT INTO sosyal.begeni (kullanici_id, yayin_id) VALUES ('` + leaver + `', '` + stayerPublication + `')`,
-		`INSERT INTO sosyal.begeni (kullanici_id, yayin_id) VALUES ('` + stayer + `', '` + live + `')`,
-		`INSERT INTO sosyal.begeni (kullanici_id, yayin_id) VALUES ('` + stayer + `', '` + stayerPublication + `')`,
-		`INSERT INTO sosyal.yorum (id, yayin_id, yazar_id, metin) VALUES (gen_random_uuid(), '` + stayerPublication + `', '` + leaver + `', 'g')`,
-		`INSERT INTO sosyal.yorum (id, yayin_id, yazar_id, metin) VALUES (gen_random_uuid(), '` + stayerPublication + `', '` + stayer + `', 'k')`,
-		`INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, yayin_id, neden) VALUES (gen_random_uuid(), '` + leaver + `', 'yayin', '` + stayerPublication + `', '` + stayerPublication + `', 'spam')`,
+		`INSERT INTO social.likes (user_id, publication_id) VALUES ('` + leaver + `', '` + stayerPublication + `')`,
+		`INSERT INTO social.likes (user_id, publication_id) VALUES ('` + stayer + `', '` + live + `')`,
+		`INSERT INTO social.likes (user_id, publication_id) VALUES ('` + stayer + `', '` + stayerPublication + `')`,
+		`INSERT INTO social.comments (id, publication_id, author_id, text) VALUES (gen_random_uuid(), '` + stayerPublication + `', '` + leaver + `', 'g')`,
+		`INSERT INTO social.comments (id, publication_id, author_id, text) VALUES (gen_random_uuid(), '` + stayerPublication + `', '` + stayer + `', 'k')`,
+		`INSERT INTO social.reports (id, reporter_id, target_type, target_id, publication_id, reason) VALUES (gen_random_uuid(), '` + leaver + `', 'publication', '` + stayerPublication + `', '` + stayerPublication + `', 'spam')`,
 	} {
 		if _, err := pool.Exec(ctx, query); err != nil {
 			t.Fatalf("setup: %v", err)
@@ -56,12 +56,12 @@ func TestPostgresStore_DeleteUserData(t *testing.T) {
 
 	var leaverRemaining int
 	if err := pool.QueryRow(ctx, `
-		SELECT (SELECT count(*) FROM sosyal.profil WHERE kullanici_id = $1)
-		     + (SELECT count(*) FROM sosyal.yayin WHERE sahip_id = $1)
-		     + (SELECT count(*) FROM sosyal.begeni WHERE kullanici_id = $1 OR yayin_id = $2)
-		     + (SELECT count(*) FROM sosyal.yorum WHERE yazar_id = $1)
-		     + (SELECT count(*) FROM sosyal.takip WHERE takipci_id = $1 OR takip_edilen_id = $1)
-		     + (SELECT count(*) FROM sosyal.sikayet WHERE bildiren_id = $1)`, leaver, live).Scan(&leaverRemaining); err != nil {
+		SELECT (SELECT count(*) FROM social.profiles WHERE user_id = $1)
+		     + (SELECT count(*) FROM social.publications WHERE owner_id = $1)
+		     + (SELECT count(*) FROM social.likes WHERE user_id = $1 OR publication_id = $2)
+		     + (SELECT count(*) FROM social.comments WHERE author_id = $1)
+		     + (SELECT count(*) FROM social.follows WHERE follower_id = $1 OR followed_id = $1)
+		     + (SELECT count(*) FROM social.reports WHERE reporter_id = $1)`, leaver, live).Scan(&leaverRemaining); err != nil {
 		t.Fatalf("count: %v", err)
 	}
 	if leaverRemaining != 0 {
@@ -103,15 +103,15 @@ func setupTraceScenario(t *testing.T, store *PostgresStore) traceScenario {
 	testInsertFollow(t, pool, s.staying, s.leaving)
 	leaverComment, stayerComment := uuid.NewString(), uuid.NewString()
 	for _, query := range []string{
-		`INSERT INTO sosyal.begeni (kullanici_id, yayin_id) VALUES ('` + s.leaving + `', '` + s.stayingPublication + `')`,
-		`INSERT INTO sosyal.yorum (id, yayin_id, yazar_id, metin) VALUES ('` + leaverComment + `', '` + s.stayingPublication + `', '` + s.leaving + `', 'g')`,
-		`INSERT INTO sosyal.yorum (id, yayin_id, yazar_id, metin) VALUES ('` + stayerComment + `', '` + s.stayingPublication + `', '` + s.staying + `', 'k')`,
+		`INSERT INTO social.likes (user_id, publication_id) VALUES ('` + s.leaving + `', '` + s.stayingPublication + `')`,
+		`INSERT INTO social.comments (id, publication_id, author_id, text) VALUES ('` + leaverComment + `', '` + s.stayingPublication + `', '` + s.leaving + `', 'g')`,
+		`INSERT INTO social.comments (id, publication_id, author_id, text) VALUES ('` + stayerComment + `', '` + s.stayingPublication + `', '` + s.staying + `', 'k')`,
 		// the stayer reports the leaver's comment: this must go when the comment is deleted.
-		`INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, yayin_id, neden) VALUES (gen_random_uuid(), '` + s.staying + `', 'yorum', '` + leaverComment + `', '` + s.stayingPublication + `', 'spam')`,
+		`INSERT INTO social.reports (id, reporter_id, target_type, target_id, publication_id, reason) VALUES (gen_random_uuid(), '` + s.staying + `', 'comment', '` + leaverComment + `', '` + s.stayingPublication + `', 'spam')`,
 		// a report on the stayer's own comment (filed by the leaver) goes via the reporter.
-		`INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, yayin_id, neden) VALUES (gen_random_uuid(), '` + s.leaving + `', 'yorum', '` + stayerComment + `', '` + s.stayingPublication + `', 'spam')`,
+		`INSERT INTO social.reports (id, reporter_id, target_type, target_id, publication_id, reason) VALUES (gen_random_uuid(), '` + s.leaving + `', 'comment', '` + stayerComment + `', '` + s.stayingPublication + `', 'spam')`,
 		// a third person's report on the stayer's publication remains.
-		`INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, yayin_id, neden) VALUES (gen_random_uuid(), gen_random_uuid(), 'yayin', '` + s.stayingPublication + `', '` + s.stayingPublication + `', 'spam')`,
+		`INSERT INTO social.reports (id, reporter_id, target_type, target_id, publication_id, reason) VALUES (gen_random_uuid(), gen_random_uuid(), 'publication', '` + s.stayingPublication + `', '` + s.stayingPublication + `', 'spam')`,
 	} {
 		if _, err := pool.Exec(context.Background(), query); err != nil {
 			t.Fatalf("setup: %v", err)
@@ -123,7 +123,7 @@ func setupTraceScenario(t *testing.T, store *PostgresStore) traceScenario {
 func reportCount(t *testing.T, store *PostgresStore) int {
 	t.Helper()
 	var n int
-	if err := store.pool.QueryRow(context.Background(), `SELECT count(*) FROM sosyal.sikayet`).Scan(&n); err != nil {
+	if err := store.pool.QueryRow(context.Background(), `SELECT count(*) FROM social.reports`).Scan(&n); err != nil {
 		t.Fatalf("report count: %v", err)
 	}
 	return n
@@ -154,9 +154,9 @@ func TestPostgresStore_DeleteUserTraces(t *testing.T) {
 	}
 	var stayerTraces int
 	if err := store.pool.QueryRow(ctx, `
-		SELECT (SELECT count(*) FROM sosyal.begeni WHERE kullanici_id = $1)
-		     + (SELECT count(*) FROM sosyal.yorum WHERE yazar_id = $1)
-		     + (SELECT count(*) FROM sosyal.takip WHERE takipci_id = $1 OR takip_edilen_id = $1)`, s.leaving).Scan(&stayerTraces); err != nil {
+		SELECT (SELECT count(*) FROM social.likes WHERE user_id = $1)
+		     + (SELECT count(*) FROM social.comments WHERE author_id = $1)
+		     + (SELECT count(*) FROM social.follows WHERE follower_id = $1 OR followed_id = $1)`, s.leaving).Scan(&stayerTraces); err != nil {
 		t.Fatalf("count: %v", err)
 	}
 	if stayerTraces != 0 {
@@ -217,7 +217,7 @@ func TestPostgresStore_DeleteUserData_DeletedCommentAndRemainingReports(t *testi
 	if err := store.DeleteUserData(ctx, leaver); err != nil {
 		t.Fatalf("DeleteUserData: %v", err)
 	}
-	rows, err := pool.Query(ctx, `SELECT hedef_id::text FROM sosyal.sikayet ORDER BY hedef_turu`)
+	rows, err := pool.Query(ctx, `SELECT target_id::text FROM social.reports ORDER BY target_type`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestPostgresStore_DeleteUserData_DeletedCommentAndRemainingReports(t *testi
 		}
 		targets = append(targets, targetID)
 	}
-	assertOrder(t, "remaining reports", targets, []string{stayerPublication, stayerComment})
+	assertOrder(t, "remaining reports", targets, []string{stayerComment, stayerPublication})
 }
 
 func TestDeleteUserTraces_RemovesModerationRows(t *testing.T) {
@@ -241,16 +241,16 @@ func TestDeleteUserTraces_RemovesModerationRows(t *testing.T) {
 	logID := uuid.NewString()
 	profileLogID := uuid.NewString()
 	for _, query := range []string{
-		`INSERT INTO sosyal.moderasyon_kaydi (id, admin_eposta, eylem, hedef_turu, hedef_id, hedef_kullanici_id) VALUES ('` + profileLogID + `', 'a@b.c', 'profil_temizle', 'profil', '` + s.leaving + `', '` + s.leaving + `')`,
-		`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ('` + s.leaving + `', '` + other + `')`,
-		`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ('` + other + `', '` + s.leaving + `')`,
-		`INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ('` + other + `', '` + s.staying + `')`,
-		`INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ('` + s.leaving + `')`,
-		`INSERT INTO sosyal.kosul_onayi (kullanici_id, surum) VALUES ('` + s.leaving + `', '2026-11')`,
-		`INSERT INTO sosyal.moderasyon_kaydi (id, admin_eposta, eylem, hedef_kullanici_id) VALUES ('` + logID + `', 'a@b.c', 'askiya_al', '` + s.leaving + `')`,
+		`INSERT INTO social.moderation_log (id, admin_email, action, target_type, target_id, target_user_id) VALUES ('` + profileLogID + `', 'a@b.c', 'clean_profile', 'profile', '` + s.leaving + `', '` + s.leaving + `')`,
+		`INSERT INTO social.blocks (blocker_id, blocked_id) VALUES ('` + s.leaving + `', '` + other + `')`,
+		`INSERT INTO social.blocks (blocker_id, blocked_id) VALUES ('` + other + `', '` + s.leaving + `')`,
+		`INSERT INTO social.blocks (blocker_id, blocked_id) VALUES ('` + other + `', '` + s.staying + `')`,
+		`INSERT INTO social.suspensions (user_id) VALUES ('` + s.leaving + `')`,
+		`INSERT INTO social.terms_acceptances (user_id, version) VALUES ('` + s.leaving + `', '2026-11')`,
+		`INSERT INTO social.moderation_log (id, admin_email, action, target_user_id) VALUES ('` + logID + `', 'a@b.c', 'suspend', '` + s.leaving + `')`,
 		// profile reports on the leaver go; one on the stayer stays.
-		`INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, neden) VALUES (gen_random_uuid(), '` + s.staying + `', 'profil', '` + s.leaving + `', 'spam')`,
-		`INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, neden) VALUES (gen_random_uuid(), '` + other + `', 'profil', '` + s.staying + `', 'spam')`,
+		`INSERT INTO social.reports (id, reporter_id, target_type, target_id, reason) VALUES (gen_random_uuid(), '` + s.staying + `', 'profile', '` + s.leaving + `', 'spam')`,
+		`INSERT INTO social.reports (id, reporter_id, target_type, target_id, reason) VALUES (gen_random_uuid(), '` + other + `', 'profile', '` + s.staying + `', 'spam')`,
 	} {
 		if _, err := store.pool.Exec(ctx, query); err != nil {
 			t.Fatalf("setup: %v", err)
@@ -266,28 +266,28 @@ func TestDeleteUserTraces_RemovesModerationRows(t *testing.T) {
 		}
 		return n
 	}
-	if n := count(`SELECT count(*) FROM sosyal.engel WHERE engelleyen_id = $1 OR engellenen_id = $1`, s.leaving); n != 0 {
+	if n := count(`SELECT count(*) FROM social.blocks WHERE blocker_id = $1 OR blocked_id = $1`, s.leaving); n != 0 {
 		t.Fatalf("%d blocks of the deleted user remain", n)
 	}
-	if n := count(`SELECT count(*) FROM sosyal.engel WHERE engellenen_id = $1`, s.staying); n != 1 {
+	if n := count(`SELECT count(*) FROM social.blocks WHERE blocked_id = $1`, s.staying); n != 1 {
 		t.Fatal("other people's blocks must stay")
 	}
-	if n := count(`SELECT count(*) FROM sosyal.askiya_alma WHERE kullanici_id = $1`, s.leaving) +
-		count(`SELECT count(*) FROM sosyal.kosul_onayi WHERE kullanici_id = $1`, s.leaving); n != 0 {
+	if n := count(`SELECT count(*) FROM social.suspensions WHERE user_id = $1`, s.leaving) +
+		count(`SELECT count(*) FROM social.terms_acceptances WHERE user_id = $1`, s.leaving); n != 0 {
 		t.Fatalf("suspension/terms rows remain: %d", n)
 	}
 	var target *string
-	if err := store.pool.QueryRow(ctx, `SELECT hedef_kullanici_id::text FROM sosyal.moderasyon_kaydi WHERE id = $1`, logID).Scan(&target); err != nil || target != nil {
+	if err := store.pool.QueryRow(ctx, `SELECT target_user_id::text FROM social.moderation_log WHERE id = $1`, logID).Scan(&target); err != nil || target != nil {
 		t.Fatalf("the log row must stay with a NULL target: %v %v", target, err)
 	}
 	var profileTarget *string
-	if err := store.pool.QueryRow(ctx, `SELECT hedef_id::text FROM sosyal.moderasyon_kaydi WHERE id = $1`, profileLogID).Scan(&profileTarget); err != nil || profileTarget != nil {
-		t.Fatalf("a profile log row must lose hedef_id too: %v %v", profileTarget, err)
+	if err := store.pool.QueryRow(ctx, `SELECT target_id::text FROM social.moderation_log WHERE id = $1`, profileLogID).Scan(&profileTarget); err != nil || profileTarget != nil {
+		t.Fatalf("a profile log row must lose target_id too: %v %v", profileTarget, err)
 	}
-	if n := count(`SELECT count(*) FROM sosyal.sikayet WHERE hedef_turu = 'profil' AND hedef_id = $1`, s.leaving); n != 0 {
+	if n := count(`SELECT count(*) FROM social.reports WHERE target_type = 'profile' AND target_id = $1`, s.leaving); n != 0 {
 		t.Fatalf("%d profile reports on the deleted user remain", n)
 	}
-	if n := count(`SELECT count(*) FROM sosyal.sikayet WHERE hedef_turu = 'profil' AND hedef_id = $1`, s.staying); n != 1 {
+	if n := count(`SELECT count(*) FROM social.reports WHERE target_type = 'profile' AND target_id = $1`, s.staying); n != 1 {
 		t.Fatal("reports on other profiles must stay")
 	}
 }

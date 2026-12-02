@@ -31,7 +31,7 @@ func TestPostgresStore_GetPreviewOnlyEveryoneAndLink(t *testing.T) {
 		c.row.OwnerID = owner
 		id := testInsertPublication(t, pool, c.row)
 		if c.preview {
-			if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET onizleme_anahtari = $2, dalga_formu = '[0.25, 1]' WHERE id = $1`,
+			if _, err := pool.Exec(ctx, `UPDATE social.publications SET preview_key = $2, waveform = '[0.25, 1]' WHERE id = $1`,
 				id, "sosyal/"+id+"/onizleme.mp3"); err != nil {
 				t.Fatal(err)
 			}

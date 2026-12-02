@@ -170,7 +170,7 @@ func (s *Service) CreatePublication(ctx context.Context, userID string, req Publ
 
 	if err := s.enqueuePrepare(insert.ID); err != nil {
 		// A publication that is not enqueued is never prepared; it is rolled
-		// back instead of leaving an orphaned "hazirlaniyor" row. The rollback
+		// back instead of leaving an orphaned "preparing" row. The rollback
 		// must run even if the request context was cancelled (e.g. on
 		// shutdown).
 		if rollbackErr := s.store.RemovePublication(context.WithoutCancel(ctx), insert.ID); rollbackErr != nil {
@@ -317,7 +317,7 @@ func (s *Service) Retry(ctx context.Context, userID, pubID string) (*Publication
 		return nil, err
 	}
 	if err := s.enqueuePrepare(rec.ID); err != nil {
-		// The publication must not stay in "hazirlaniyor" even when the request
+		// The publication must not stay in "preparing" even when the request
 		// context was cancelled.
 		if failErr := s.store.MarkFailed(context.WithoutCancel(ctx), rec.ID); failErr != nil {
 			log.Printf("Warning: could not mark the publication that was not enqueued as failed (%s): %v", rec.ID, failErr)

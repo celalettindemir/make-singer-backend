@@ -147,7 +147,7 @@ func TestAcceptTerms_UpsertsLatest(t *testing.T) {
 		t.Fatalf("after: %v %v", v, err)
 	}
 	var n int
-	if err := store.pool.QueryRow(ctx, `SELECT count(*) FROM sosyal.kosul_onayi WHERE kullanici_id = $1`, userA).Scan(&n); err != nil || n != 1 {
+	if err := store.pool.QueryRow(ctx, `SELECT count(*) FROM social.terms_acceptances WHERE user_id = $1`, userA).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("rows = %d, %v", n, err)
 	}
 }
@@ -159,7 +159,7 @@ func TestIsSuspended_Store(t *testing.T) {
 		t.Fatalf("before: %v %v", on, err)
 	}
 	if _, err := store.pool.Exec(ctx,
-		`INSERT INTO sosyal.askiya_alma (kullanici_id, baslangic, admin_eposta) VALUES ($1, $2, 'a@b.c')`, userA, time.Now()); err != nil {
+		`INSERT INTO social.suspensions (user_id, started_at, admin_email) VALUES ($1, $2, 'a@b.c')`, userA, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if on, err := store.IsSuspended(ctx, userA); err != nil || !on {

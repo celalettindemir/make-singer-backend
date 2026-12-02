@@ -30,7 +30,7 @@ func ValidUsername(username string) bool {
 }
 
 // AvatarColor derives a fixed palette index from 0 to 7 from the user ID:
-// fnv32a(kullanici_id) % 8. It is not stored; the same ID always gives the
+// fnv32a(user_id) % 8. It is not stored; the same ID always gives the
 // same color.
 func AvatarColor(userID string) int {
 	hasher := fnv.New32a()

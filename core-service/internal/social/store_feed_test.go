@@ -132,7 +132,7 @@ func insertLikes(t *testing.T, pool *pgxpool.Pool, pubID string, count int, at t
 	t.Helper()
 	for i := 0; i < count; i++ {
 		if _, err := pool.Exec(context.Background(),
-			`INSERT INTO sosyal.begeni (kullanici_id, yayin_id, olusturma) VALUES ($1, $2, $3)`,
+			`INSERT INTO social.likes (user_id, publication_id, created_at) VALUES ($1, $2, $3)`,
 			uuid.NewString(), pubID, at); err != nil {
 			t.Fatalf("like: %v", err)
 		}

@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ProfileStore covers the operations on sosyal.profil.
+// ProfileStore covers the operations on social.profiles.
 type ProfileStore interface {
 	// GetProfile returns the user's profile, or ErrNoProfile if there is none.
 	GetProfile(ctx context.Context, userID string) (*ProfileRecord, error)
@@ -70,10 +70,10 @@ func uniqueViolation(err error) (string, bool) {
 	return "", false
 }
 
-const profileColumns = `kullanici_id::text, kullanici_adi, gorunen_ad, bio, olusturma`
+const profileColumns = `user_id::text, username, display_name, bio, created_at`
 
 // profileColumnsP is profileColumns with the "p" table alias.
-const profileColumnsP = `p.kullanici_id::text, p.kullanici_adi, p.gorunen_ad, p.bio, p.olusturma`
+const profileColumnsP = `p.user_id::text, p.username, p.display_name, p.bio, p.created_at`
 
 func scanProfile(row pgx.Row) (*ProfileRecord, error) {
 	var profile ProfileRecord
@@ -85,7 +85,7 @@ func scanProfile(row pgx.Row) (*ProfileRecord, error) {
 
 func (s *PostgresStore) GetProfile(ctx context.Context, userID string) (*ProfileRecord, error) {
 	profile, err := scanProfile(s.pool.QueryRow(ctx,
-		`SELECT `+profileColumns+` FROM sosyal.profil WHERE kullanici_id = $1`, userID))
+		`SELECT `+profileColumns+` FROM social.profiles WHERE user_id = $1`, userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNoProfile
 	}
@@ -97,7 +97,7 @@ func (s *PostgresStore) GetProfile(ctx context.Context, userID string) (*Profile
 
 func (s *PostgresStore) GetProfileByUsername(ctx context.Context, username string) (*ProfileRecord, error) {
 	profile, err := scanProfile(s.pool.QueryRow(ctx,
-		`SELECT `+profileColumns+` FROM sosyal.profil WHERE kullanici_adi = $1`, username))
+		`SELECT `+profileColumns+` FROM social.profiles WHERE username = $1`, username))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -109,8 +109,8 @@ func (s *PostgresStore) GetProfileByUsername(ctx context.Context, username strin
 
 func (s *PostgresStore) GetVisibleProfileByUsername(ctx context.Context, username, viewerID string) (*ProfileRecord, error) {
 	profile, err := scanProfile(s.pool.QueryRow(ctx,
-		`SELECT `+profileColumns+` FROM sosyal.profil p
-		  WHERE p.kullanici_adi = $1 AND `+relationGate("p.kullanici_id", "$2"), username, viewerID))
+		`SELECT `+profileColumns+` FROM social.profiles p
+		  WHERE p.username = $1 AND `+relationGate("p.user_id", "$2"), username, viewerID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -122,8 +122,8 @@ func (s *PostgresStore) GetVisibleProfileByUsername(ctx context.Context, usernam
 
 func (s *PostgresStore) GetVisibleProfile(ctx context.Context, userID, viewerID string) (*ProfileRecord, error) {
 	profile, err := scanProfile(s.pool.QueryRow(ctx,
-		`SELECT `+profileColumns+` FROM sosyal.profil p
-		  WHERE p.kullanici_id = $1 AND `+relationGate("p.kullanici_id", "$2"), userID, viewerID))
+		`SELECT `+profileColumns+` FROM social.profiles p
+		  WHERE p.user_id = $1 AND `+relationGate("p.user_id", "$2"), userID, viewerID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -135,11 +135,11 @@ func (s *PostgresStore) GetVisibleProfile(ctx context.Context, userID, viewerID 
 
 func (s *PostgresStore) UpsertProfile(ctx context.Context, profile ProfileRecord) (*ProfileRecord, error) {
 	saved, err := scanProfile(s.pool.QueryRow(ctx, `
-		INSERT INTO sosyal.profil (kullanici_id, kullanici_adi, gorunen_ad, bio)
+		INSERT INTO social.profiles (user_id, username, display_name, bio)
 		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (kullanici_id) DO UPDATE
-		   SET kullanici_adi = EXCLUDED.kullanici_adi,
-		       gorunen_ad    = EXCLUDED.gorunen_ad,
+		ON CONFLICT (user_id) DO UPDATE
+		   SET username = EXCLUDED.username,
+		       display_name    = EXCLUDED.display_name,
 		       bio           = EXCLUDED.bio
 		RETURNING `+profileColumns,
 		profile.UserID, profile.Username, profile.DisplayName, profile.Bio))
@@ -158,7 +158,7 @@ func (s *PostgresStore) UsernameOwners(ctx context.Context, usernames []string) 
 		return owners, nil
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT kullanici_adi, kullanici_id::text FROM sosyal.profil WHERE kullanici_adi = ANY($1)`, usernames)
+		`SELECT username, user_id::text FROM social.profiles WHERE username = ANY($1)`, usernames)
 	if err != nil {
 		return nil, fmt.Errorf("could not read usernames: %w", err)
 	}
@@ -178,13 +178,13 @@ func (s *PostgresStore) ProfileCounts(ctx context.Context, ownerID, viewerID str
 	var counts ProfileCounts
 	err := s.pool.QueryRow(ctx, `
 		SELECT
-		  (SELECT count(*) FROM sosyal.yayin y
-		    WHERE y.sahip_id = $1 AND y.kaynak_yayin_id IS NULL AND y.durum = 'yayinda' AND `+visible+`),
-		  (SELECT count(*) FROM sosyal.yayin y
-		    WHERE y.sahip_id = $1 AND y.kaynak_yayin_id IS NOT NULL AND y.durum = 'yayinda' AND `+visible+`),
-		  (SELECT count(*) FROM sosyal.takip WHERE takip_edilen_id = $1),
-		  (SELECT count(*) FROM sosyal.takip WHERE takipci_id = $1),
-		  EXISTS (SELECT 1 FROM sosyal.takip WHERE takipci_id = $2 AND takip_edilen_id = $1)`,
+		  (SELECT count(*) FROM social.publications y
+		    WHERE y.owner_id = $1 AND y.source_publication_id IS NULL AND y.status = 'published' AND `+visible+`),
+		  (SELECT count(*) FROM social.publications y
+		    WHERE y.owner_id = $1 AND y.source_publication_id IS NOT NULL AND y.status = 'published' AND `+visible+`),
+		  (SELECT count(*) FROM social.follows WHERE followed_id = $1),
+		  (SELECT count(*) FROM social.follows WHERE follower_id = $1),
+		  EXISTS (SELECT 1 FROM social.follows WHERE follower_id = $2 AND followed_id = $1)`,
 		ownerID, viewerID,
 	).Scan(&counts.Stats.Songs, &counts.Stats.Covers, &counts.Stats.Followers, &counts.Stats.Following, &counts.FollowedByMe)
 	if err != nil {

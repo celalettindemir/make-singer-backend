@@ -17,7 +17,7 @@ type BlockedProfile struct {
 	userID    string    // the cursor tiebreaker; not on the wire
 }
 
-// BlockStore covers the operations on sosyal.engel.
+// BlockStore covers the operations on social.blocks.
 type BlockStore interface {
 	// Block adds the block and deletes the follows in both directions in one
 	// transaction. Repeating is safe. A new block beyond maxBlocks is
@@ -43,8 +43,8 @@ func (s *PostgresStore) Block(ctx context.Context, blockerID, blockedID string) 
 	var exists bool
 	var count int
 	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM sosyal.engel WHERE engelleyen_id = $1 AND engellenen_id = $2),
-		       (SELECT count(*) FROM sosyal.engel WHERE engelleyen_id = $1)`,
+		SELECT EXISTS (SELECT 1 FROM social.blocks WHERE blocker_id = $1 AND blocked_id = $2),
+		       (SELECT count(*) FROM social.blocks WHERE blocker_id = $1)`,
 		blockerID, blockedID).Scan(&exists, &count); err != nil {
 		return fmt.Errorf("could not count the blocks: %w", err)
 	}
@@ -53,14 +53,14 @@ func (s *PostgresStore) Block(ctx context.Context, blockerID, blockedID string) 
 			return ErrBlockLimit
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ($1, $2)
+			INSERT INTO social.blocks (blocker_id, blocked_id) VALUES ($1, $2)
 			ON CONFLICT DO NOTHING`, blockerID, blockedID); err != nil {
 			return fmt.Errorf("could not add the block: %w", err)
 		}
 	}
 	if _, err := tx.Exec(ctx, `
-		DELETE FROM sosyal.takip
-		 WHERE (takipci_id = $1 AND takip_edilen_id = $2) OR (takipci_id = $2 AND takip_edilen_id = $1)`,
+		DELETE FROM social.follows
+		 WHERE (follower_id = $1 AND followed_id = $2) OR (follower_id = $2 AND followed_id = $1)`,
 		blockerID, blockedID); err != nil {
 		return fmt.Errorf("could not remove the follows: %w", err)
 	}
@@ -72,7 +72,7 @@ func (s *PostgresStore) Block(ctx context.Context, blockerID, blockedID string) 
 
 func (s *PostgresStore) Unblock(ctx context.Context, blockerID, blockedID string) error {
 	if _, err := s.pool.Exec(ctx, `
-		DELETE FROM sosyal.engel WHERE engelleyen_id = $1 AND engellenen_id = $2`,
+		DELETE FROM social.blocks WHERE blocker_id = $1 AND blocked_id = $2`,
 		blockerID, blockedID); err != nil {
 		return fmt.Errorf("could not remove the block: %w", err)
 	}
@@ -83,15 +83,15 @@ func (s *PostgresStore) ListBlocked(ctx context.Context, blockerID string, curso
 	args := []any{blockerID, limit}
 	where := ""
 	if cursor != nil {
-		where = ` AND (e.olusturma < $3 OR (e.olusturma = $3 AND e.engellenen_id > $4))`
+		where = ` AND (e.created_at < $3 OR (e.created_at = $3 AND e.blocked_id > $4))`
 		args = append(args, cursor.T, cursor.ID)
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT p.kullanici_id::text, p.kullanici_adi, p.gorunen_ad, e.olusturma
-		  FROM sosyal.engel e
-		  JOIN sosyal.profil p ON p.kullanici_id = e.engellenen_id
-		 WHERE e.engelleyen_id = $1`+where+`
-		 ORDER BY e.olusturma DESC, e.engellenen_id
+		SELECT p.user_id::text, p.username, p.display_name, e.created_at
+		  FROM social.blocks e
+		  JOIN social.profiles p ON p.user_id = e.blocked_id
+		 WHERE e.blocker_id = $1`+where+`
+		 ORDER BY e.created_at DESC, e.blocked_id
 		 LIMIT $2`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("could not list the blocks: %w", err)

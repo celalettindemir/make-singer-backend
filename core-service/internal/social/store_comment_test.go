@@ -17,8 +17,8 @@ func testInsertComment(t *testing.T, pool *pgxpool.Pool, id, pub, author string,
 		id = uuid.NewString()
 	}
 	if _, err := pool.Exec(context.Background(), `
-		INSERT INTO sosyal.yorum (id, yayin_id, yazar_id, metin, zaman_ms, olusturma)
-		VALUES ($1, $2, $3, 'metin', $4, $5)`, id, pub, author, timeMs, createdAt); err != nil {
+		INSERT INTO social.comments (id, publication_id, author_id, text, time_ms, created_at)
+		VALUES ($1, $2, $3, 'text', $4, $5)`, id, pub, author, timeMs, createdAt); err != nil {
 		t.Fatalf("could not add the comment: %v", err)
 	}
 	return id
@@ -147,7 +147,7 @@ func TestPostgresStore_InsertGetDeleteComment(t *testing.T) {
 		t.Fatalf("missing comment: %v", err)
 	}
 	if _, err := store.InsertComment(ctx, CommentInsert{ID: uuid.NewString(), PublicationID: pub, AuthorID: author, Text: "x", TimeMs: intp(-1)}); err == nil {
-		t.Fatal("a negative zaman_ms must hit the CHECK constraint")
+		t.Fatal("a negative time_ms must hit the CHECK constraint")
 	}
 }
 
