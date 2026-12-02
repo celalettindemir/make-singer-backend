@@ -13,9 +13,9 @@ import (
 func samplePublicationInsert(ownerID string) PublicationInsert {
 	return PublicationInsert{
 		ID: uuid.NewString(), Slug: "Ab3dEf9h", OwnerID: ownerID,
-		Title: "Gece", Description: "aciklama", Genre: "pop", BPM: 120,
+		Title: "Gece", Description: "description", Genre: "pop", BPM: 120,
 		MusicalKey: MusicalKey{Tonic: "A", Mode: "minor"}, DurationSec: 184,
-		Visibility: VisibilityEveryone, BackingEnabled: true, CommentsEnabled: true,
+		Visibility: VisibilityPublic, BackingEnabled: true, CommentsEnabled: true,
 		Lyrics:    Lyrics{Sections: []LyricsSection{{SectionID: "b1", Type: "verse", Lines: []string{"bir", "iki"}}}},
 		Structure: []StructureItem{{ID: "s1", Type: "verse", Bars: 8}},
 		Preparation: Preparation{MasterKey: "masters/u/p/m.wav", Stems: []PreparationStem{
@@ -28,7 +28,7 @@ func TestPostgresStore_InsertAndGetPublication(t *testing.T) {
 	store := NewPostgresStore(testPool(t))
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	ins := samplePublicationInsert(owner)
 	if err := store.InsertPublication(ctx, ins); err != nil {
 		t.Fatalf("InsertPublication: %v", err)
@@ -37,10 +37,10 @@ func TestPostgresStore_InsertAndGetPublication(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPublication: %v", err)
 	}
-	if rec.Title != "Gece" || rec.Status != StatusPreparing || !rec.IsMine || rec.Visibility != VisibilityEveryone {
+	if rec.Title != "Gece" || rec.Status != StatusPreparing || !rec.IsMine || rec.Visibility != VisibilityPublic {
 		t.Fatalf("record = %+v", rec)
 	}
-	if rec.Owner.Username != "sahip" || rec.Owner.AvatarColor != AvatarColor(owner) {
+	if rec.Owner.Username != "owner" || rec.Owner.AvatarColor != AvatarColor(owner) {
 		t.Fatalf("owner = %+v", rec.Owner)
 	}
 	if rec.MusicalKey != (MusicalKey{Tonic: "A", Mode: "minor"}) || rec.DurationSec != 184 || rec.BPM != 120 {
@@ -67,7 +67,7 @@ func TestPostgresStore_SlugConflict(t *testing.T) {
 	store := NewPostgresStore(testPool(t))
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	if err := store.InsertPublication(ctx, samplePublicationInsert(owner)); err != nil {
 		t.Fatalf("first: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestPostgresStore_VisibilitySQLMatchesGo(t *testing.T) {
 	ctx := context.Background()
 	owner, follower, stranger := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	blocker, blocked := uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	testInsertFollow(t, pool, follower, owner)
 	testInsertFollow(t, pool, blocker, owner)
 	testInsertFollow(t, pool, blocked, owner)
@@ -91,7 +91,7 @@ func TestPostgresStore_VisibilitySQLMatchesGo(t *testing.T) {
 	testBlock(t, pool, owner, blocked)
 
 	var pubs []string
-	for _, vis := range []string{VisibilityEveryone, VisibilityFollowers, VisibilityLink} {
+	for _, vis := range []string{VisibilityPublic, VisibilityFollowers, VisibilityLink} {
 		for _, status := range []string{StatusPreparing, StatusPublished, StatusFailed} {
 			for _, deleted := range []bool{false, true} {
 				for _, removed := range []bool{false, true} {
@@ -140,7 +140,7 @@ func TestPostgresStore_CountersAndSource(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner, coverOwner, viewer := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	testInsertProfile(t, store, coverOwner, "coverci")
 	original := testInsertPublication(t, pool, testPublication{OwnerID: owner, Title: "Orijinal", BackingEnabled: true})
 	cover := testInsertPublication(t, pool, testPublication{OwnerID: coverOwner, SourceID: original})
@@ -171,7 +171,7 @@ func TestPostgresStore_CountersAndSource(t *testing.T) {
 	if err != nil || c.Source == nil {
 		t.Fatalf("cover = %+v, %v", c, err)
 	}
-	if *c.Source != (SourceSummary{PublicationID: original, Title: "Orijinal", OwnerUsername: "sahip", Deleted: false}) {
+	if *c.Source != (SourceSummary{PublicationID: original, Title: "Orijinal", OwnerUsername: "owner", Deleted: false}) {
 		t.Fatalf("live source = %+v", *c.Source)
 	}
 	if c.SourcePublicationID != original {
@@ -202,7 +202,7 @@ func TestPostgresStore_UpdateDeleteRetry(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner, another := uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	id := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusFailed, BackingEnabled: true})
 
 	description, disabled := "yeni", false
@@ -210,7 +210,7 @@ func TestPostgresStore_UpdateDeleteRetry(t *testing.T) {
 		t.Fatalf("update: %v", err)
 	}
 	rec, _ := store.GetPublication(ctx, id, owner)
-	if rec.Description != "yeni" || rec.BackingEnabled || !rec.CommentsEnabled || rec.Visibility != VisibilityEveryone {
+	if rec.Description != "yeni" || rec.BackingEnabled || !rec.CommentsEnabled || rec.Visibility != VisibilityPublic {
 		t.Fatalf("only the sent fields must change: %+v", rec)
 	}
 	if err := store.UpdatePublication(ctx, id, another, PublicationPatch{Description: &description}); !errors.Is(err, ErrNotFound) {
@@ -252,7 +252,7 @@ func TestPostgresStore_Preparation(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	ins := samplePublicationInsert(owner)
 	if err := store.InsertPublication(ctx, ins); err != nil {
 		t.Fatalf("InsertPublication: %v", err)
@@ -303,7 +303,7 @@ func TestPostgresStore_MarkFailedAndDeletedNotPublished(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	failed := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPreparing})
 	if err := store.MarkFailed(ctx, failed); err != nil {
 		t.Fatalf("MarkFailed: %v", err)
@@ -326,7 +326,7 @@ func TestPostgresStore_InsertAndGetWithNilStems(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	ins := samplePublicationInsert(owner)
 	ins.Preparation.Stems = nil
 	if err := store.InsertPublication(ctx, ins); err != nil {
@@ -351,9 +351,9 @@ func TestPostgresStore_NullStemsAndLinesKeepDetailValid(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	id := testInsertPublication(t, pool, testPublication{OwnerID: owner, Preparation: `{"masterKey":"masters/u/p/m.wav","stems":null}`})
-	if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET sozler = '{"bolumler":[{"bolumId":"b1","tur":"verse","satirlar":null}]}' WHERE id = $1`, id); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET sozler = '{"sections":[{"sectionId":"b1","type":"verse","lines":null}]}' WHERE id = $1`, id); err != nil {
 		t.Fatalf("lyrics: %v", err)
 	}
 	rec, err := store.GetPublication(ctx, id, owner)
@@ -374,7 +374,7 @@ func TestPostgresStore_MarkFailedAndRemoveGuards(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	softDeleted := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPreparing, Deleted: true})
 	if err := store.MarkFailed(ctx, softDeleted); err != nil {
 		t.Fatalf("MarkFailed: %v", err)
@@ -403,7 +403,7 @@ func TestPostgresStore_MarkStalePreparations(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 
 	oldPreparing := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPreparing})
 	freshPreparing := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPreparing})

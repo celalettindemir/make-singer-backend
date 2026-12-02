@@ -90,13 +90,13 @@ type RateLimitConfig struct {
 	WSTicketPerMin int
 	SignPerMin     int
 	// SocialPublicationPerHour is the hourly per-user limit for
-	// POST /api/social/yayinlar.
+	// POST /api/social/publications.
 	SocialPublicationPerHour int
 	// SocialCommentPerMin is the per-minute per-user limit for
-	// POST /api/social/yayinlar/{id}/yorumlar (429 slow-down when exceeded).
+	// POST /api/social/publications/{id}/comments (429 slow-down when exceeded).
 	SocialCommentPerMin int
 	// SocialCoverPerHour is the hourly per-user limit for
-	// POST /api/social/yayinlar/{id}/cover-baslat (each call copies stems).
+	// POST /api/social/publications/{id}/cover-start (each call copies stems).
 	SocialCoverPerHour int
 	// SocialBlockPerMin is the per-minute per-user limit for block/unblock.
 	SocialBlockPerMin int
@@ -104,10 +104,10 @@ type RateLimitConfig struct {
 	// unauthenticated GET /api/public/s/{slug}.
 	PublicPerMin int
 	// PublicWebPerMin is the shared per-minute limit across ALL requests
-	// to the same endpoint that carry X-Web-Anahtari (the web server).
+	// to the same endpoint that carry X-Web-Key (the web server).
 	PublicWebPerMin int
 	// PublicWebVisitorPerMin is the per-visitor per-minute limit for web
-	// server requests (X-Web-Anahtari + X-Ziyaretci-Ip), applied in
+	// server requests (X-Web-Key + X-Visitor-Ip), applied in
 	// addition to PublicWebPerMin. <= 0 disables the per-visitor bucket.
 	PublicWebVisitorPerMin int
 	// PurchasesPerMin is the per-minute per-user limit for POST /api/purchases/*.
@@ -123,9 +123,9 @@ type RateLimitConfig struct {
 // SocialConfig is the configuration of the Discover (social) feature.
 type SocialConfig struct {
 	// WebKey is the shared secret make-singer-frontend sends in the
-	// X-Web-Anahtari header. If empty, the web path is disabled and the
+	// X-Web-Key header. If empty, the web path is disabled and the
 	// web server is subject to the per-IP limit as well. The secret comes
-	// from SOSYAL_WEB_ANAHTARI or SOSYAL_WEB_ANAHTARI_FILE.
+	// from SOCIAL_WEB_KEY or SOCIAL_WEB_KEY_FILE.
 	WebKey string
 	// StalePreparationAfter is how long a publication may stay in the
 	// preparing status before the sweep marks it failed.
@@ -407,7 +407,7 @@ func Load() (*Config, error) {
 	readSecret("AUTH_SIGNING_KEY")
 	readSecret("AUTH_CRYPTO_KEY")
 	readSecret("AUTH_ADMIN_CLIENT_SECRET")
-	readSecret("SOSYAL_WEB_ANAHTARI")
+	readSecret("SOCIAL_WEB_KEY")
 	readSecret("APPSTORE_PRIVATE_KEY")
 	readSecret("GOOGLEPLAY_SERVICE_ACCOUNT")
 	readSecret("PUSH_FIREBASE_CREDENTIALS")
@@ -486,10 +486,10 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("auth.fed_apple_team_id", "AUTH_FED_APPLE_TEAM_ID")
 	_ = viper.BindEnv("auth.fed_apple_key_id", "AUTH_FED_APPLE_KEY_ID")
 	_ = viper.BindEnv("auth.fed_apple_key_p8", "AUTH_FED_APPLE_KEY_P8")
-	_ = viper.BindEnv("ratelimit.sosyal_yayin_per_hour", "RATELIMIT_SOSYAL_YAYIN_PER_HOUR")
-	_ = viper.BindEnv("ratelimit.sosyal_yorum_per_min", "RATELIMIT_SOSYAL_YORUM_PER_MIN")
-	_ = viper.BindEnv("ratelimit.sosyal_cover_per_hour", "RATELIMIT_SOSYAL_COVER_PER_HOUR")
-	_ = viper.BindEnv("ratelimit.sosyal_engel_per_min", "RATELIMIT_SOSYAL_ENGEL_PER_MIN")
+	_ = viper.BindEnv("ratelimit.social_publish_per_hour", "RATELIMIT_SOCIAL_PUBLISH_PER_HOUR")
+	_ = viper.BindEnv("ratelimit.social_comment_per_min", "RATELIMIT_SOCIAL_COMMENT_PER_MIN")
+	_ = viper.BindEnv("ratelimit.social_cover_per_hour", "RATELIMIT_SOCIAL_COVER_PER_HOUR")
+	_ = viper.BindEnv("ratelimit.social_block_per_min", "RATELIMIT_SOCIAL_BLOCK_PER_MIN")
 	_ = viper.BindEnv("ratelimit.public_per_min", "RATELIMIT_PUBLIC_PER_MIN")
 	_ = viper.BindEnv("ratelimit.public_web_per_min", "RATELIMIT_PUBLIC_WEB_PER_MIN")
 	_ = viper.BindEnv("ratelimit.public_web_visitor_per_min", "RATELIMIT_PUBLIC_WEB_VISITOR_PER_MIN")
@@ -540,10 +540,10 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("push.firebase_credentials", "PUSH_FIREBASE_CREDENTIALS")
 	_ = viper.BindEnv("googleplay.pubsub_audience", "GOOGLEPLAY_PUBSUB_AUDIENCE")
 	_ = viper.BindEnv("googleplay.pubsub_email", "GOOGLEPLAY_PUBSUB_EMAIL")
-	_ = viper.BindEnv("sosyal.web_anahtari", "SOSYAL_WEB_ANAHTARI")
-	_ = viper.BindEnv("sosyal.stale_preparation_after", "SOCIAL_STALE_PREPARATION_AFTER")
-	_ = viper.BindEnv("sosyal.stale_sweep_interval", "SOCIAL_STALE_SWEEP_INTERVAL")
-	_ = viper.BindEnv("sosyal.moderation_sweep_interval", "SOCIAL_MODERATION_SWEEP_INTERVAL")
+	_ = viper.BindEnv("social.web_key", "SOCIAL_WEB_KEY")
+	_ = viper.BindEnv("social.stale_preparation_after", "SOCIAL_STALE_PREPARATION_AFTER")
+	_ = viper.BindEnv("social.stale_sweep_interval", "SOCIAL_STALE_SWEEP_INTERVAL")
+	_ = viper.BindEnv("social.moderation_sweep_interval", "SOCIAL_MODERATION_SWEEP_INTERVAL")
 	_ = viper.BindEnv("jobs.sweep_interval", "JOBS_SWEEP_INTERVAL")
 	_ = viper.BindEnv("jobs.stale_sweep_interval", "JOBS_STALE_SWEEP_INTERVAL")
 
@@ -561,10 +561,10 @@ func Load() (*Config, error) {
 	viper.SetDefault("ratelimit.upload_per_hour", 50)
 	viper.SetDefault("ratelimit.ws_ticket_per_min", 60)
 	viper.SetDefault("ratelimit.sign_per_min", 60)
-	viper.SetDefault("ratelimit.sosyal_yayin_per_hour", 30)
-	viper.SetDefault("ratelimit.sosyal_yorum_per_min", 10)
-	viper.SetDefault("ratelimit.sosyal_cover_per_hour", 20)
-	viper.SetDefault("ratelimit.sosyal_engel_per_min", 30)
+	viper.SetDefault("ratelimit.social_publish_per_hour", 30)
+	viper.SetDefault("ratelimit.social_comment_per_min", 10)
+	viper.SetDefault("ratelimit.social_cover_per_hour", 20)
+	viper.SetDefault("ratelimit.social_block_per_min", 30)
 	viper.SetDefault("ratelimit.public_per_min", 30)
 	viper.SetDefault("ratelimit.public_web_per_min", 600)
 	viper.SetDefault("ratelimit.public_web_visitor_per_min", 30)
@@ -604,9 +604,9 @@ func Load() (*Config, error) {
 	viper.SetDefault("credits.refund_grace", "168h")
 	viper.SetDefault("credits.refill_interval", "1h")
 	viper.SetDefault("credits.expire_interval", "1h")
-	viper.SetDefault("sosyal.stale_preparation_after", "1h")
-	viper.SetDefault("sosyal.stale_sweep_interval", "15m")
-	viper.SetDefault("sosyal.moderation_sweep_interval", "1h")
+	viper.SetDefault("social.stale_preparation_after", "1h")
+	viper.SetDefault("social.stale_sweep_interval", "15m")
+	viper.SetDefault("social.moderation_sweep_interval", "1h")
 	viper.SetDefault("jobs.sweep_interval", "1h")
 	viper.SetDefault("jobs.stale_sweep_interval", "5m")
 	viper.SetDefault("auth.admin_client_id", "admin-web")
@@ -719,10 +719,10 @@ func Load() (*Config, error) {
 			WSTicketPerMin: viper.GetInt("ratelimit.ws_ticket_per_min"),
 			SignPerMin:     viper.GetInt("ratelimit.sign_per_min"),
 
-			SocialPublicationPerHour: viper.GetInt("ratelimit.sosyal_yayin_per_hour"),
-			SocialCommentPerMin:      viper.GetInt("ratelimit.sosyal_yorum_per_min"),
-			SocialCoverPerHour:       viper.GetInt("ratelimit.sosyal_cover_per_hour"),
-			SocialBlockPerMin:        viper.GetInt("ratelimit.sosyal_engel_per_min"),
+			SocialPublicationPerHour: viper.GetInt("ratelimit.social_publish_per_hour"),
+			SocialCommentPerMin:      viper.GetInt("ratelimit.social_comment_per_min"),
+			SocialCoverPerHour:       viper.GetInt("ratelimit.social_cover_per_hour"),
+			SocialBlockPerMin:        viper.GetInt("ratelimit.social_block_per_min"),
 			PublicPerMin:             viper.GetInt("ratelimit.public_per_min"),
 			PublicWebPerMin:          viper.GetInt("ratelimit.public_web_per_min"),
 			PublicWebVisitorPerMin:   viper.GetInt("ratelimit.public_web_visitor_per_min"),
@@ -828,10 +828,10 @@ func Load() (*Config, error) {
 			Emails: splitList(viper.GetString("admin.emails"), true),
 		},
 		Social: SocialConfig{
-			WebKey:                  viper.GetString("sosyal.web_anahtari"),
-			StalePreparationAfter:   viper.GetDuration("sosyal.stale_preparation_after"),
-			StaleSweepInterval:      viper.GetDuration("sosyal.stale_sweep_interval"),
-			ModerationSweepInterval: viper.GetDuration("sosyal.moderation_sweep_interval"),
+			WebKey:                  viper.GetString("social.web_key"),
+			StalePreparationAfter:   viper.GetDuration("social.stale_preparation_after"),
+			StaleSweepInterval:      viper.GetDuration("social.stale_sweep_interval"),
+			ModerationSweepInterval: viper.GetDuration("social.moderation_sweep_interval"),
 		},
 		Credits: CreditConfig{
 			Enforce:  viper.GetBool("credits.enforce"),

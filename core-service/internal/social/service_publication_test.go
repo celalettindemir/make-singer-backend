@@ -26,7 +26,7 @@ func storeWithProfile() *fakeStore {
 func fakePublication(id, owner, visibility, status string) *PublicationRecord {
 	rec := &PublicationRecord{OwnerID: owner}
 	rec.ID, rec.Slug, rec.Title = id, "Ab3dEf9h", "Orijinal"
-	rec.Owner = ProfileSummary{Username: "sahip"}
+	rec.Owner = ProfileSummary{Username: "owner"}
 	rec.Visibility, rec.Status, rec.BackingEnabled, rec.HasStems = visibility, status, true, true
 	return rec
 }
@@ -178,14 +178,14 @@ func TestService_CreatePublication_Cover(t *testing.T) {
 		{"missing", nil, pubX, ErrSourceNotFound},
 		{"invalid identity", nil, "x", ErrSourceNotFound},
 		{"hidden", fakePublication(pubX, userB, VisibilityFollowers, StatusPublished), pubX, ErrSourceNotFound},
-		{"preparing", fakePublication(pubX, userB, VisibilityEveryone, StatusPreparing), pubX, ErrSourceNotFound},
+		{"preparing", fakePublication(pubX, userB, VisibilityPublic, StatusPreparing), pubX, ErrSourceNotFound},
 		{"cover of a cover", func() *PublicationRecord {
-			rec := fakePublication(pubX, userB, VisibilityEveryone, StatusPublished)
+			rec := fakePublication(pubX, userB, VisibilityPublic, StatusPublished)
 			rec.SourcePublicationID = pubY
 			return rec
 		}(), pubX, ErrSourceNotFound},
 		{"backing track disabled", func() *PublicationRecord {
-			rec := fakePublication(pubX, userB, VisibilityEveryone, StatusPublished)
+			rec := fakePublication(pubX, userB, VisibilityPublic, StatusPublished)
 			rec.BackingEnabled = false
 			return rec
 		}(), pubX, ErrBackingDisabled},
@@ -208,14 +208,14 @@ func TestService_CreatePublication_Cover(t *testing.T) {
 		t.Fatalf("a link publication can be covered: %v", err)
 	}
 	pub := store.inserted[0]
-	if pub.BackingEnabled || len(pub.Preparation.Stems) != 0 || pub.SourcePublicationID != pubX || pub.SourceTitle != "Orijinal" || pub.SourceOwnerUsername != "sahip" {
+	if pub.BackingEnabled || len(pub.Preparation.Stems) != 0 || pub.SourcePublicationID != pubX || pub.SourceTitle != "Orijinal" || pub.SourceOwnerUsername != "owner" {
 		t.Fatalf("cover = %+v", pub)
 	}
 }
 
 func TestService_PublicationVisibility(t *testing.T) {
 	store := newFakeStore()
-	store.publications[pubX] = fakePublication(pubX, userA, VisibilityEveryone, StatusFailed)
+	store.publications[pubX] = fakePublication(pubX, userA, VisibilityPublic, StatusFailed)
 	store.publications[pubY] = fakePublication(pubY, userA, VisibilityLink, StatusPublished)
 	store.publications[pubY].Slug = "Zz9yYx8w"
 	s, _ := newTestService(store)
@@ -243,7 +243,7 @@ func TestService_PublicationVisibility(t *testing.T) {
 
 func TestService_UpdatePublication(t *testing.T) {
 	store := newFakeStore()
-	disabled := fakePublication(pubX, userA, VisibilityEveryone, StatusPublished)
+	disabled := fakePublication(pubX, userA, VisibilityPublic, StatusPublished)
 	disabled.BackingEnabled = false
 	store.publications[pubX] = disabled
 	s, _ := newTestService(store)
@@ -259,7 +259,7 @@ func TestService_UpdatePublication(t *testing.T) {
 		t.Fatalf("update = %+v, %v", patch, err)
 	}
 
-	noStems := fakePublication(pubY, userA, VisibilityEveryone, StatusPublished)
+	noStems := fakePublication(pubY, userA, VisibilityPublic, StatusPublished)
 	noStems.BackingEnabled, noStems.HasStems = false, false
 	store.publications[pubY] = noStems
 	if _, err := s.UpdatePublication(ctx, userA, pubY, PublicationPatch{BackingEnabled: &backingOn}); !errors.Is(err, ErrNoStems) {
@@ -277,7 +277,7 @@ func TestService_UpdatePublication(t *testing.T) {
 
 func TestService_DeletePublication(t *testing.T) {
 	store := newFakeStore()
-	store.publications[pubX] = fakePublication(pubX, userA, VisibilityEveryone, StatusPublished)
+	store.publications[pubX] = fakePublication(pubX, userA, VisibilityPublic, StatusPublished)
 	s, q := newTestService(store)
 	ctx := context.Background()
 	if err := s.DeletePublication(ctx, userB, pubX); !errors.Is(err, ErrNotFound) {
@@ -300,7 +300,7 @@ func TestService_DeletePublication(t *testing.T) {
 		t.Fatalf("a deleted publication is invisible even to its owner: %v", err)
 	}
 
-	store.publications[pubY] = fakePublication(pubY, userA, VisibilityEveryone, StatusPublished)
+	store.publications[pubY] = fakePublication(pubY, userA, VisibilityPublic, StatusPublished)
 	q.err = errors.New("redis is down")
 	if err := s.DeletePublication(ctx, userA, pubY); err != nil {
 		t.Fatalf("a queue error must not break the delete: %v", err)
@@ -309,8 +309,8 @@ func TestService_DeletePublication(t *testing.T) {
 
 func TestService_Retry(t *testing.T) {
 	store := newFakeStore()
-	store.publications[pubX] = fakePublication(pubX, userA, VisibilityEveryone, StatusFailed)
-	store.publications[pubY] = fakePublication(pubY, userA, VisibilityEveryone, StatusPublished)
+	store.publications[pubX] = fakePublication(pubX, userA, VisibilityPublic, StatusFailed)
+	store.publications[pubY] = fakePublication(pubY, userA, VisibilityPublic, StatusPublished)
 	s, q := newTestService(store)
 	ctx := context.Background()
 	if _, err := s.Retry(ctx, userB, pubX); !errors.Is(err, ErrNotFound) {
@@ -340,7 +340,7 @@ func TestService_Retry(t *testing.T) {
 // The publication fails even if the request context is canceled during the queue error.
 func TestService_Retry_MarksFailedOnCanceledContext(t *testing.T) {
 	store := newFakeStore()
-	store.publications[pubX] = fakePublication(pubX, userA, VisibilityEveryone, StatusFailed)
+	store.publications[pubX] = fakePublication(pubX, userA, VisibilityPublic, StatusFailed)
 	s, q := newTestService(store)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -369,10 +369,10 @@ func (signingStorage) URLFor(_ context.Context, key string) (string, time.Time, 
 
 func TestService_Files(t *testing.T) {
 	store := newFakeStore()
-	ready := fakePublication(pubX, userA, VisibilityEveryone, StatusPublished)
+	ready := fakePublication(pubX, userA, VisibilityPublic, StatusPublished)
 	ready.MasterKey = "sosyal/" + pubX + "/master.wav"
 	store.publications[pubX] = ready
-	store.publications[pubY] = fakePublication(pubY, userA, VisibilityEveryone, StatusPreparing)
+	store.publications[pubY] = fakePublication(pubY, userA, VisibilityPublic, StatusPreparing)
 	ctx := context.Background()
 
 	s, _ := newTestService(store)

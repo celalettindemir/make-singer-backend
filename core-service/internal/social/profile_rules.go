@@ -79,9 +79,9 @@ func normalizeProfileInput(input ProfileInput) (ProfileInput, error) {
 	filter := contentfilter.Default()
 	switch {
 	case filter.OffensiveUsername(input.Username):
-		return input, &ContentError{Field: "kullaniciAdi"}
+		return input, &ContentError{Field: "username"}
 	case filter.Offensive(input.DisplayName):
-		return input, &ContentError{Field: "gorunenAd"}
+		return input, &ContentError{Field: "displayName"}
 	case filter.Offensive(input.Bio):
 		return input, &ContentError{Field: "bio"}
 	}

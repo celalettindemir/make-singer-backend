@@ -42,7 +42,7 @@ func testInsertPublication(t *testing.T, pool *pgxpool.Pool, row testPublication
 		row.Title = "Baslik"
 	}
 	if row.Visibility == "" {
-		row.Visibility = VisibilityEveryone
+		row.Visibility = VisibilityPublic
 	}
 	if row.Status == "" {
 		row.Status = StatusPublished
@@ -66,7 +66,7 @@ func testInsertPublication(t *testing.T, pool *pgxpool.Pool, row testPublication
 			gorunurluk, altyapi_acik, yorum_acik, sozler, yapi, hazirlik, kaynak_yayin_id,
 			kaynak_baslik, kaynak_sahip_adi, durum, olusturma, silinme)
 		VALUES ($1, $2, $3, $4, 'pop', 120, 'A', 'minor', 180, $5, $6, true,
-			'{"bolumler":[]}', '[]', $7, $8, CASE WHEN $8::uuid IS NULL THEN NULL ELSE 'Eski baslik' END,
+			'{"sections":[]}', '[]', $7, $8, CASE WHEN $8::uuid IS NULL THEN NULL ELSE 'Eski baslik' END,
 			CASE WHEN $8::uuid IS NULL THEN NULL ELSE 'eski_ad' END, $9, $10, $11)`,
 		row.ID, row.Slug, row.OwnerID, row.Title, row.Visibility, row.BackingEnabled, row.Preparation, source, row.Status, row.CreatedAt, deletedAt)
 	if err != nil {

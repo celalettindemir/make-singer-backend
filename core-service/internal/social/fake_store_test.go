@@ -340,19 +340,19 @@ func (f *fakeStore) timeList(c feedCall) ([]PublicationSummary, error) {
 }
 
 func (f *fakeStore) ListProfilePublications(_ context.Context, ownerID, viewerID string, coversOnly bool, cursor *TimeCursor, limit int) ([]PublicationSummary, error) {
-	return f.timeList(feedCall{kind: "profil", viewer: viewerID, owner: ownerID, covers: coversOnly, timeCursor: cursor, limit: limit})
+	return f.timeList(feedCall{kind: "profile", viewer: viewerID, owner: ownerID, covers: coversOnly, timeCursor: cursor, limit: limit})
 }
 
 func (f *fakeStore) FeedNew(_ context.Context, viewerID string, cursor *TimeCursor, limit int) ([]PublicationSummary, error) {
-	return f.timeList(feedCall{kind: "yeni", viewer: viewerID, timeCursor: cursor, limit: limit})
+	return f.timeList(feedCall{kind: "new", viewer: viewerID, timeCursor: cursor, limit: limit})
 }
 
 func (f *fakeStore) FeedFollowing(_ context.Context, viewerID string, cursor *TimeCursor, limit int) ([]PublicationSummary, error) {
-	return f.timeList(feedCall{kind: "takip", viewer: viewerID, timeCursor: cursor, limit: limit})
+	return f.timeList(feedCall{kind: "following", viewer: viewerID, timeCursor: cursor, limit: limit})
 }
 
 func (f *fakeStore) FeedForYou(_ context.Context, viewerID string, refTime time.Time, cursor *ScoreCursor, limit int) ([]ScoredSummary, error) {
-	f.lastFeed = feedCall{kind: "senin-icin", viewer: viewerID, scoreCursor: cursor, reference: refTime, limit: limit}
+	f.lastFeed = feedCall{kind: "for-you", viewer: viewerID, scoreCursor: cursor, reference: refTime, limit: limit}
 	if f.err != nil {
 		return nil, f.err
 	}

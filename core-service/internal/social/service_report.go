@@ -11,23 +11,30 @@ import (
 
 // Report targets and reasons (spec §3 sikayet).
 const (
-	TargetPublication = "yayin"
-	TargetComment     = "yorum"
-	TargetProfile     = "profil"
+	TargetPublication = "publication"
+	TargetComment     = "comment"
+	TargetProfile     = "profile"
+
+	ReportReasonSpam          = "spam"
+	ReportReasonHarassment    = "harassment"
+	ReportReasonCopyright     = "copyright"
+	ReportReasonInappropriate = "inappropriate"
+	ReportReasonOther         = "other"
 
 	maxReportDescriptionLen = 300
 )
 
 var reportReasons = map[string]bool{
-	"spam": true, "taciz": true, "telif": true, "uygunsuz": true, "diger": true,
+	ReportReasonSpam: true, ReportReasonHarassment: true, ReportReasonCopyright: true,
+	ReportReasonInappropriate: true, ReportReasonOther: true,
 }
 
-// ReportInput is the POST /sikayetler body. aciklama is optional.
+// ReportInput is the POST /reports body. description is optional.
 type ReportInput struct {
-	TargetType  string `json:"hedefTuru"`
-	TargetID    string `json:"hedefId"`
-	Reason      string `json:"neden"`
-	Description string `json:"aciklama"`
+	TargetType  string `json:"targetType"`
+	TargetID    string `json:"targetId"`
+	Reason      string `json:"reason"`
+	Description string `json:"description"`
 }
 
 // ReportInsert is a validated report to be written to the store.
@@ -43,7 +50,7 @@ type ReportInsert struct {
 	Description   string
 }
 
-// Report is POST /sikayetler (201). The target must be visible to the
+// Report is POST /reports (201). The target must be visible to the
 // reporter: a publication by the detail rule, a comment that is not deleted
 // and whose publication is visible. Otherwise, or with a malformed ID, it is
 // ErrNotFound. Reporting again is not an error. No profile is needed;
@@ -106,11 +113,22 @@ func (s *Service) Report(ctx context.Context, userID string, input ReportInput) 
 
 // Report status and close results (migration 003).
 const (
-	ReportOpen          = "acik"
-	ReportClosed        = "kapali"
-	ResultRemoved       = "kaldirildi"
-	ResultDismissed     = "asilsiz"
-	ResultTargetDeleted = "hedef_silindi"
+	ReportOpen                = "open"
+	ReportClosed              = "closed"
+	ReportResultRemoved       = "removed"
+	ReportResultDismissed     = "dismissed"
+	ReportResultTargetDeleted = "target_deleted"
+)
+
+// Moderation log actions (admin_log.action).
+const (
+	ModerationRemove        = "remove"
+	ModerationDismissed     = "dismissed"
+	ModerationClose         = "close"
+	ModerationCleanProfile  = "clean_profile"
+	ModerationResetUsername = "reset_username"
+	ModerationSuspend       = "suspend"
+	ModerationUnsuspend     = "unsuspend"
 )
 
 // TermsVersion is the current terms version users accept.

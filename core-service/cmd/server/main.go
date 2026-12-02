@@ -436,7 +436,6 @@ func main() {
 				"r2":        r2Client != nil,
 				"audio":     audioClient.IsConfigured(),
 				"auth":      identityReady,
-				"kimlik":    identityReady,
 			},
 		})
 	})
@@ -448,7 +447,7 @@ func main() {
 	// /api auth group: Fiber matches routes in registration order and this
 	// endpoint does not continue the chain, so the auth and deleted-user
 	// gate never run. The limit is per client IP (X-Real-Ip); the web
-	// server shares one, higher limit via X-Web-Anahtari.
+	// server shares one, higher limit via X-Web-Key.
 	socialHandler.PublicRoutes(app.Group("/api/public"),
 		rateLimiter.LimitIP("public", cfg.RateLimit.PublicPerMin, time.Minute,
 			cfg.Social.WebKey, cfg.RateLimit.PublicWebPerMin, cfg.RateLimit.PublicWebVisitorPerMin))
@@ -542,14 +541,14 @@ func main() {
 	api.Delete("/account", accountHandler.Delete)
 
 	// Discover (social) endpoints. Limits apply only to the relevant
-	// endpoints; by contract the comment limit returns 429 "yavasla".
+	// endpoints; by contract the comment limit returns 429 RATE_LIMITED.
 	socialHandler.Routes(api.Group("/social"), handler.SocialLimits{
 		Publication: rateLimiter.Limit("sosyal-yayin", cfg.RateLimit.SocialPublicationPerHour, time.Hour),
 		Comment: rateLimiter.LimitWithCode("sosyal-yorum", cfg.RateLimit.SocialCommentPerMin, time.Minute,
-			"yavasla", i18n.KeySlowDown),
+			response.CodeRateLimited, i18n.KeySlowDown),
 		Cover: rateLimiter.Limit("sosyal-cover", cfg.RateLimit.SocialCoverPerHour, time.Hour),
 		Block: rateLimiter.LimitWithCode("sosyal-engel", cfg.RateLimit.SocialBlockPerMin, time.Minute,
-			"yavasla", i18n.KeySlowDown),
+			response.CodeRateLimited, i18n.KeySlowDown),
 	})
 
 	registerCreditRoutes(api, creditRoutes, rateLimiter, cfg)

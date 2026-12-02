@@ -61,7 +61,7 @@ func TestPostgresStore_ProfileCounts(t *testing.T) {
 	ctx := context.Background()
 	owner, follower, stranger := uuid.NewString(), uuid.NewString(), uuid.NewString()
 
-	original := testInsertPublication(t, pool, testPublication{OwnerID: owner, Visibility: VisibilityEveryone})
+	original := testInsertPublication(t, pool, testPublication{OwnerID: owner, Visibility: VisibilityPublic})
 	testInsertPublication(t, pool, testPublication{OwnerID: owner, Visibility: VisibilityFollowers})
 	testInsertPublication(t, pool, testPublication{OwnerID: owner, Visibility: VisibilityLink})
 	testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPreparing})

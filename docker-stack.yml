@@ -73,9 +73,9 @@ services:
       # Kendi sarkini getir (spec 14a): kapali yayina girer, Task 15'te acilir.
       SEPARATION_SERVICE_URL: http://separation-service:8085
       IMPORT_ENABLED: "false"
-      # Kesfet web onizlemesi: make-singer-frontend'in X-Web-Anahtari degeri
+      # Kesfet web onizlemesi: make-singer-frontend'in X-Web-Key degeri
       # (iki stack'te ayni). Bos ise web sunucusu da IP basina 30/dk sinirda.
-      SOSYAL_WEB_ANAHTARI: ${SOSYAL_WEB_ANAHTARI:-}
+      SOCIAL_WEB_KEY: ${SOCIAL_WEB_KEY:-}
       # Kredi: CREDITS_ENFORCE=false iken yalnizca olcum yapilir, kredi dusulmez.
       # 6b magazalarda yayinlanana kadar uretimde false kalir.
       CREDITS_ENFORCE: ${CREDITS_ENFORCE:-false}

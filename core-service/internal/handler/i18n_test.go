@@ -24,19 +24,19 @@ func TestErrorMessages_FollowAcceptLanguage(t *testing.T) {
 		wantLang string
 		wantMsg  string
 	}{
-		{"sentinel en", social.ErrNoProfile, socialTestUser, http.StatusNotFound, "profil_yok", "en-US,en;q=0.9", "en", "The profile has not been created yet."},
-		{"sentinel default tr", social.ErrNoProfile, socialTestUser, http.StatusNotFound, "profil_yok", "", "tr", "Profil henüz oluşturulmamış."},
+		{"sentinel en", social.ErrNoProfile, socialTestUser, http.StatusNotFound, "no_profile", "en-US,en;q=0.9", "en", "The profile has not been created yet."},
+		{"sentinel default tr", social.ErrNoProfile, socialTestUser, http.StatusNotFound, "no_profile", "", "tr", "Profil henüz oluşturulmamış."},
 		{"validation args en", &social.ValidationError{Key: i18n.KeyFieldFileURLInvalid, Args: []any{"masterUrl"}}, socialTestUser,
-			http.StatusUnprocessableEntity, "dogrulama", "en", "en", "masterUrl: invalid file URL."},
+			http.StatusUnprocessableEntity, "VALIDATION_ERROR", "en", "en", "masterUrl: invalid file URL."},
 		{"validation args tr", &social.ValidationError{Key: i18n.KeyFieldFileURLInvalid, Args: []any{"masterUrl"}}, socialTestUser,
-			http.StatusUnprocessableEntity, "dogrulama", "tr-TR", "tr", "masterUrl: geçersiz dosya adresi."},
+			http.StatusUnprocessableEntity, "VALIDATION_ERROR", "tr-TR", "tr", "masterUrl: geçersiz dosya adresi."},
 		{"unauthenticated en", nil, "", http.StatusUnauthorized, "UNAUTHORIZED", "de, en;q=0.5", "en", "Authentication failed."},
 		{"unauthenticated tr", nil, "", http.StatusUnauthorized, "UNAUTHORIZED", "fr", "tr", "Kimlik doğrulanamadı."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			app := newSocialApp(&fakeSocialService{err: tt.err}, tt.user)
-			req := httptest.NewRequest(http.MethodGet, "/api/social/profil/ben", nil)
+			req := httptest.NewRequest(http.MethodGet, "/api/social/profile/me", nil)
 			if tt.header != "" {
 				req.Header.Set("Accept-Language", tt.header)
 			}

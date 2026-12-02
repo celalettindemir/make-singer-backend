@@ -2,37 +2,37 @@ package social
 
 import "time"
 
-// MusicalKey is contract §4.1: { tonik, mod }.
+// MusicalKey is contract §4.1: { tonic, mod }.
 type MusicalKey struct {
-	Tonic string `json:"tonik"`
-	Mode  string `json:"mod"`
+	Tonic string `json:"tonic"`
+	Mode  string `json:"mode"`
 }
 
 // StructureItem is one section of the song structure.
 type StructureItem struct {
 	ID   string  `json:"id"`
-	Type string  `json:"tur"`
-	Bars float64 `json:"olcu"`
+	Type string  `json:"type"`
+	Bars float64 `json:"bars"`
 }
 
 // LyricsSection and Lyrics are contract §4.1 Sozler.
 type LyricsSection struct {
-	SectionID string   `json:"bolumId"`
-	Type      string   `json:"tur"`
-	Lines     []string `json:"satirlar"`
+	SectionID string   `json:"sectionId"`
+	Type      string   `json:"type"`
+	Lines     []string `json:"lines"`
 }
 
 type Lyrics struct {
-	Sections []LyricsSection `json:"bolumler"`
+	Sections []LyricsSection `json:"sections"`
 }
 
 // SourceSummary is a cover's original. If the original was deleted, Deleted
 // is true and the other fields hold the last known values.
 type SourceSummary struct {
-	PublicationID string `json:"yayinId"`
-	Title         string `json:"baslik"`
-	OwnerUsername string `json:"sahipKullaniciAdi"`
-	Deleted       bool   `json:"silindi"`
+	PublicationID string `json:"publicationId"`
+	Title         string `json:"title"`
+	OwnerUsername string `json:"ownerUsername"`
+	Deleted       bool   `json:"deleted"`
 }
 
 // PublicationSummary is contract §4.1. Source is VISIBLE as null on a
@@ -40,79 +40,79 @@ type SourceSummary struct {
 type PublicationSummary struct {
 	ID             string         `json:"id"`
 	Slug           string         `json:"slug"`
-	Title          string         `json:"baslik"`
-	Owner          ProfileSummary `json:"sahip"`
-	Genre          string         `json:"tur"`
+	Title          string         `json:"title"`
+	Owner          ProfileSummary `json:"owner"`
+	Genre          string         `json:"genre"`
 	BPM            int            `json:"bpm"`
-	MusicalKey     MusicalKey     `json:"ton"`
-	DurationSec    int            `json:"sureSn"`
-	Waveform       []float64      `json:"dalgaFormu"`
-	LikeCount      int            `json:"begeniSayisi"`
-	CommentCount   int            `json:"yorumSayisi"`
-	CoverCount     int            `json:"coverSayisi"`
-	LikedByMe      bool           `json:"begendimMi"`
-	BackingEnabled bool           `json:"altyapiAcik"`
-	Source         *SourceSummary `json:"kaynak"`
-	CreatedAt      time.Time      `json:"olusturma"`
+	MusicalKey     MusicalKey     `json:"key"`
+	DurationSec    int            `json:"durationSec"`
+	Waveform       []float64      `json:"waveform"`
+	LikeCount      int            `json:"likeCount"`
+	CommentCount   int            `json:"commentCount"`
+	CoverCount     int            `json:"coverCount"`
+	LikedByMe      bool           `json:"likedByMe"`
+	BackingEnabled bool           `json:"backingEnabled"`
+	Source         *SourceSummary `json:"source"`
+	CreatedAt      time.Time      `json:"createdAt"`
 	// Removed is set only in the owner's own list when moderation removed it.
-	Removed bool `json:"kaldirildi,omitempty"`
+	Removed bool `json:"removed,omitempty"`
 }
 
 // PublicationDetail is contract §4.1. Visibility is always sent.
 type PublicationDetail struct {
 	PublicationSummary
-	Description     string          `json:"aciklama"`
-	CommentsEnabled bool            `json:"yorumAcik"`
-	Lyrics          Lyrics          `json:"sozler"`
-	Structure       []StructureItem `json:"yapi"`
-	Status          string          `json:"durum"`
-	IsMine          bool            `json:"benimMi"`
-	Visibility      string          `json:"gorunurluk"`
+	Description     string          `json:"description"`
+	CommentsEnabled bool            `json:"commentsEnabled"`
+	Lyrics          Lyrics          `json:"lyrics"`
+	Structure       []StructureItem `json:"structure"`
+	Status          string          `json:"status"`
+	IsMine          bool            `json:"isMine"`
+	Visibility      string          `json:"visibility"`
 }
 
 // StemInput is one stem in a publication request. URL is the render
 // result's fileUrl (a full address or a bare key).
 type StemInput struct {
 	ID         string  `json:"id"`
-	Instrument string  `json:"enstruman"`
+	Instrument string  `json:"instrument"`
 	URL        string  `json:"url"`
-	Duration   float64 `json:"sure"`
+	Duration   float64 `json:"duration"`
 }
 
-// PublicationRequest is the POST /yayinlar body (mobile PublishInput).
+// PublicationRequest is the POST /publications body (mobile PublishInput).
 type PublicationRequest struct {
-	Title               string          `json:"baslik"`
-	Description         string          `json:"aciklama"`
-	Visibility          string          `json:"gorunurluk"`
-	BackingEnabled      bool            `json:"altyapiAcik"`
-	CommentsEnabled     bool            `json:"yorumAcik"`
+	Title               string          `json:"title"`
+	Description         string          `json:"description"`
+	Visibility          string          `json:"visibility"`
+	BackingEnabled      bool            `json:"backingEnabled"`
+	CommentsEnabled     bool            `json:"commentsEnabled"`
 	MasterURL           string          `json:"masterUrl"`
-	Stems               []StemInput     `json:"stemler"`
-	Lyrics              Lyrics          `json:"sozler"`
-	Structure           []StructureItem `json:"yapi"`
-	Genre               string          `json:"tur"`
+	Stems               []StemInput     `json:"stems"`
+	Lyrics              Lyrics          `json:"lyrics"`
+	Structure           []StructureItem `json:"structure"`
+	Genre               string          `json:"genre"`
 	BPM                 int             `json:"bpm"`
-	MusicalKey          MusicalKey      `json:"ton"`
-	DurationSec         int             `json:"sureSn"`
-	SourcePublicationID *string         `json:"kaynakYayinId"`
+	MusicalKey          MusicalKey      `json:"key"`
+	DurationSec         int             `json:"durationSec"`
+	SourcePublicationID *string         `json:"sourcePublicationId"`
 }
 
-// PublicationResponse is the POST /yayinlar 202 body.
+// PublicationResponse is the POST /publications 202 body.
 type PublicationResponse struct {
 	ID     string `json:"id"`
 	Slug   string `json:"slug"`
-	Status string `json:"durum"`
+	Status string `json:"status"`
 }
 
-// PublicationPatch is PATCH /yayinlar/{id}; only the fields that are sent change.
+// PublicationPatch is PATCH /publications/{id}; only the fields that are sent change.
 type PublicationPatch struct {
-	Description     *string `json:"aciklama"`
-	BackingEnabled  *bool   `json:"altyapiAcik"`
-	Visibility      *string `json:"gorunurluk"`
-	CommentsEnabled *bool   `json:"yorumAcik"`
+	Description     *string `json:"description"`
+	BackingEnabled  *bool   `json:"backingEnabled"`
+	Visibility      *string `json:"visibility"`
+	CommentsEnabled *bool   `json:"commentsEnabled"`
 }
 
-// FileLink and PublicationFiles are the POST /yayinlar/{id}/dosyalar response.
+// FileLink and PublicationFiles are the POST /publications/{id}/files response.
 type FileLink struct {
 	URL       string     `json:"url"`
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
@@ -127,8 +127,8 @@ type PublicationFiles struct {
 // same input; they are never returned to clients.
 type PreparationStem struct {
 	ID         string  `json:"id"`
-	Instrument string  `json:"enstruman"`
-	Duration   float64 `json:"sure"`
+	Instrument string  `json:"instrument"`
+	Duration   float64 `json:"duration"`
 	Key        string  `json:"key"`
 }
 
@@ -141,9 +141,9 @@ type Preparation struct {
 // sosyal/{pubId}/stems/{stemId}.{ext} copy.
 type StemRecord struct {
 	ID         string  `json:"id"`
-	Instrument string  `json:"enstruman"`
-	Duration   float64 `json:"sure"`
-	Key        string  `json:"anahtar"`
+	Instrument string  `json:"instrument"`
+	Duration   float64 `json:"duration"`
+	Key        string  `json:"objectKey"`
 }
 
 // PublicationInsert is a validated publication to be written to the store.

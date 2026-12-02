@@ -15,10 +15,10 @@ func TestService_ReportPublicationAndComment(t *testing.T) {
 	s, _ := newTestService(store)
 	ctx := context.Background()
 
-	if err := s.Report(ctx, userC, ReportInput{TargetType: "yayin", TargetID: strings.ToUpper(pubX), Reason: "spam"}); err != nil {
+	if err := s.Report(ctx, userC, ReportInput{TargetType: "publication", TargetID: strings.ToUpper(pubX), Reason: "spam"}); err != nil {
 		t.Fatalf("publication report: %v", err)
 	}
-	if err := s.Report(ctx, userC, ReportInput{TargetType: "yorum", TargetID: comment1, Reason: "taciz", Description: "  kaba  "}); err != nil {
+	if err := s.Report(ctx, userC, ReportInput{TargetType: "comment", TargetID: comment1, Reason: "harassment", Description: "  kaba  "}); err != nil {
 		t.Fatalf("comment report: %v", err)
 	}
 	if len(store.reports) != 2 {
@@ -28,7 +28,7 @@ func TestService_ReportPublicationAndComment(t *testing.T) {
 	if pub.ReporterID != userC || pub.TargetID != pubX || pub.PublicationID != pubX || pub.Reason != "spam" || pub.ID == "" {
 		t.Fatalf("publication report = %+v", pub)
 	}
-	if c.TargetType != "yorum" || c.TargetID != comment1 || c.PublicationID != pubX || c.Description != "kaba" {
+	if c.TargetType != "comment" || c.TargetID != comment1 || c.PublicationID != pubX || c.Description != "kaba" {
 		t.Fatalf("comment report = %+v", c)
 	}
 }
@@ -42,25 +42,25 @@ func TestService_ReportErrors(t *testing.T) {
 		want  error
 	}{
 		{"unknown target type", nil, ReportInput{TargetType: "kullanici", TargetID: pubX, Reason: "spam"}, ErrValidation},
-		{"unknown reason", nil, ReportInput{TargetType: "yayin", TargetID: pubX, Reason: "kotu"}, ErrValidation},
-		{"long description", nil, ReportInput{TargetType: "yayin", TargetID: pubX, Reason: "diger", Description: strings.Repeat("a", 301)}, ErrValidation},
-		{"description containing NUL", nil, ReportInput{TargetType: "yayin", TargetID: pubX, Reason: "diger", Description: "kaba\x00"}, ErrValidation},
-		{"malformed identity", nil, ReportInput{TargetType: "yayin", TargetID: "x", Reason: "spam"}, ErrNotFound},
-		{"missing publication", nil, ReportInput{TargetType: "yayin", TargetID: pubY, Reason: "spam"}, ErrNotFound},
+		{"unknown reason", nil, ReportInput{TargetType: "publication", TargetID: pubX, Reason: "kotu"}, ErrValidation},
+		{"long description", nil, ReportInput{TargetType: "publication", TargetID: pubX, Reason: "other", Description: strings.Repeat("a", 301)}, ErrValidation},
+		{"description containing NUL", nil, ReportInput{TargetType: "publication", TargetID: pubX, Reason: "other", Description: "kaba\x00"}, ErrValidation},
+		{"malformed identity", nil, ReportInput{TargetType: "publication", TargetID: "x", Reason: "spam"}, ErrNotFound},
+		{"missing publication", nil, ReportInput{TargetType: "publication", TargetID: pubY, Reason: "spam"}, ErrNotFound},
 		{"invisible publication", func(store *fakeStore) { store.publications[pubX].Visibility = VisibilityFollowers },
-			ReportInput{TargetType: "yayin", TargetID: pubX, Reason: "spam"}, ErrNotFound},
-		{"missing comment", nil, ReportInput{TargetType: "yorum", TargetID: commentC, Reason: "spam"}, ErrNotFound},
+			ReportInput{TargetType: "publication", TargetID: pubX, Reason: "spam"}, ErrNotFound},
+		{"missing comment", nil, ReportInput{TargetType: "comment", TargetID: commentC, Reason: "spam"}, ErrNotFound},
 		{"deleted comment", func(store *fakeStore) {
 			store.commentRecords[comment1] = &CommentRecord{ID: comment1, PublicationID: pubX, Deleted: true}
-		}, ReportInput{TargetType: "yorum", TargetID: comment1, Reason: "spam"}, ErrNotFound},
+		}, ReportInput{TargetType: "comment", TargetID: comment1, Reason: "spam"}, ErrNotFound},
 		{"comment of an invisible publication", func(store *fakeStore) {
 			store.commentRecords[comment1] = &CommentRecord{ID: comment1, PublicationID: pubX}
 			store.publications[pubX].Deleted = true
-		}, ReportInput{TargetType: "yorum", TargetID: comment1, Reason: "spam"}, ErrNotFound},
+		}, ReportInput{TargetType: "comment", TargetID: comment1, Reason: "spam"}, ErrNotFound},
 		{"comment of a hidden (followers) publication", func(store *fakeStore) {
 			store.commentRecords[comment1] = &CommentRecord{ID: comment1, PublicationID: pubX, AuthorID: userB, PublicationOwnerID: userB}
 			store.publications[pubX].Visibility = VisibilityFollowers
-		}, ReportInput{TargetType: "yorum", TargetID: comment1, Reason: "spam"}, ErrNotFound},
+		}, ReportInput{TargetType: "comment", TargetID: comment1, Reason: "spam"}, ErrNotFound},
 	}
 	for _, c := range cases {
 		store := commentStore()
@@ -83,7 +83,7 @@ func TestService_ReportMalformedIDSkipsStore(t *testing.T) {
 	store := commentStore()
 	store.err = errors.New("the store must not be called")
 	s, _ := newTestService(store)
-	for _, kind := range []string{"yayin", "yorum"} {
+	for _, kind := range []string{"publication", "comment"} {
 		err := s.Report(context.Background(), userC, ReportInput{TargetType: kind, TargetID: "uuid-degil", Reason: "spam"})
 		if !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: %v, want ErrNotFound (without a store call)", kind, err)
@@ -110,7 +110,7 @@ func TestReport_ProfileTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := func(from, to string) error {
-		return s.Report(ctx, from, ReportInput{TargetType: "profil", TargetID: to, Reason: "uygunsuz"})
+		return s.Report(ctx, from, ReportInput{TargetType: "profile", TargetID: to, Reason: "inappropriate"})
 	}
 
 	if err := report(reporter, target); err != nil {
@@ -150,7 +150,7 @@ func TestReport_SameReporterAfterCloseOpensNewGroup(t *testing.T) {
 	testInsertProfile(t, store, target, "hedef")
 	report := func() {
 		t.Helper()
-		if err := s.Report(ctx, reporter, ReportInput{TargetType: "profil", TargetID: target, Reason: "spam"}); err != nil {
+		if err := s.Report(ctx, reporter, ReportInput{TargetType: "profile", TargetID: target, Reason: "spam"}); err != nil {
 			t.Fatal(err)
 		}
 	}

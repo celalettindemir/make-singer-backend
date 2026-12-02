@@ -25,7 +25,7 @@ func noStore(c *fiber.Ctx) error {
 }
 
 // Preview handles GET /api/public/s/:slug (no session). Only
-// publications visible to everyone or by link; the others get 404 bulunamadi.
+// publications visible to everyone or by link; the others get 404 NOT_FOUND.
 // The response carries a signed URL, so it is not cached (Cache-Control comes
 // from noStore on the route).
 func (h *SocialHandler) Preview(c *fiber.Ctx) error {

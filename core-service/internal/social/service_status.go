@@ -6,11 +6,11 @@ import (
 	"github.com/makeasinger/api/internal/i18n"
 )
 
-// SocialStatus is the GET /durum body: the caller's Discover standing.
+// SocialStatus is the GET /status body: the caller's Discover standing.
 type SocialStatus struct {
-	Suspended     bool    `json:"askida"`
-	AcceptedTerms *string `json:"onaylananKosulSurumu"`
-	CurrentTerms  string  `json:"gecerliKosulSurumu"`
+	Suspended     bool    `json:"suspended"`
+	AcceptedTerms *string `json:"acceptedTermsVersion"`
+	CurrentTerms  string  `json:"currentTermsVersion"`
 }
 
 // requireActive is the gate of every Discover write: a suspended user gets
@@ -27,7 +27,7 @@ func (s *Service) requireActive(ctx context.Context, userID string) error {
 	return nil
 }
 
-// Status is GET /durum. It needs no profile.
+// Status is GET /status. It needs no profile.
 func (s *Service) Status(ctx context.Context, userID string) (*SocialStatus, error) {
 	id, err := parseUserID(userID)
 	if err != nil {
@@ -44,7 +44,7 @@ func (s *Service) Status(ctx context.Context, userID string) (*SocialStatus, err
 	return &SocialStatus{Suspended: suspended, AcceptedTerms: accepted, CurrentTerms: TermsVersion}, nil
 }
 
-// AcceptTerms is POST /kosul-onayi. Only the current version is accepted.
+// AcceptTerms is POST /terms-acceptance. Only the current version is accepted.
 // Suspended users may accept; it needs no profile. Repeating is safe.
 func (s *Service) AcceptTerms(ctx context.Context, userID, version string) error {
 	id, err := parseUserID(userID)

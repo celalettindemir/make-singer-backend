@@ -13,14 +13,14 @@ func TestPostgresStore_GetPreviewOnlyEveryoneAndLink(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 
 	cases := []struct {
 		row     testPublication
 		visible bool
 		preview bool
 	}{
-		{testPublication{Slug: "Herkes01", Visibility: VisibilityEveryone}, true, true},
+		{testPublication{Slug: "Herkes01", Visibility: VisibilityPublic}, true, true},
 		{testPublication{Slug: "Linkli01", Visibility: VisibilityLink}, true, false},
 		{testPublication{Slug: "Takipci1", Visibility: VisibilityFollowers}, false, false},
 		{testPublication{Slug: "Hazirla1", Status: StatusPreparing}, false, false},
@@ -47,7 +47,7 @@ func TestPostgresStore_GetPreviewOnlyEveryoneAndLink(t *testing.T) {
 			t.Fatalf("%s: %v", c.row.Slug, err)
 		}
 		if rec.Title != "Baslik" || rec.DurationSec != 180 || rec.Genre != "pop" || rec.OwnerID != owner ||
-			rec.Owner != (ProfileSummary{Username: "sahip", DisplayName: "sahip", AvatarColor: AvatarColor(owner)}) {
+			rec.Owner != (ProfileSummary{Username: "owner", DisplayName: "owner", AvatarColor: AvatarColor(owner)}) {
 			t.Errorf("%s: record = %+v", c.row.Slug, rec)
 		}
 		if c.preview && (rec.PreviewKey != "sosyal/"+id+"/onizleme.mp3" || len(rec.Waveform) != 2) {

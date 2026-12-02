@@ -10,8 +10,8 @@ import (
 func suspendedStore() *fakeStore {
 	store := followStore()
 	store.suspended = map[string]bool{userA: true}
-	store.publications[pubX] = fakePublication(pubX, userA, "herkes", StatusPublished)
-	store.publications[pubY] = fakePublication(pubY, userB, "herkes", StatusPublished)
+	store.publications[pubX] = fakePublication(pubX, userA, "public", StatusPublished)
+	store.publications[pubY] = fakePublication(pubY, userB, "public", StatusPublished)
 	return store
 }
 

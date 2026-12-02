@@ -34,7 +34,7 @@ func TestSocialHandler_PreviewUnauthenticatedContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := io.ReadAll(resp.Body)
-	want := `{"baslik":"Sarki","sahip":{"kullaniciAdi":"ali","gorunenAd":"Ali","avatarRengi":5},"sureSn":180,"dalgaFormu":[0.5,1],"onizlemeUrl":null,"tur":"pop"}`
+	want := `{"title":"Sarki","owner":{"username":"ali","displayName":"Ali","avatarColor":5},"durationSec":180,"waveform":[0.5,1],"previewUrl":null,"genre":"pop"}`
 	if resp.StatusCode != http.StatusOK || string(raw) != want {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, raw)
 	}
@@ -50,7 +50,7 @@ func TestSocialHandler_PreviewUnauthenticatedContract(t *testing.T) {
 func TestSocialHandler_Preview404JSON(t *testing.T) {
 	status, body := doSocialRequest(t, newPublicApp(&fakeSocialService{err: social.ErrNotFound}, passThrough),
 		http.MethodGet, "/api/public/s/Yok12345", "")
-	if status != http.StatusNotFound || errorCode(body) != "bulunamadi" {
+	if status != http.StatusNotFound || errorCode(body) != "NOT_FOUND" {
 		t.Fatalf("status=%d body=%v", status, body)
 	}
 }

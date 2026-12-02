@@ -28,7 +28,7 @@ func (rec *fakeCopier) Copy(_ context.Context, src, dst string) error {
 // enabled and two stem copies.
 func coverStore() *fakeStore {
 	store := newFakeStore()
-	rec := fakePublication(pubX, userB, VisibilityEveryone, StatusPublished)
+	rec := fakePublication(pubX, userB, VisibilityPublic, StatusPublished)
 	rec.Genre, rec.BPM, rec.MusicalKey, rec.DurationSec = "pop", 120, MusicalKey{Tonic: "A", Mode: "minor"}, 180
 	rec.Structure = []StructureItem{{ID: "v1", Type: "verse", Bars: 8}}
 	rec.Lyrics = Lyrics{Sections: []LyricsSection{{SectionID: "v1", Type: "verse", Lines: []string{"la"}}}}
@@ -50,7 +50,7 @@ func TestService_StartCover(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartCover: %v", err)
 	}
-	if b.Source != (SourceSummary{PublicationID: pubX, Title: "Orijinal", OwnerUsername: "sahip"}) {
+	if b.Source != (SourceSummary{PublicationID: pubX, Title: "Orijinal", OwnerUsername: "owner"}) {
 		t.Fatalf("source = %+v", b.Source)
 	}
 	if b.Genre != "pop" || b.BPM != 120 || b.MusicalKey.Mode != "minor" || b.DurationSec != 180 || len(b.Structure) != 1 || len(b.Lyrics.Sections) != 1 {
@@ -90,7 +90,7 @@ func TestService_StartCover(t *testing.T) {
 	}
 
 	// A different source publication gets a different folder.
-	store.publications[pubY] = fakePublication(pubY, userB, VisibilityEveryone, StatusPublished)
+	store.publications[pubY] = fakePublication(pubY, userB, VisibilityPublic, StatusPublished)
 	store.stemLists[pubY] = []StemRecord{{ID: "drums", Instrument: "Davul", Duration: 1, Key: "sosyal/" + pubY + "/stems/drums.mp3"}}
 	if _, err := s.StartCover(context.Background(), userA, pubY); err != nil {
 		t.Fatal(err)

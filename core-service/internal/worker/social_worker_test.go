@@ -113,7 +113,7 @@ func newSocialTestWorker(record *social.PreparationRecord, checker deletionmark.
 }
 
 func prepareTask() *asynq.Task {
-	return asynq.NewTask(social.TaskTypePrepare, []byte(`{"yayinId":"`+socialTestPubID+`"}`))
+	return asynq.NewTask(social.TaskTypePrepare, []byte(`{"publicationId":"`+socialTestPubID+`"}`))
 }
 
 func TestSocialWorker_CopiesAnalyzesPublishes(t *testing.T) {
@@ -292,7 +292,7 @@ func TestSocialWorker_WithoutR2AndAnalyzer(t *testing.T) {
 
 func TestSocialWorker_MalformedPayloadNotRetried(t *testing.T) {
 	setup := newSocialTestWorker(preparingRecord(), nil)
-	for _, payload := range []string{"{", `{"yayinId":"../x"}`} {
+	for _, payload := range []string{"{", `{"publicationId":"../x"}`} {
 		if err := setup.w.Prepare(context.Background(), asynq.NewTask(social.TaskTypePrepare, []byte(payload))); !errors.Is(err, asynq.SkipRetry) {
 			t.Errorf("%s: want SkipRetry: %v", payload, err)
 		}
@@ -313,7 +313,7 @@ func (s *fakeSocialDeleter) DeletePrefix(_ context.Context, prefix string) (int,
 }
 
 func TestSocialWorker_DeleteFiles(t *testing.T) {
-	task := asynq.NewTask(social.TaskTypeDeleteFiles, []byte(`{"yayinId":"`+socialTestPubID+`"}`))
+	task := asynq.NewTask(social.TaskTypeDeleteFiles, []byte(`{"publicationId":"`+socialTestPubID+`"}`))
 	deletedRecord := preparingRecord()
 	deletedRecord.Deleted = true
 

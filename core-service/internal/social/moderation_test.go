@@ -28,7 +28,7 @@ func newModEnv(t *testing.T) *modEnv {
 	pool := testPool(t)
 	store := NewPostgresStore(pool)
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	return &modEnv{pool: pool, store: store, mod: NewModeration(store, nil, nil), owner: owner}
 }
 
@@ -73,7 +73,7 @@ func TestModeration_RemovePublication_ClosesGroupAndLogs(t *testing.T) {
 	e.report(t, TargetPublication, pub, pub)
 	e.report(t, TargetPublication, pub, pub)
 
-	if err := e.mod.RemoveTarget(ctx, "admin@x.y", TargetPublication, pub, "uygunsuz"); err != nil {
+	if err := e.mod.RemoveTarget(ctx, "admin@x.y", TargetPublication, pub, "inappropriate"); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.count(t, `SELECT count(*) FROM sosyal.yayin WHERE id = $1 AND kaldirilma IS NOT NULL`, pub); n != 1 {
@@ -87,7 +87,7 @@ func TestModeration_RemovePublication_ClosesGroupAndLogs(t *testing.T) {
 		Scan(&admin, &action, &note, &kind, &target, &owner); err != nil {
 		t.Fatalf("exactly one log row expected: %v", err)
 	}
-	if admin != "admin@x.y" || action != "kaldir" || note != "uygunsuz" || kind != "yayin" || target != pub || owner != e.owner {
+	if admin != "admin@x.y" || action != "kaldir" || note != "inappropriate" || kind != "publication" || target != pub || owner != e.owner {
 		t.Fatalf("log = %v %v %v %v %v %v", admin, action, note, kind, target, owner)
 	}
 	if open, _ := e.store.CountOpenReportGroups(ctx); open != 0 {
@@ -132,7 +132,7 @@ func TestModeration_Dismiss_KeepsContent(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM sosyal.sikayet WHERE hedef_id = $1 AND sonuc = 'asilsiz'`, pub); n != 1 {
 		t.Fatal("report must be closed as asilsiz")
 	}
-	if e.logCount(t, "asilsiz") != 1 {
+	if e.logCount(t, "dismissed") != 1 {
 		t.Fatal("one log row expected")
 	}
 	if err := e.mod.Dismiss(ctx, "a@b.c", TargetPublication, pub, ""); !errors.Is(err, ErrNoOpenReports) {
@@ -241,7 +241,7 @@ func TestModeration_CleanProfile_ResetUsername(t *testing.T) {
 	}
 	// the old name is free again
 	other := uuid.NewString()
-	testInsertProfile(t, e.store, other, "sahip")
+	testInsertProfile(t, e.store, other, "owner")
 	if n := e.count(t, `SELECT count(*) FROM sosyal.sikayet WHERE hedef_id = $1 AND durum = 'kapali' AND sonuc = 'kaldirildi'`, e.owner); n != 1 {
 		t.Fatal("profile report must close")
 	}
@@ -262,7 +262,7 @@ func TestModeration_CleanProfile_KeepUsername(t *testing.T) {
 	}
 	var username, display, bio string
 	_ = e.pool.QueryRow(ctx, `SELECT kullanici_adi, gorunen_ad, bio FROM sosyal.profil WHERE kullanici_id = $1`, e.owner).Scan(&username, &display, &bio)
-	if username != "sahip" || display != "sahip" || bio != "" {
+	if username != "owner" || display != "owner" || bio != "" {
 		t.Fatalf("profile = %q %q %q", username, display, bio)
 	}
 	if e.logCount(t, "profil_temizle") != 1 || e.logCount(t, "kullanici_adi_sifirla") != 0 {
@@ -340,24 +340,24 @@ func TestModeration_UserModeration_Shape(t *testing.T) {
 	ctx := context.Background()
 	pub := testInsertPublication(t, e.pool, testPublication{OwnerID: e.owner})
 	e.report(t, TargetPublication, pub, pub)
-	if err := e.mod.Suspend(ctx, "s@x.y", e.owner, "neden"); err != nil {
+	if err := e.mod.Suspend(ctx, "s@x.y", e.owner, "reason"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.mod.RemoveTarget(ctx, "r@x.y", TargetPublication, pub, "kaldirildi"); err != nil {
+	if err := e.mod.RemoveTarget(ctx, "r@x.y", TargetPublication, pub, "removed"); err != nil {
 		t.Fatal(err)
 	}
 	um, err := e.mod.UserModeration(ctx, e.owner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if um.Suspended == nil || um.Suspended.By != "s@x.y" || um.Suspended.Note != "neden" || um.Suspended.Since.IsZero() {
+	if um.Suspended == nil || um.Suspended.By != "s@x.y" || um.Suspended.Note != "reason" || um.Suspended.Since.IsZero() {
 		t.Fatalf("suspended = %+v", um.Suspended)
 	}
-	if um.Profile == nil || um.Profile.Username != "sahip" || um.ReportsReceived != 1 || um.Removals != 1 {
+	if um.Profile == nil || um.Profile.Username != "owner" || um.ReportsReceived != 1 || um.Removals != 1 {
 		t.Fatalf("um = %+v", um)
 	}
-	if len(um.Log) != 2 || um.Log[0].Action != "kaldir" || um.Log[0].By != "r@x.y" || um.Log[0].Note != "kaldirildi" ||
-		um.Log[0].TargetType == nil || *um.Log[0].TargetType != "yayin" || um.Log[0].TargetID == nil || *um.Log[0].TargetID != pub ||
+	if len(um.Log) != 2 || um.Log[0].Action != "kaldir" || um.Log[0].By != "r@x.y" || um.Log[0].Note != "removed" ||
+		um.Log[0].TargetType == nil || *um.Log[0].TargetType != "publication" || um.Log[0].TargetID == nil || *um.Log[0].TargetID != pub ||
 		um.Log[1].Action != "askiya_al" || um.Log[1].TargetType != nil {
 		t.Fatalf("log = %+v", um.Log)
 	}

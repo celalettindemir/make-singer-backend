@@ -2,7 +2,7 @@ package social
 
 import "context"
 
-// SetBlock is PUT (block=true) and DELETE (false) /profiller/{ad}/engel.
+// SetBlock is PUT (block=true) and DELETE (false) /profiles/{username}/block.
 // The target is found with the plain username lookup (no relation gate), so a
 // block can always be removed and nothing reveals who blocked the caller.
 // Blocking or unblocking oneself is ErrSelfBlock; a malformed or unknown name
@@ -28,7 +28,7 @@ func (s *Service) SetBlock(ctx context.Context, userID, username string, block b
 	return s.store.Unblock(ctx, id, p.UserID)
 }
 
-// Blocked is GET /engellenenler: the caller's own blocks, newest first.
+// Blocked is GET /blocked: the caller's own blocks, newest first.
 func (s *Service) Blocked(ctx context.Context, userID, rawCursor string) (*Page[BlockedProfile], error) {
 	id, err := parseUserID(userID)
 	if err != nil {

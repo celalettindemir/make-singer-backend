@@ -9,11 +9,11 @@ import (
 // maxBlocks is the most people one user can block (R-BLK-02).
 const maxBlocks = 1000
 
-// BlockedProfile is one item of GET /engellenenler: the profile summary plus
+// BlockedProfile is one item of GET /blocked: the profile summary plus
 // the time of the block.
 type BlockedProfile struct {
 	ProfileSummary
-	BlockedAt time.Time `json:"engellemeZamani"`
+	BlockedAt time.Time `json:"blockedAt"`
 	userID    string    // the cursor tiebreaker; not on the wire
 }
 

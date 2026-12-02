@@ -36,7 +36,7 @@ func TestIntegration_PublicationLifecycle(t *testing.T) {
 	if _, err := s.CreatePublication(ctx, owner, PublicationRequest{}); !errors.Is(err, ErrNoProfile) {
 		t.Fatalf("publication without a profile: %v", err)
 	}
-	if _, err := s.SaveProfile(ctx, owner, ProfileInput{Username: "sahip", DisplayName: "Sahip"}); err != nil {
+	if _, err := s.SaveProfile(ctx, owner, ProfileInput{Username: "owner", DisplayName: "Sahip"}); err != nil {
 		t.Fatalf("profile: %v", err)
 	}
 	if _, err := s.SaveProfile(ctx, listener, ProfileInput{Username: "dinleyici", DisplayName: "D"}); err != nil {
@@ -77,17 +77,17 @@ func TestIntegration_PublicationLifecycle(t *testing.T) {
 		t.Fatalf("PublicationBySlug: %v", err)
 	}
 	m := jsonFields(t, detail)
-	for _, field := range []string{"id", "slug", "baslik", "sahip", "tur", "bpm", "ton", "sureSn", "dalgaFormu",
-		"begeniSayisi", "yorumSayisi", "coverSayisi", "begendimMi", "altyapiAcik", "kaynak", "olusturma",
-		"aciklama", "yorumAcik", "sozler", "yapi", "durum", "benimMi", "gorunurluk"} {
+	for _, field := range []string{"id", "slug", "title", "owner", "genre", "bpm", "key", "durationSec", "waveform",
+		"likeCount", "commentCount", "coverCount", "likedByMe", "backingEnabled", "source", "createdAt",
+		"description", "commentsEnabled", "lyrics", "structure", "status", "isMine", "visibility"} {
 		if _, ok := m[field]; !ok {
 			t.Errorf("PublicationDetail.%s is missing", field)
 		}
 	}
-	if m["kaynak"] != nil || m["durum"] != "yayinda" || m["benimMi"] != false || len(m["dalgaFormu"].([]any)) != 64 {
+	if m["source"] != nil || m["status"] != "published" || m["isMine"] != false || len(m["waveform"].([]any)) != 64 {
 		t.Fatalf("detail = %v", m)
 	}
-	if ownerJSON := m["sahip"].(map[string]any); ownerJSON["kullaniciAdi"] != "sahip" {
+	if ownerJSON := m["owner"].(map[string]any); ownerJSON["username"] != "owner" {
 		t.Fatalf("owner = %v", ownerJSON)
 	}
 
@@ -114,7 +114,7 @@ func TestIntegration_PublicationLifecycle(t *testing.T) {
 	if _, err := s.Publication(ctx, listener, resp.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a followers-only publication must not be visible to a non-follower: %v", err)
 	}
-	p, err := s.Profile(ctx, listener, "sahip")
+	p, err := s.Profile(ctx, listener, "owner")
 	if err != nil || p.Stats.Songs != 0 {
 		t.Fatalf("the song counter must be 0 for a non-follower: %+v, %v", p, err)
 	}

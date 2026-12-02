@@ -26,7 +26,7 @@ type Service struct {
 	r2      *config.R2Config
 	now     func() time.Time
 
-	// copier is the stem copier of cover-baslat (WithCopier);
+	// copier is the stem copier of cover-start (WithCopier);
 	// nil: no R2, the copy is skipped.
 	copier client.Copier
 }
@@ -84,7 +84,7 @@ func (s *Service) MyProfile(ctx context.Context, userID string) (*Profile, error
 	return s.buildProfile(ctx, rec, id)
 }
 
-// SaveProfile creates or updates the profile (PUT /profil/ben).
+// SaveProfile creates or updates the profile (PUT /profile/me).
 func (s *Service) SaveProfile(ctx context.Context, userID string, input ProfileInput) (*Profile, error) {
 	id, err := parseUserID(userID)
 	if err != nil {

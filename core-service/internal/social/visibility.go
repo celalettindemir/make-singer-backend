@@ -4,13 +4,13 @@ import "fmt"
 
 // Visibility and status values (contract §3).
 const (
-	VisibilityEveryone  = "herkes"
-	VisibilityFollowers = "takipciler"
+	VisibilityPublic    = "public"
+	VisibilityFollowers = "followers"
 	VisibilityLink      = "link"
 
-	StatusPreparing = "hazirlaniyor"
-	StatusPublished = "yayinda"
-	StatusFailed    = "hata"
+	StatusPreparing = "preparing"
+	StatusPublished = "published"
+	StatusFailed    = "failed"
 )
 
 // VisibilityInput is everything needed to decide whether a publication is
@@ -35,7 +35,7 @@ type VisibilityInput struct {
 //     (owner included); in lists only its owner sees it.
 //   - the owner sees their own publication in every status (hazirlaniyor and hata included).
 //   - a suspended owner's publications are hidden from everyone else.
-//   - others see only "yayinda": everyone always, followers only those who
+//   - others see only "published": everyone always, followers only those who
 //     follow, link only in the detail.
 //
 // visibilityCondition builds the same rule in SQL; their equality is checked
@@ -61,7 +61,7 @@ func canSee(input VisibilityInput, detail bool) bool {
 		return false
 	}
 	switch input.Visibility {
-	case VisibilityEveryone:
+	case VisibilityPublic:
 		return true
 	case VisibilityFollowers:
 		return input.ViewerFollows

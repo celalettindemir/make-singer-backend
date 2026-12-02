@@ -98,7 +98,7 @@ func TestPostgresStore_FeedFollowing(t *testing.T) {
 	testInsertPublication(t, pool, testPublication{OwnerID: me})
 
 	got := allTimePages(t, func(cur *TimeCursor) ([]PublicationSummary, error) { return store.FeedFollowing(ctx, me, cur, 20) }, 20)
-	assertOrder(t, "takip", got, []string{everyone, followersOnly})
+	assertOrder(t, "following", got, []string{everyone, followersOnly})
 }
 
 func TestPostgresStore_ListProfilePublications(t *testing.T) {
@@ -117,10 +117,10 @@ func TestPostgresStore_ListProfilePublications(t *testing.T) {
 			return store.ListProfilePublications(ctx, followee, viewer, coversOnly, cur, 2)
 		}, 2)
 	}
-	assertOrder(t, "sahip", listFor(followee, false), []string{everyone, followersOnly, link, preparing})
-	assertOrder(t, "takipci", listFor(me, false), []string{everyone, followersOnly})
+	assertOrder(t, "owner", listFor(followee, false), []string{everyone, followersOnly, link, preparing})
+	assertOrder(t, "followers", listFor(me, false), []string{everyone, followersOnly})
 	assertOrder(t, "yabanci", listFor(stranger, false), []string{everyone})
-	assertOrder(t, "coverlar", listFor(stranger, true), []string{cover})
+	assertOrder(t, "covers", listFor(stranger, true), []string{cover})
 
 	items, _ := store.ListProfilePublications(ctx, followee, stranger, true, nil, 20)
 	if items[0].Source == nil || items[0].Source.PublicationID != everyone || items[0].Owner.Username != "takip_edilen" {
@@ -195,7 +195,7 @@ func TestPostgresStore_Like(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner, me := uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	id := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 	for i := 0; i < 2; i++ {
 		if err := store.Like(ctx, me, id); err != nil {

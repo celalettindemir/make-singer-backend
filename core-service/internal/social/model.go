@@ -2,20 +2,20 @@ package social
 
 import "time"
 
-// ProfileSummary is contract §4.1. avatarRengi is not stored; it is derived
+// ProfileSummary is contract §4.1. avatarColor is not stored; it is derived
 // from the user ID (AvatarColor).
 type ProfileSummary struct {
-	Username    string `json:"kullaniciAdi"`
-	DisplayName string `json:"gorunenAd"`
-	AvatarColor int    `json:"avatarRengi"`
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+	AvatarColor int    `json:"avatarColor"`
 }
 
 // Stats are the counters on a profile. songs/covers count only publications
 // that the viewer can see, that are published and not deleted.
 type Stats struct {
-	Songs     int `json:"sarki"`
-	Followers int `json:"takipci"`
-	Following int `json:"takip"`
+	Songs     int `json:"songs"`
+	Followers int `json:"followers"`
+	Following int `json:"following"`
 	Covers    int `json:"cover"`
 }
 
@@ -23,24 +23,24 @@ type Stats struct {
 type Profile struct {
 	ProfileSummary
 	Bio          string `json:"bio"`
-	Stats        Stats  `json:"istatistik"`
-	FollowedByMe bool   `json:"takipEdiyorMuyum"`
-	IsMe         bool   `json:"benMiyim"`
+	Stats        Stats  `json:"stats"`
+	FollowedByMe bool   `json:"isFollowing"`
+	IsMe         bool   `json:"isMe"`
 }
 
-// ProfileInput is the PUT /profil/ben body.
+// ProfileInput is the PUT /profile/me body.
 type ProfileInput struct {
-	Username    string `json:"kullaniciAdi"`
-	DisplayName string `json:"gorunenAd"`
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
 	Bio         string `json:"bio"`
 }
 
-// UsernameAvailability is the GET /profil/kullanici-adi/uygun response.
+// UsernameAvailability is the GET /profile/username-availability response.
 // Suggestion is set when the name is taken and a free numeric suffix was
 // found; otherwise it is null.
 type UsernameAvailability struct {
-	Available  bool    `json:"uygun"`
-	Suggestion *string `json:"oneri"`
+	Available  bool    `json:"available"`
+	Suggestion *string `json:"suggestion"`
 }
 
 // ProfileRecord is a sosyal.profil row.

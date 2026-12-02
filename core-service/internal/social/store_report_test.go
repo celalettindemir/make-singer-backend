@@ -13,7 +13,7 @@ func TestPostgresStore_DuplicateReportCreatesNoRow(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner, reporter := uuid.NewString(), uuid.NewString()
-	pub := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: "hazirlaniyor"})
+	pub := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: "preparing"})
 	comment := testInsertComment(t, pool, "", pub, owner, nil, time.Now())
 
 	newReport := func(kind, target, reason string) ReportInsert {
@@ -21,8 +21,8 @@ func TestPostgresStore_DuplicateReportCreatesNoRow(t *testing.T) {
 	}
 	for _, s := range []ReportInsert{
 		newReport(TargetPublication, pub, "spam"),
-		newReport(TargetPublication, pub, "telif"), // duplicate: the first record stays
-		newReport(TargetComment, comment, "taciz"),
+		newReport(TargetPublication, pub, "copyright"), // duplicate: the first record stays
+		newReport(TargetComment, comment, "harassment"),
 	} {
 		if err := store.InsertReport(ctx, s); err != nil {
 			t.Fatalf("InsertReport: %v", err)

@@ -7,21 +7,21 @@ import (
 	"github.com/makeasinger/api/pkg/response"
 )
 
-// Comments handles GET /api/social/yayinlar/:id/yorumlar (paginated).
+// Comments handles GET /api/social/publications/:id/comments (paginated).
 func (h *SocialHandler) Comments(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
 		return response.Unauthorized(c, i18n.KeyUnauthenticated)
 	}
-	page, err := h.service.Comments(c.Context(), userID, c.Params("id"), c.Query("imlec"), social.PageSize(c.Query("limit")))
+	page, err := h.service.Comments(c.Context(), userID, c.Params("id"), c.Query("cursor"), social.PageSize(c.Query("limit")))
 	if err != nil {
 		return socialError(c, err)
 	}
 	return response.OK(c, page)
 }
 
-// PostComment handles POST /api/social/yayinlar/:id/yorumlar (201 Comment).
-// The per-user per-minute limit (429 yavasla) is applied on the route.
+// PostComment handles POST /api/social/publications/:id/comments (201 Comment).
+// The per-user per-minute limit (429 RATE_LIMITED) is applied on the route.
 func (h *SocialHandler) PostComment(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
@@ -38,7 +38,7 @@ func (h *SocialHandler) PostComment(c *fiber.Ctx) error {
 	return response.Created(c, comment)
 }
 
-// DeleteComment handles DELETE /api/social/yorumlar/:id (204).
+// DeleteComment handles DELETE /api/social/comments/:id (204).
 func (h *SocialHandler) DeleteComment(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {

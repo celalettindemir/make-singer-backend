@@ -38,7 +38,7 @@ func summaryIDs(items []PublicationSummary) map[string]bool {
 }
 
 func TestCanSee_BlockSuspendRemove(t *testing.T) {
-	base := VisibilityInput{OwnerID: "o", ViewerID: "v", Visibility: VisibilityEveryone, Status: StatusPublished}
+	base := VisibilityInput{OwnerID: "o", ViewerID: "v", Visibility: VisibilityPublic, Status: StatusPublished}
 	with := func(f func(*VisibilityInput)) VisibilityInput { in := base; f(&in); return in }
 	cases := []struct {
 		name   string
@@ -262,7 +262,7 @@ func TestSummary_RemovedFlagOnlyInOwnerList(t *testing.T) {
 	}
 	for _, item := range others {
 		raw, _ := json.Marshal(item)
-		if strings.Contains(string(raw), `"kaldirildi"`) {
+		if strings.Contains(string(raw), `"removed"`) {
 			t.Errorf("B's JSON has the kaldirildi key: %s", raw)
 		}
 	}

@@ -45,7 +45,7 @@ const (
 
 // TaskPayload is the payload of both social tasks.
 type TaskPayload struct {
-	PublicationID string `json:"yayinId"`
+	PublicationID string `json:"publicationId"`
 }
 
 func encodeTaskPayload(pubID string) []byte {
@@ -103,7 +103,7 @@ func (s *Service) resolveSource(ctx context.Context, rawID, viewerID string) (*P
 }
 
 // CreatePublication saves the publication in the preparing status and
-// enqueues the sosyal:hazirla task (POST /yayinlar, 202).
+// enqueues the sosyal:hazirla task (POST /publications, 202).
 func (s *Service) CreatePublication(ctx context.Context, userID string, req PublicationRequest) (*PublicationResponse, error) {
 	id, err := parseUserID(userID)
 	if err != nil {
@@ -215,7 +215,7 @@ func (s *Service) ownedPublication(ctx context.Context, ownerID, rawPubID string
 	return rec, nil
 }
 
-// Publication is GET /yayinlar/{id}.
+// Publication is GET /publications/{id}.
 func (s *Service) Publication(ctx context.Context, userID, pubID string) (*PublicationDetail, error) {
 	id, err := parseUserID(userID)
 	if err != nil {
@@ -247,7 +247,7 @@ func (s *Service) PublicationBySlug(ctx context.Context, userID, slug string) (*
 	return &rec.PublicationDetail, nil
 }
 
-// UpdatePublication is PATCH /yayinlar/{id}. Backing can be re-enabled only
+// UpdatePublication is PATCH /publications/{id}. Backing can be re-enabled only
 // on originals that have stem copies (backing was enabled when they were
 // published).
 func (s *Service) UpdatePublication(ctx context.Context, userID, pubID string, patch PublicationPatch) (*PublicationDetail, error) {
@@ -274,7 +274,7 @@ func (s *Service) UpdatePublication(ctx context.Context, userID, pubID string, p
 	return s.Publication(ctx, id, rec.ID)
 }
 
-// DeletePublication is DELETE /yayinlar/{id}: it soft-deletes and schedules
+// DeletePublication is DELETE /publications/{id}: it soft-deletes and schedules
 // the file cleanup 24 hours later. A queue error is logged; account deletion
 // cleans the same prefix again.
 func (s *Service) DeletePublication(ctx context.Context, userID, pubID string) error {
@@ -299,7 +299,7 @@ func (s *Service) DeletePublication(ctx context.Context, userID, pubID string) e
 	return nil
 }
 
-// Retry is POST /yayinlar/{id}/tekrar-dene: it puts a publication in the
+// Retry is POST /publications/{id}/retry: it puts a publication in the
 // failed status back into preparation.
 func (s *Service) Retry(ctx context.Context, userID, pubID string) (*PublicationResponse, error) {
 	id, err := parseUserID(userID)
@@ -327,7 +327,7 @@ func (s *Service) Retry(ctx context.Context, userID, pubID string) (*Publication
 	return &PublicationResponse{ID: rec.ID, Slug: rec.Slug, Status: StatusPreparing}, nil
 }
 
-// Files is POST /yayinlar/{id}/dosyalar: a signed listening address for the
+// Files is POST /publications/{id}/files: a signed listening address for the
 // master copy (R2_PRESIGN_TTL, default 1 hour).
 func (s *Service) Files(ctx context.Context, userID, pubID string) (*PublicationFiles, error) {
 	id, err := parseUserID(userID)

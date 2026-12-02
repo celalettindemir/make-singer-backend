@@ -17,8 +17,8 @@ func TestSocialHandler_FollowResponse(t *testing.T) {
 		follow bool
 	}{{http.MethodPut, true}, {http.MethodDelete, false}} {
 		s := &fakeSocialService{follow: &social.FollowStatus{Followers: 4, FollowedByMe: tc.follow}}
-		status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), tc.method, "/api/social/profiller/ayse/takip", "")
-		if status != http.StatusOK || body["takipci"] != float64(4) || body["takipEdiyorMuyum"] != tc.follow {
+		status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), tc.method, "/api/social/profiles/ayse/follow", "")
+		if status != http.StatusOK || body["followers"] != float64(4) || body["isFollowing"] != tc.follow {
 			t.Fatalf("%s: status=%d body=%v", tc.method, status, body)
 		}
 		if s.lastUsername != "ayse" || s.lastFollow != tc.follow || s.lastUser != socialTestUser {
@@ -29,16 +29,16 @@ func TestSocialHandler_FollowResponse(t *testing.T) {
 
 func TestSocialHandler_SelfFollow422(t *testing.T) {
 	s := &fakeSocialService{err: social.ErrSelfFollow}
-	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodPut, "/api/social/profiller/ben/takip", "")
-	if status != http.StatusUnprocessableEntity || errorCode(body) != "kendini_takip" {
+	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodPut, "/api/social/profiles/ben/follow", "")
+	if status != http.StatusUnprocessableEntity || errorCode(body) != "self_follow" {
 		t.Fatalf("status=%d body=%v", status, body)
 	}
 }
 
 func TestSocialHandler_FollowMissingProfile404(t *testing.T) {
 	s := &fakeSocialService{err: social.ErrNotFound}
-	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodDelete, "/api/social/profiller/yok/takip", "")
-	if status != http.StatusNotFound || errorCode(body) != "bulunamadi" {
+	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodDelete, "/api/social/profiles/yok/follow", "")
+	if status != http.StatusNotFound || errorCode(body) != "NOT_FOUND" {
 		t.Fatalf("status=%d body=%v", status, body)
 	}
 }
@@ -46,12 +46,12 @@ func TestSocialHandler_FollowMissingProfile404(t *testing.T) {
 func TestSocialHandler_SuggestionsArray(t *testing.T) {
 	s := &fakeSocialService{suggestions: []social.ProfileSummary{{Username: "ayse", DisplayName: "Ayse", AvatarColor: 2}}}
 	app := newSocialApp(s, socialTestUser)
-	status, raw := doSocialRawRequest(t, app, http.MethodGet, "/api/social/oneriler", "")
-	if status != http.StatusOK || raw != `[{"kullaniciAdi":"ayse","gorunenAd":"Ayse","avatarRengi":2}]` {
+	status, raw := doSocialRawRequest(t, app, http.MethodGet, "/api/social/suggestions", "")
+	if status != http.StatusOK || raw != `[{"username":"ayse","displayName":"Ayse","avatarColor":2}]` {
 		t.Fatalf("status=%d body=%s", status, raw)
 	}
 	s.suggestions = []social.ProfileSummary{}
-	if _, raw := doSocialRawRequest(t, app, http.MethodGet, "/api/social/oneriler", ""); raw != `[]` {
+	if _, raw := doSocialRawRequest(t, app, http.MethodGet, "/api/social/suggestions", ""); raw != `[]` {
 		t.Fatalf("empty suggestions must be []: %s", raw)
 	}
 }

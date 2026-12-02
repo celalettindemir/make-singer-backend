@@ -35,7 +35,14 @@ func TestHealth(t *testing.T) {
 	if body["status"] != "ok" {
 		t.Errorf("expected status 'ok', got %v", body["status"])
 	}
-	if _, ok := body["services"]; !ok {
-		t.Error("expected 'services' field in response")
+	services, ok := body["services"].(map[string]any)
+	if !ok {
+		t.Fatal("expected 'services' field in response")
+	}
+	if _, ok := services["auth"]; !ok {
+		t.Error("expected 'auth' in services")
+	}
+	if _, ok := services["kimlik"]; ok {
+		t.Error("the legacy 'kimlik' services key must be gone")
 	}
 }

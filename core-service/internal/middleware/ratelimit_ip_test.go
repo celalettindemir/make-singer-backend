@@ -11,10 +11,11 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/makeasinger/api/internal/clientip"
 	"github.com/makeasinger/api/internal/i18n"
+	"github.com/makeasinger/api/pkg/response"
 	"github.com/redis/go-redis/v9"
 )
 
-const testWebKey = "web-anahtari-en-az-otuz-iki-karakter-uzun"
+const testWebKey = "web-key-at-least-thirty-two-characters-long"
 
 // ipApp attaches LimitIP to an unauthenticated endpoint.
 func ipApp(rdb *redis.Client, perIP int, webKey string, webMax int) *fiber.App {
@@ -151,14 +152,14 @@ func TestLiveLimitWithCode_429WithCustomCode(t *testing.T) {
 	app.Get("/uc", func(c *fiber.Ctx) error {
 		c.Locals("userId", "kullanici-yorum")
 		return c.Next()
-	}, NewRateLimiter(rdb, nil).LimitWithCode("yorum", 1, time.Minute, "yavasla", i18n.KeySlowDown),
+	}, NewRateLimiter(rdb, nil).LimitWithCode("yorum", 1, time.Minute, response.CodeRateLimited, i18n.KeySlowDown),
 		func(c *fiber.Ctx) error { return c.SendString("tamam") })
 
 	if status, _ := ipRequest(t, app, nil); status != fiber.StatusOK {
 		t.Fatalf("first request: %d", status)
 	}
-	if status, code := ipRequest(t, app, nil); status != fiber.StatusTooManyRequests || code != "yavasla" {
-		t.Fatalf("status = %d code = %q, want 429 yavasla", status, code)
+	if status, code := ipRequest(t, app, nil); status != fiber.StatusTooManyRequests || code != response.CodeRateLimited {
+		t.Fatalf("status = %d code = %q, want 429 RATE_LIMITED", status, code)
 	}
 	if n, err := rdb.Get(context.Background(), "ratelimit:yorum:kullanici-yorum").Int(); err != nil || n != 2 {
 		t.Fatalf("user key = %d (err %v)", n, err)
@@ -168,7 +169,7 @@ func TestLiveLimitWithCode_429WithCustomCode(t *testing.T) {
 func TestLimitWithCode_UnauthenticatedIs401(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 50 * time.Millisecond})
 	app := fiber.New()
-	app.Get("/uc", NewRateLimiter(rdb, nil).LimitWithCode("yorum", 1, time.Minute, "yavasla", i18n.KeySlowDown),
+	app.Get("/uc", NewRateLimiter(rdb, nil).LimitWithCode("yorum", 1, time.Minute, response.CodeRateLimited, i18n.KeySlowDown),
 		func(c *fiber.Ctx) error { return c.SendString("tamam") })
 	if status, _ := ipRequest(t, app, nil); status != fiber.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", status)

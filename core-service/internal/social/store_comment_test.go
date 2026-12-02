@@ -54,8 +54,8 @@ func TestPostgresStore_CommentOrderAndPaging(t *testing.T) {
 	pool := testPool(t)
 	store := NewPostgresStore(pool)
 	owner, author, viewer := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
-	testInsertProfile(t, store, author, "yazar")
+	testInsertProfile(t, store, owner, "owner")
+	testInsertProfile(t, store, author, "author")
 	pub := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 	otherPub := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 	t0 := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
@@ -112,8 +112,8 @@ func TestPostgresStore_InsertGetDeleteComment(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner, author := uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
-	testInsertProfile(t, store, author, "yazar")
+	testInsertProfile(t, store, owner, "owner")
+	testInsertProfile(t, store, author, "author")
 	pub := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 
 	id := uuid.NewString()
@@ -121,7 +121,7 @@ func TestPostgresStore_InsertGetDeleteComment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InsertComment: %v", err)
 	}
-	if ins.ID != id || ins.Text != "selam" || *ins.TimeMs != 1200 || ins.Author.Username != "yazar" ||
+	if ins.ID != id || ins.Text != "selam" || *ins.TimeMs != 1200 || ins.Author.Username != "author" ||
 		ins.Author.AvatarColor != AvatarColor(author) || ins.CreatedAt.IsZero() || ins.CreatedAt.Location() != time.UTC {
 		t.Fatalf("comment = %+v", ins)
 	}
@@ -156,8 +156,8 @@ func TestPostgresStore_ListCommentsHidesAuthorWithoutProfile(t *testing.T) {
 	pool := testPool(t)
 	store := NewPostgresStore(pool)
 	owner, author, noProfile := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
-	testInsertProfile(t, store, author, "yazar")
+	testInsertProfile(t, store, owner, "owner")
+	testInsertProfile(t, store, author, "author")
 	pub := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 	t0 := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
 	visible := testInsertComment(t, pool, "", pub, author, nil, t0)

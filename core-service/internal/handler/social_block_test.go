@@ -17,7 +17,7 @@ func TestSocialHandler_BlockRoutes204(t *testing.T) {
 		block  bool
 	}{{http.MethodPut, true}, {http.MethodDelete, false}} {
 		s := &fakeSocialService{}
-		status, _ := doSocialRawRequest(t, newSocialApp(s, socialTestUser), tc.method, "/api/social/profiller/ayse/engel", "")
+		status, _ := doSocialRawRequest(t, newSocialApp(s, socialTestUser), tc.method, "/api/social/profiles/ayse/block", "")
 		if status != http.StatusNoContent {
 			t.Fatalf("%s: status=%d", tc.method, status)
 		}
@@ -33,12 +33,12 @@ func TestSocialHandler_BlockErrorCodes(t *testing.T) {
 		status int
 		code   string
 	}{
-		{social.ErrSelfBlock, http.StatusUnprocessableEntity, "kendini_engelleme"},
-		{social.ErrBlockLimit, http.StatusUnprocessableEntity, "engel_siniri"},
-		{social.ErrNotFound, http.StatusNotFound, "bulunamadi"},
+		{social.ErrSelfBlock, http.StatusUnprocessableEntity, "self_block"},
+		{social.ErrBlockLimit, http.StatusUnprocessableEntity, "block_limit"},
+		{social.ErrNotFound, http.StatusNotFound, "NOT_FOUND"},
 	} {
 		s := &fakeSocialService{err: tc.err}
-		status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodPut, "/api/social/profiller/ayse/engel", "")
+		status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodPut, "/api/social/profiles/ayse/block", "")
 		if status != tc.status || errorCode(body) != tc.code {
 			t.Errorf("%v: status=%d body=%v", tc.err, status, body)
 		}
@@ -52,17 +52,17 @@ func TestSocialHandler_BlockedListShape(t *testing.T) {
 		Items:      []social.BlockedProfile{{ProfileSummary: social.ProfileSummary{Username: "ayse", DisplayName: "Ayşe", AvatarColor: 3}, BlockedAt: at}},
 		NextCursor: &next,
 	}}
-	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodGet, "/api/social/engellenenler?imlec=i1", "")
+	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodGet, "/api/social/blocked?cursor=i1", "")
 	if status != http.StatusOK || s.lastCursor != "i1" {
 		t.Fatalf("status=%d cursor=%q body=%v", status, s.lastCursor, body)
 	}
-	items, _ := body["ogeler"].([]any)
-	if len(items) != 1 || body["sonrakiImlec"] != "abc" {
+	items, _ := body["items"].([]any)
+	if len(items) != 1 || body["nextCursor"] != "abc" {
 		t.Fatalf("body = %v", body)
 	}
 	item := items[0].(map[string]any)
-	if item["kullaniciAdi"] != "ayse" || item["gorunenAd"] != "Ayşe" || item["avatarRengi"] != float64(3) ||
-		item["engellemeZamani"] != "2026-11-01T10:00:00Z" || len(item) != 4 {
+	if item["username"] != "ayse" || item["displayName"] != "Ayşe" || item["avatarColor"] != float64(3) ||
+		item["blockedAt"] != "2026-11-01T10:00:00Z" || len(item) != 4 {
 		t.Fatalf("item = %v", item)
 	}
 }
@@ -70,20 +70,20 @@ func TestSocialHandler_BlockedListShape(t *testing.T) {
 // The block limit applies to PUT and DELETE of the block route only.
 func TestSocialHandler_BlockLimitOnlyOnBlockRoute(t *testing.T) {
 	slowDown := func(c *fiber.Ctx) error {
-		return response.Error(c, fiber.StatusTooManyRequests, "yavasla", i18n.KeySlowDown, nil)
+		return response.Error(c, fiber.StatusTooManyRequests, "RATE_LIMITED", i18n.KeySlowDown, nil)
 	}
 	s := &fakeSocialService{blockedPage: &social.Page[social.BlockedProfile]{Items: []social.BlockedProfile{}}}
 	app := newSocialAppWithLimits(s, socialTestUser, SocialLimits{Publication: passThrough, Comment: passThrough, Cover: passThrough, Block: slowDown})
 	for _, method := range []string{http.MethodPut, http.MethodDelete} {
-		status, body := doSocialRequest(t, app, method, "/api/social/profiller/ayse/engel", "")
-		if status != http.StatusTooManyRequests || errorCode(body) != "yavasla" {
+		status, body := doSocialRequest(t, app, method, "/api/social/profiles/ayse/block", "")
+		if status != http.StatusTooManyRequests || errorCode(body) != "RATE_LIMITED" {
 			t.Fatalf("%s: status=%d body=%v", method, status, body)
 		}
 	}
-	if status, _ := doSocialRequest(t, app, http.MethodGet, "/api/social/engellenenler", ""); status != http.StatusOK {
+	if status, _ := doSocialRequest(t, app, http.MethodGet, "/api/social/blocked", ""); status != http.StatusOK {
 		t.Fatalf("the list must not be rate limited: %d", status)
 	}
-	if status, _ := doSocialRawRequest(t, app, http.MethodPut, "/api/social/profiller/ayse/takip", ""); status == http.StatusTooManyRequests {
+	if status, _ := doSocialRawRequest(t, app, http.MethodPut, "/api/social/profiles/ayse/follow", ""); status == http.StatusTooManyRequests {
 		t.Fatal("follow must not hit the block limit")
 	}
 }

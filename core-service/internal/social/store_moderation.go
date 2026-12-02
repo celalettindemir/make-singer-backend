@@ -157,7 +157,7 @@ func (s *PostgresStore) RemoveTarget(ctx context.Context, admin, targetType, tar
 	if targetType != TargetPublication && targetType != TargetComment {
 		return ErrValidation
 	}
-	return s.targetAction(ctx, admin, targetType, targetID, note, "kaldir", ResultRemoved,
+	return s.targetAction(ctx, admin, targetType, targetID, note, ModerationRemove, ReportResultRemoved,
 		func(tx pgx.Tx, _ string, deleted bool) error {
 			if deleted {
 				return ErrTargetDeleted
@@ -174,12 +174,12 @@ func (s *PostgresStore) RemoveTarget(ctx context.Context, admin, targetType, tar
 }
 
 func (s *PostgresStore) DismissTarget(ctx context.Context, admin, targetType, targetID, note string) error {
-	return s.targetAction(ctx, admin, targetType, targetID, note, "asilsiz", ResultDismissed,
+	return s.targetAction(ctx, admin, targetType, targetID, note, ModerationDismissed, ReportResultDismissed,
 		func(pgx.Tx, string, bool) error { return nil })
 }
 
 func (s *PostgresStore) CloseDeletedTarget(ctx context.Context, admin, targetType, targetID, note string) error {
-	return s.targetAction(ctx, admin, targetType, targetID, note, "kapat", ResultTargetDeleted,
+	return s.targetAction(ctx, admin, targetType, targetID, note, ModerationClose, ReportResultTargetDeleted,
 		func(_ pgx.Tx, _ string, deleted bool) error {
 			if !deleted {
 				return ErrTargetPresent
@@ -213,14 +213,14 @@ func (s *PostgresStore) CleanProfile(ctx context.Context, admin, userID string, 
 		if _, err := tx.Exec(ctx, `UPDATE sosyal.profil SET bio = '', gorunen_ad = kullanici_adi WHERE kullanici_id = $1::uuid`, userID); err != nil {
 			return fmt.Errorf("could not clean the profile: %w", err)
 		}
-		if err := closeReports(ctx, tx, TargetProfile, userID, ResultRemoved, admin); err != nil {
+		if err := closeReports(ctx, tx, TargetProfile, userID, ReportResultRemoved, admin); err != nil {
 			return err
 		}
-		if err := writeLog(ctx, tx, admin, "profil_temizle", TargetProfile, userID, userID, note); err != nil {
+		if err := writeLog(ctx, tx, admin, ModerationCleanProfile, TargetProfile, userID, userID, note); err != nil {
 			return err
 		}
 		if newUsername != nil {
-			return writeLog(ctx, tx, admin, "kullanici_adi_sifirla", TargetProfile, userID, userID, note)
+			return writeLog(ctx, tx, admin, ModerationResetUsername, TargetProfile, userID, userID, note)
 		}
 		return nil
 	})
@@ -237,7 +237,7 @@ func (s *PostgresStore) Suspend(ctx context.Context, admin, userID, note string)
 		if tag.RowsAffected() == 0 {
 			return nil
 		}
-		return writeLog(ctx, tx, admin, "askiya_al", "", "", userID, note)
+		return writeLog(ctx, tx, admin, ModerationSuspend, "", "", userID, note)
 	})
 }
 
@@ -250,7 +250,7 @@ func (s *PostgresStore) Unsuspend(ctx context.Context, admin, userID, note strin
 		if tag.RowsAffected() == 0 {
 			return nil
 		}
-		return writeLog(ctx, tx, admin, "askidan_cikar", "", "", userID, note)
+		return writeLog(ctx, tx, admin, ModerationUnsuspend, "", "", userID, note)
 	})
 }
 

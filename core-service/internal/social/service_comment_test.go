@@ -19,7 +19,7 @@ const (
 // publication (180 s, comments enabled).
 func commentStore() *fakeStore {
 	store := storeWithProfile()
-	rec := fakePublication(pubX, userB, VisibilityEveryone, StatusPublished)
+	rec := fakePublication(pubX, userB, VisibilityPublic, StatusPublished)
 	rec.CommentsEnabled, rec.DurationSec = true, 180
 	store.publications[pubX] = rec
 	return store
@@ -69,7 +69,7 @@ func TestService_PostCommentErrors(t *testing.T) {
 		{"malformed publication id", nil, userA, "x", CommentInput{Text: "a"}, ErrNotFound},
 		{"comments disabled", func(store *fakeStore) { store.publications[pubX].CommentsEnabled = false }, userA, pubX, CommentInput{Text: "a"}, ErrCommentsDisabled},
 		{"comments disabled, even the owner cannot write", func(store *fakeStore) {
-			store.profiles[userB] = &ProfileRecord{UserID: userB, Username: "sahip"}
+			store.profiles[userB] = &ProfileRecord{UserID: userB, Username: "owner"}
 			store.publications[pubX].CommentsEnabled = false
 		}, userB, pubX, CommentInput{Text: "a"}, ErrCommentsDisabled},
 		{"no profile", nil, userC, pubX, CommentInput{Text: "a"}, ErrNoProfile},

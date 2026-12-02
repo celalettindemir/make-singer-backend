@@ -28,7 +28,7 @@ func TestService_FeedNewPages(t *testing.T) {
 	if err != nil || len(page.Items) != 2 || page.NextCursor == nil {
 		t.Fatalf("first page = %+v, %v", page, err)
 	}
-	if store.lastFeed.kind != "yeni" || store.lastFeed.limit != 2 || store.lastFeed.timeCursor != nil || store.lastFeed.viewer != userA {
+	if store.lastFeed.kind != "new" || store.lastFeed.limit != 2 || store.lastFeed.timeCursor != nil || store.lastFeed.viewer != userA {
 		t.Fatalf("store call = %+v", store.lastFeed)
 	}
 	if _, err := s.Feed(ctx, userA, TabNew, *page.NextCursor, 2); err != nil {
@@ -40,7 +40,7 @@ func TestService_FeedNewPages(t *testing.T) {
 
 	store.feedItems = sampleSummaries(2)
 	last, err := s.Feed(ctx, userA, TabFollowing, "", 2)
-	if err != nil || len(last.Items) != 2 || last.NextCursor != nil || store.lastFeed.kind != "takip" {
+	if err != nil || len(last.Items) != 2 || last.NextCursor != nil || store.lastFeed.kind != "following" {
 		t.Fatalf("last page = %+v, %v", last, err)
 	}
 	store.feedItems = nil
@@ -122,7 +122,7 @@ func TestService_ProfilePublications(t *testing.T) {
 	s, _ := newTestService(store)
 	ctx := context.Background()
 
-	page, err := s.ProfilePublications(ctx, userA, "veli", "coverlar", "", 20)
+	page, err := s.ProfilePublications(ctx, userA, "veli", "covers", "", 20)
 	if err != nil || len(page.Items) != 1 || page.NextCursor != nil {
 		t.Fatalf("page = %+v, %v", page, err)
 	}
@@ -135,14 +135,14 @@ func TestService_ProfilePublications(t *testing.T) {
 	if _, err := s.ProfilePublications(ctx, userA, "veli", "videolar", "", 20); !errors.Is(err, ErrValidation) {
 		t.Fatalf("invalid kind: %v", err)
 	}
-	if _, err := s.ProfilePublications(ctx, userA, "yok", "sarkilar", "", 20); !errors.Is(err, ErrNotFound) {
+	if _, err := s.ProfilePublications(ctx, userA, "yok", "songs", "", 20); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing profile: %v", err)
 	}
 }
 
 func TestService_SetLike(t *testing.T) {
 	store := newFakeStore()
-	store.publications[pubX] = fakePublication(pubX, userB, VisibilityEveryone, StatusPublished)
+	store.publications[pubX] = fakePublication(pubX, userB, VisibilityPublic, StatusPublished)
 	store.publications[pubY] = fakePublication(pubY, userB, VisibilityFollowers, StatusPublished)
 	s, _ := newTestService(store)
 	ctx := context.Background()

@@ -36,7 +36,7 @@ func (rl *RateLimiter) Limit(keyPrefix string, maxRequests int, window time.Dura
 // LimitWithCode is the form of Limit that, on overflow, returns 429 with
 // the given code instead of the generic RATE_LIMITED. It is for endpoints
 // whose contract asks for its own code (e.g. Discover comments: 429
-// "yavasla"). message is rendered in the request's language.
+// "RATE_LIMITED"). message is rendered in the request's language.
 func (rl *RateLimiter) LimitWithCode(keyPrefix string, maxRequests int, window time.Duration, code string, message i18n.Key) fiber.Handler {
 	return rl.perUser(keyPrefix, maxRequests, window, func(c *fiber.Ctx) error {
 		return response.Error(c, fiber.StatusTooManyRequests, code, message, nil)
@@ -60,20 +60,20 @@ func (rl *RateLimiter) perUser(keyPrefix string, maxRequests int, window time.Du
 // sends to bypass the per-IP limit. The web server makes all visitors'
 // requests from ONE IP; without this header that IP would get 429 after
 // a few visitors per minute.
-const WebKeyHeader = "X-Web-Anahtari"
+const WebKeyHeader = "X-Web-Key"
 
 // VisitorIPHeader carries the real visitor's IP on requests from the web
 // server (make-singer-frontend). It is only trusted together with a valid
-// X-Web-Anahtari; without the key it is ignored entirely.
-const VisitorIPHeader = "X-Ziyaretci-Ip"
+// X-Web-Key; without the key it is ignored entirely.
+const VisitorIPHeader = "X-Visitor-Ip"
 
 // LimitIP is a fixed-window limit per client IP for unauthenticated
 // endpoints; the key is ratelimit:<prefix>:ip:<ip>. If webKey is set and
-// the request carries the same value in the X-Web-Anahtari header, the
+// the request carries the same value in the X-Web-Key header, the
 // request skips the per-IP bucket (the peer is the web server, shared by
 // every visitor) and is counted against webMax under the shared
 // ratelimit:<prefix>:web key. When such a request also carries a
-// parseable X-Ziyaretci-Ip and webVisitorMax > 0, it must additionally fit
+// parseable X-Visitor-Ip and webVisitorMax > 0, it must additionally fit
 // the per-visitor bucket ratelimit:<prefix>:web:ip:<ip>, which is checked
 // first so one visitor cannot exhaust the shared bucket. webVisitorMax <= 0
 // disables the per-visitor bucket. A wrong or empty key is not a 401, it
