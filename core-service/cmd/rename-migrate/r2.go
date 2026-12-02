@@ -60,6 +60,9 @@ type pubRow struct {
 	masterKey  *string
 	previewKey *string
 	stemRaw    []byte
+	// live is false for rows whose files are never served again: soft
+	// deleted (deleted_at set) or removed with files already cleaned.
+	live bool
 }
 
 // keys returns the stored keys of the row in a stable order, with the stem
@@ -80,106 +83,202 @@ func (r pubRow) keys(stems []map[string]any) []string {
 	return ks
 }
 
-// r2Result counts what a migrateR2 run did.
-type r2Result struct {
-	migrated, current, deleted, legacyLeft, failed int
+func hasLegacyKey(keys []string) bool {
+	for _, k := range keys {
+		if strings.HasPrefix(k, legacyPrefix) {
+			return true
+		}
+	}
+	return false
 }
 
-// migrateR2 has two modes. Default: every publication still on sosyal/ keys
-// is migrated per row: verify the sources, copy each object and check its
-// size, then update the row in one statement. It NEVER deletes: rollback
-// restores the DB from backup, so the old objects must stay until the
-// window is confirmed. With deleteOld it only removes legacy objects whose
-// row is already on social/ and whose social/ twin exists with the same size.
-// Rows that stay on sosyal/ (objects missing, or deleteOld on a legacy row)
-// are counted in legacyLeft.
-func migrateR2(ctx context.Context, pool *pgxpool.Pool, st Storage, dryRun, deleteOld bool, out io.Writer) (r2Result, error) {
-	var res r2Result
-	rows, err := pool.Query(ctx, `SELECT id::text, master_key, preview_key, stem_list FROM social.publications ORDER BY created_at, id`)
+// loadPublications reads every publication row.
+func loadPublications(ctx context.Context, pool *pgxpool.Pool) ([]pubRow, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT id::text, master_key, preview_key, stem_list, (deleted_at IS NULL AND NOT files_cleaned)
+		  FROM social.publications ORDER BY created_at, id`)
 	if err != nil {
-		return res, fmt.Errorf("list publications: %w", err)
+		return nil, fmt.Errorf("list publications: %w", err)
 	}
+	defer rows.Close()
 	var pubs []pubRow
 	for rows.Next() {
 		var r pubRow
-		if err := rows.Scan(&r.id, &r.masterKey, &r.previewKey, &r.stemRaw); err != nil {
-			rows.Close()
-			return res, fmt.Errorf("read publication: %w", err)
+		if err := rows.Scan(&r.id, &r.masterKey, &r.previewKey, &r.stemRaw, &r.live); err != nil {
+			return nil, fmt.Errorf("read publication: %w", err)
 		}
 		pubs = append(pubs, r)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return res, err
-	}
+	return pubs, rows.Err()
+}
 
+func decodeStems(r pubRow) ([]map[string]any, error) {
+	var stems []map[string]any
+	if len(r.stemRaw) > 0 {
+		if err := json.Unmarshal(r.stemRaw, &stems); err != nil {
+			return nil, fmt.Errorf("stem_list is not a JSON array: %w", err)
+		}
+	}
+	return stems, nil
+}
+
+// migrateR2 migrates every live publication still on sosyal/ keys, per row:
+// verify the sources, copy each object and check its size, then update the
+// row in one statement. A source that is gone while its social/ copy exists
+// counts as already copied. It NEVER deletes: rollback restores the DB from
+// backup, so the old objects must stay until the window is confirmed (then
+// --delete-old). Rows that are never served again (soft deleted, or removed
+// with files cleaned) are skipped: their objects are deleted or about to be,
+// and --delete-old sweeps whatever is left under sosyal/. A live row whose
+// old and new objects are both missing fails the run.
+func migrateR2(ctx context.Context, pool *pgxpool.Pool, st Storage, dryRun bool, out io.Writer) error {
+	pubs, err := loadPublications(ctx, pool)
+	if err != nil {
+		return err
+	}
+	var migrated, current, skippedDeleted, missing, failed int
 	for _, r := range pubs {
 		if err := ctx.Err(); err != nil {
-			return res, err
+			return err
 		}
-		var stems []map[string]any
-		if len(r.stemRaw) > 0 {
-			if err := json.Unmarshal(r.stemRaw, &stems); err != nil {
-				fmt.Fprintf(out, "publication %s: stem_list is not a JSON array: %v\n", r.id, err)
-				res.failed++
-				continue
-			}
-		}
-		keys := r.keys(stems)
-		legacy := false
-		for _, k := range keys {
-			if strings.HasPrefix(k, legacyPrefix) {
-				legacy = true
-			}
-		}
-		if deleteOld {
-			if legacy {
-				fmt.Fprintf(out, "publication %s: still on sosyal/, nothing deleted\n", r.id)
-				res.legacyLeft++
-				continue
-			}
-			n, err := deleteLegacyTwins(ctx, st, keys, dryRun, out, r.id)
-			if err != nil {
-				fmt.Fprintf(out, "publication %s: delete old: %v\n", r.id, err)
-				res.failed++
-				continue
-			}
-			res.deleted += n
+		stems, err := decodeStems(r)
+		if err != nil {
+			fmt.Fprintf(out, "publication %s: %v\n", r.id, err)
+			failed++
 			continue
 		}
-		if !legacy {
-			res.current++
+		keys := r.keys(stems)
+		if !hasLegacyKey(keys) {
+			current++
+			continue
+		}
+		if !r.live {
+			skippedDeleted++
 			continue
 		}
 		status, err := migrateRow(ctx, pool, st, r, stems, keys, dryRun, out)
 		switch {
 		case err != nil:
 			fmt.Fprintf(out, "publication %s: %v\n", r.id, err)
-			res.failed++
+			failed++
 		case status == "missing":
-			res.legacyLeft++
+			missing++
 		default:
-			res.migrated++
+			migrated++
 		}
 	}
-	if deleteOld {
-		verb := "deleted"
+	verb := "migrated"
+	if dryRun {
+		verb = "would migrate"
+	}
+	fmt.Fprintf(out, "r2: %s %d, already current %d, skipped (deleted) %d, missing %d, failed %d\n",
+		verb, migrated, current, skippedDeleted, missing, failed)
+	if failed > 0 || missing > 0 {
+		return fmt.Errorf("%d live publication(s) failed and %d have objects missing under both sosyal/ and social/; fix and re-run", failed, missing)
+	}
+	return nil
+}
+
+// deleteOldR2 deletes every object under the legacy prefix, after checking
+// that no live row still needs one: each live row must point only at social/
+// keys, and wherever a legacy twin exists its social/ copy must exist with
+// the same size. It lists the prefix instead of walking rows, so it also
+// removes the objects of deleted and removed content, orphans of rows stuck
+// in preparing and objects a delete path missed during the window. It
+// deletes nothing while any live row blocks it.
+func deleteOldR2(ctx context.Context, pool *pgxpool.Pool, st Storage, dryRun bool, out io.Writer) error {
+	pubs, err := loadPublications(ctx, pool)
+	if err != nil {
+		return err
+	}
+	var blockers []string
+	for _, r := range pubs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !r.live {
+			continue
+		}
+		stems, err := decodeStems(r)
+		if err != nil {
+			blockers = append(blockers, fmt.Sprintf("%s (%v)", r.id, err))
+			continue
+		}
+		reason, err := liveRowBlocks(ctx, st, r.keys(stems))
+		if err != nil {
+			return fmt.Errorf("publication %s: %w", r.id, err)
+		}
+		if reason != "" {
+			blockers = append(blockers, fmt.Sprintf("%s (%s)", r.id, reason))
+		}
+	}
+	if len(blockers) > 0 {
+		for _, b := range blockers {
+			fmt.Fprintf(out, "blocking live publication %s\n", b)
+		}
+		return fmt.Errorf("--delete-old refused, nothing deleted: %d live publication(s) still need objects under %s (run r2 first): %s",
+			len(blockers), legacyPrefix, strings.Join(blockers, ", "))
+	}
+
+	keys, err := st.List(ctx, legacyPrefix)
+	if err != nil {
+		return fmt.Errorf("list %s: %w", legacyPrefix, err)
+	}
+	deleted := 0
+	for _, k := range keys {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !strings.HasPrefix(k, legacyPrefix) {
+			continue
+		}
 		if dryRun {
-			verb = "would delete"
+			deleted++
+			continue
 		}
-		fmt.Fprintf(out, "r2 --delete-old: %s %d old object(s), rows still on sosyal/ %d, failed %d\n", verb, res.deleted, res.legacyLeft, res.failed)
-	} else {
-		verb := "migrated"
-		if dryRun {
-			verb = "would migrate"
+		if err := st.Delete(ctx, k); err != nil {
+			return fmt.Errorf("delete %s (after %d deleted; re-run): %w", k, deleted, err)
 		}
-		fmt.Fprintf(out, "r2: %s %d, already current %d, left on sosyal/ (objects missing) %d, failed %d\n",
-			verb, res.migrated, res.current, res.legacyLeft, res.failed)
+		deleted++
 	}
-	if res.legacyLeft > 0 {
-		fmt.Fprintf(out, "WARNING: %d publication(s) remain on sosyal/ keys\n", res.legacyLeft)
+	verb := "deleted"
+	if dryRun {
+		verb = "would delete"
 	}
-	return res, nil
+	fmt.Fprintf(out, "r2 --delete-old: %s %d object(s) under %s\n", verb, deleted, legacyPrefix)
+	return nil
+}
+
+// liveRowBlocks returns why a live row still needs its legacy objects, or ""
+// when deleting everything under sosyal/ loses nothing it serves.
+func liveRowBlocks(ctx context.Context, st Storage, keys []string) (string, error) {
+	for _, k := range keys {
+		if strings.HasPrefix(k, legacyPrefix) {
+			return "still points at " + k, nil
+		}
+		o := oldKey(k)
+		if o == k {
+			continue
+		}
+		osz, ook, err := st.Size(ctx, o)
+		if err != nil {
+			return "", err
+		}
+		if !ook {
+			continue
+		}
+		nsz, nok, err := st.Size(ctx, k)
+		if err != nil {
+			return "", err
+		}
+		if !nok {
+			return k + " is missing while " + o + " exists", nil
+		}
+		if nsz != osz {
+			return fmt.Sprintf("%s size %d differs from %s size %d", k, nsz, o, osz), nil
+		}
+	}
+	return "", nil
 }
 
 // migrateRow handles one publication that still has a sosyal/ key.
@@ -299,42 +398,4 @@ func nonNilStems(s []map[string]any) []map[string]any {
 		return []map[string]any{}
 	}
 	return s
-}
-
-// deleteLegacyTwins deletes the legacy twin of each key already on social/,
-// only when the new object exists and has the same size as the old one. It is
-// the only delete path of the command. It returns the number of old objects
-// deleted (or that would be, in a dry run).
-func deleteLegacyTwins(ctx context.Context, st Storage, keys []string, dryRun bool, out io.Writer, id string) (int, error) {
-	n := 0
-	for _, k := range keys {
-		o := oldKey(k)
-		if o == k {
-			continue
-		}
-		osz, ook, err := st.Size(ctx, o)
-		if err != nil {
-			return n, err
-		}
-		if !ook {
-			continue
-		}
-		nsz, nok, err := st.Size(ctx, k)
-		if err != nil {
-			return n, err
-		}
-		if !nok || nsz != osz {
-			continue
-		}
-		n++
-		if dryRun {
-			fmt.Fprintf(out, "publication %s: would delete %s\n", id, o)
-			continue
-		}
-		if err := st.Delete(ctx, o); err != nil {
-			return n, err
-		}
-		fmt.Fprintf(out, "publication %s: deleted %s\n", id, o)
-	}
-	return n, nil
 }

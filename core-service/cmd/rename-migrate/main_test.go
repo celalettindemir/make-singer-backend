@@ -54,6 +54,7 @@ func TestRenameMigrate_RedisMovesDurableKeysWithTTL(t *testing.T) {
 	}
 	rdb.Set(ctx, "kimlik:silindi:u1", "1", 0)
 	rdb.Set(ctx, "kimlik:kod:short", "1", time.Minute) // short-lived: not moved
+	rdb.Set(ctx, "kimlik:oturum:s1", "{}", time.Hour)  // sessions log out: not moved
 
 	var out bytes.Buffer
 	if code := run(ctx, []string{"redis", "--dry-run"}, d, &out); code != exitOK {
@@ -81,6 +82,9 @@ func TestRenameMigrate_RedisMovesDurableKeysWithTTL(t *testing.T) {
 	}
 	if rdb.Exists(ctx, "kimlik:kod:short").Val() != 1 {
 		t.Error("short-lived key was touched")
+	}
+	if rdb.Exists(ctx, "kimlik:oturum:s1").Val() != 1 || rdb.Exists(ctx, "auth:session:s1").Val() != 0 {
+		t.Error("session key was moved")
 	}
 
 	out.Reset()
@@ -139,6 +143,15 @@ func (f *fakeStorage) Delete(_ context.Context, k string) error {
 	delete(f.objs, k)
 	f.deleted = append(f.deleted, k)
 	return nil
+}
+func (f *fakeStorage) List(_ context.Context, prefix string) ([]string, error) {
+	var keys []string
+	for k := range f.objs {
+		if strings.HasPrefix(k, prefix) {
+			keys = append(keys, k)
+		}
+	}
+	return keys, nil
 }
 
 func testPool(t *testing.T) *pgxpool.Pool {
@@ -282,7 +295,7 @@ func TestRenameMigrate_R2(t *testing.T) {
 	if code := run(ctx, []string{"r2", "--delete-old", "--dry-run"}, &deps{pool: pool, storage: st}, &out); code != exitOK || len(st.deleted) != 0 {
 		t.Fatalf("delete-old dry-run: exit %d, deleted %v\n%s", code, st.deleted, out.String())
 	}
-	if !strings.Contains(out.String(), "would delete 3 old object(s)") {
+	if !strings.Contains(out.String(), "would delete 3 object(s) under sosyal/") {
 		t.Errorf("dry-run count:\n%s", out.String())
 	}
 	out.Reset()
@@ -304,7 +317,7 @@ func TestRenameMigrate_R2(t *testing.T) {
 	}
 }
 
-func TestRenameMigrate_R2ResumesAfterCrashAndSkipsMissing(t *testing.T) {
+func TestRenameMigrate_R2ResumesAfterCrashAndMissingFails(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
 
@@ -314,7 +327,10 @@ func TestRenameMigrate_R2ResumesAfterCrashAndSkipsMissing(t *testing.T) {
 	// Crash after the copy: both copies exist, row still legacy.
 	half := uuid.NewString()
 	insertPub(t, pool, half, slug(), "sosyal/"+half+"/master.wav", "", `[]`)
-	// Missing source object: reported and skipped, not fatal.
+	// Old object gone but the copy exists: already done.
+	moved := uuid.NewString()
+	insertPub(t, pool, moved, slug(), "sosyal/"+moved+"/master.wav", "", `[]`)
+	// Live row with both objects missing: reported, exit 1.
 	gone := uuid.NewString()
 	insertPub(t, pool, gone, slug(), "sosyal/"+gone+"/master.wav", "", `[]`)
 
@@ -325,33 +341,113 @@ func TestRenameMigrate_R2ResumesAfterCrashAndSkipsMissing(t *testing.T) {
 		"sosyal/" + done + "/onizleme.mp3": 20,
 		"sosyal/" + half + "/master.wav":   30,
 		"social/" + half + "/master.wav":   30,
+		"social/" + moved + "/master.wav":  40,
 	}}
 	var out bytes.Buffer
-	// The missing object leaves a row on sosyal/: reported, exit 1.
 	if code := run(ctx, []string{"r2"}, &deps{pool: pool, storage: st}, &out); code != exitFailure {
 		t.Fatalf("exit %d, want 1\n%s", code, out.String())
 	}
-	if !strings.Contains(out.String(), "WARNING: 1 publication(s) remain on sosyal/") {
-		t.Errorf("no summary warning:\n%s", out.String())
-	}
-	if !strings.Contains(out.String(), "is missing in R2, skipped") {
+	if !strings.Contains(out.String(), "missing 1, failed 0") || !strings.Contains(out.String(), "is missing in R2, skipped") {
 		t.Errorf("missing object not reported:\n%s", out.String())
 	}
 	if len(st.deleted) != 0 {
 		t.Fatalf("r2 deleted %v", st.deleted)
 	}
-	out.Reset()
-	run(ctx, []string{"r2", "--delete-old"}, &deps{pool: pool, storage: st}, &out)
-	for _, k := range []string{"sosyal/" + done + "/master.wav", "sosyal/" + done + "/onizleme.mp3", "sosyal/" + half + "/master.wav"} {
-		if _, ok := st.objs[k]; ok {
-			t.Errorf("%s should be deleted by --delete-old", k)
+	for _, id := range []string{half, moved} {
+		if m, _, _ := readPub(t, pool, id); m != "social/"+id+"/master.wav" {
+			t.Errorf("row %s key = %q", id, m)
 		}
 	}
-	if m, _, _ := readPub(t, pool, half); m != "social/"+half+"/master.wav" {
-		t.Errorf("half row key = %q", m)
-	}
 	if m, _, _ := readPub(t, pool, gone); m != "sosyal/"+gone+"/master.wav" {
-		t.Errorf("row with missing object was changed: %q", m)
+		t.Errorf("row with missing objects was changed: %q", m)
+	}
+
+	// The live row still on sosyal/ blocks --delete-old, named in the output.
+	out.Reset()
+	if code := run(ctx, []string{"r2", "--delete-old"}, &deps{pool: pool, storage: st}, &out); code != exitFailure {
+		t.Fatalf("delete-old with a live legacy row: exit %d, want 1\n%s", code, out.String())
+	}
+	if len(st.deleted) != 0 {
+		t.Fatalf("delete-old deleted %v while blocked", st.deleted)
+	}
+	if !strings.Contains(out.String(), "blocking live publication "+gone) {
+		t.Errorf("blocking row not named:\n%s", out.String())
+	}
+}
+
+func TestRenameMigrate_R2SkipsDeletedAndDeleteOldSweepsPrefix(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+
+	live := uuid.NewString()
+	insertPub(t, pool, live, slug(), "sosyal/"+live+"/master.wav", "", `[]`)
+	// Soft-deleted row whose objects were already removed: skipped, not missing.
+	deleted := uuid.NewString()
+	insertPub(t, pool, deleted, slug(), "sosyal/"+deleted+"/master.wav", "", `[]`)
+	// Removed row with files cleaned: skipped as well.
+	cleaned := uuid.NewString()
+	insertPub(t, pool, cleaned, slug(), "sosyal/"+cleaned+"/master.wav", "", `[]`)
+	// Soft-deleted row whose objects are still there: never copied.
+	lingering := uuid.NewString()
+	insertPub(t, pool, lingering, slug(), "sosyal/"+lingering+"/master.wav", "", `[]`)
+	for id, set := range map[string]string{deleted: "deleted_at = now()", cleaned: "removed_at = now(), files_cleaned = true", lingering: "deleted_at = now()"} {
+		if _, err := pool.Exec(ctx, `UPDATE social.publications SET `+set+` WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	orphan := uuid.NewString()
+	st := &fakeStorage{objs: map[string]int64{
+		"sosyal/" + live + "/master.wav":      50,
+		"sosyal/" + lingering + "/master.wav": 60,
+		"sosyal/" + orphan + "/master.wav":    70, // no row at all
+		"sosyal/" + orphan + "/onizleme.mp3":  7,
+	}}
+
+	var out bytes.Buffer
+	if code := run(ctx, []string{"r2"}, &deps{pool: pool, storage: st}, &out); code != exitOK {
+		t.Fatalf("exit %d, want 0\n%s", code, out.String())
+	}
+	if !strings.Contains(out.String(), "migrated 1, already current 0, skipped (deleted) 3, missing 0") {
+		t.Errorf("counts:\n%s", out.String())
+	}
+	if _, ok := st.objs["social/"+lingering+"/master.wav"]; ok {
+		t.Error("deleted content was copied to social/")
+	}
+
+	out.Reset()
+	if code := run(ctx, []string{"r2", "--delete-old", "--dry-run"}, &deps{pool: pool, storage: st}, &out); code != exitOK || len(st.deleted) != 0 {
+		t.Fatalf("dry-run: exit %d, deleted %v\n%s", code, st.deleted, out.String())
+	}
+	if !strings.Contains(out.String(), "would delete 4 object(s) under sosyal/") {
+		t.Errorf("dry-run count:\n%s", out.String())
+	}
+	out.Reset()
+	if code := run(ctx, []string{"r2", "--delete-old"}, &deps{pool: pool, storage: st}, &out); code != exitOK {
+		t.Fatalf("delete-old exit %d\n%s", code, out.String())
+	}
+	for k := range st.objs {
+		if strings.HasPrefix(k, "sosyal/") {
+			t.Errorf("%s left under sosyal/", k)
+		}
+	}
+	if st.objs["social/"+live+"/master.wav"] != 50 {
+		t.Error("live copy lost")
+	}
+}
+
+func TestRenameMigrate_DeleteOldRefusesUnverifiedCopy(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	id := uuid.NewString()
+	insertPub(t, pool, id, slug(), "social/"+id+"/master.wav", "", `[]`)
+	// The row is on social/, but the copy is missing while the old object exists.
+	st := &fakeStorage{objs: map[string]int64{"sosyal/" + id + "/master.wav": 10}}
+	var out bytes.Buffer
+	if code := run(ctx, []string{"r2", "--delete-old"}, &deps{pool: pool, storage: st}, &out); code != exitFailure || len(st.deleted) != 0 {
+		t.Fatalf("exit %d, deleted %v\n%s", code, st.deleted, out.String())
+	}
+	if !strings.Contains(out.String(), "is missing while sosyal/"+id+"/master.wav exists") {
+		t.Errorf("reason not reported:\n%s", out.String())
 	}
 }
 
