@@ -22,9 +22,9 @@ func (s *PostgresStore) UserSummaries(ctx context.Context, ids []string, now tim
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT i.id::text,
-		       COALESCE((SELECT SUM(l.kalan) FROM kredi.dilim l
-		                 WHERE l.kullanici_id = i.id AND NOT l.sure_islendi AND (l.bitis IS NULL OR l.bitis > $2)), 0)::int
-		     - COALESCE((SELECT h.borc FROM kredi.hesap h WHERE h.kullanici_id = i.id), 0)
+		       COALESCE((SELECT SUM(l.remaining) FROM credit.lots l
+		                 WHERE l.user_id = i.id AND NOT l.expiry_processed AND (l.expires_at IS NULL OR l.expires_at > $2)), 0)::int
+		     - COALESCE((SELECT h.debt FROM credit.accounts h WHERE h.user_id = i.id), 0)
 		FROM unnest($1::text[]::uuid[]) AS i(id)`, ids, now)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the balances: %w", err)
@@ -46,9 +46,9 @@ func (s *PostgresStore) UserSummaries(ctx context.Context, ids []string, now tim
 	}
 
 	rows, err = s.pool.Query(ctx, `
-		SELECT DISTINCT ON (kullanici_id) kullanici_id::text, urun, durum, donem_sonu
-		FROM kredi.abonelik WHERE kullanici_id = ANY($1::text[]::uuid[])
-		ORDER BY kullanici_id, donem_sonu DESC NULLS LAST, orijinal_islem_id`, ids)
+		SELECT DISTINCT ON (user_id) user_id::text, product, status, period_end
+		FROM credit.subscriptions WHERE user_id = ANY($1::text[]::uuid[])
+		ORDER BY user_id, period_end DESC NULLS LAST, original_transaction_id`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the plans: %w", err)
 	}
@@ -73,10 +73,10 @@ func (s *PostgresStore) UserSummaries(ctx context.Context, ids []string, now tim
 	}
 
 	rows, err = s.pool.Query(ctx, `
-		SELECT DISTINCT ON (p.kullanici_id) p.kullanici_id::text, k.ad
-		FROM kredi.kampanya_katilim p JOIN kredi.kampanya k ON k.id = p.kampanya_id
-		WHERE p.kullanici_id = ANY($1::text[]::uuid[])
-		ORDER BY p.kullanici_id, p.olusturuldu DESC`, ids)
+		SELECT DISTINCT ON (p.user_id) p.user_id::text, k.name
+		FROM credit.campaign_participations p JOIN credit.campaigns k ON k.id = p.campaign_id
+		WHERE p.user_id = ANY($1::text[]::uuid[])
+		ORDER BY p.user_id, p.created_at DESC`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the campaign names: %w", err)
 	}
@@ -102,52 +102,52 @@ func (s *PostgresStore) AdminMovements(ctx context.Context, f AdminMovementFilte
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
 	}
-	// The campaign of a movement: the one it was granted by (kampanya_id) or
+	// The campaign of a movement: the one it was granted by (campaign_id) or
 	// the one whose lot it touched (spends, refunds, expiry).
-	const campaign = `coalesce(m.kampanya_id, lc.cid)`
+	const campaign = `coalesce(m.campaign_id, lc.cid)`
 	where := []string{"TRUE"}
-	if f.Tur != "" {
-		where = append(where, "m.tur = "+arg(f.Tur))
+	if f.Kind != "" {
+		where = append(where, "m.kind = "+arg(f.Kind))
 	}
 	if f.Ref != "" {
 		where = append(where, "m.ref = "+arg(f.Ref))
 	}
 	if f.UserID != "" {
-		where = append(where, "m.kullanici_id = "+arg(f.UserID)+"::text::uuid")
+		where = append(where, "m.user_id = "+arg(f.UserID)+"::text::uuid")
 	}
 	if f.CampaignID != nil {
 		where = append(where, campaign+" = "+arg(*f.CampaignID)+"::bigint")
 	}
 	if f.From != nil {
-		where = append(where, "m.olusturuldu >= "+arg(*f.From)+"::timestamptz")
+		where = append(where, "m.created_at >= "+arg(*f.From)+"::timestamptz")
 	}
 	if f.To != nil {
-		where = append(where, "m.olusturuldu < "+arg(*f.To)+"::timestamptz")
+		where = append(where, "m.created_at < "+arg(*f.To)+"::timestamptz")
 	}
 	if f.Cursor != "" {
 		c, err := decodeCursor(f.Cursor)
 		if err != nil {
 			return nil, "", err
 		}
-		where = append(where, "(m.olusturuldu, m.id) < ("+arg(c.T)+"::timestamptz, "+arg(c.ID)+"::bigint)")
+		where = append(where, "(m.created_at, m.id) < ("+arg(c.T)+"::timestamptz, "+arg(c.ID)+"::bigint)")
 	}
 	limit := f.Limit
 	if limit <= 0 {
 		limit = AdminPageSize
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT m.id, m.kullanici_id::text, m.tur, m.ref, m.sebep, m.tutar, m.yapan, m.notu,
-		       m.proje_id::text, m.kademe, m.olusturuldu, `+campaign+`
-		FROM kredi.hareket m
+		SELECT m.id, m.user_id::text, m.kind, m.ref, m.reason, m.amount, m.actor, m.note,
+		       m.project_id::text, m.tier, m.created_at, `+campaign+`
+		FROM credit.movements m
 		LEFT JOIN LATERAL (
 			SELECT split_part(l.ref, ':', 1)::bigint AS cid
-			FROM kredi.dilim_hareket dh JOIN kredi.dilim l ON l.id = dh.dilim_id
-			WHERE dh.hareket_id = m.id AND m.kampanya_id IS NULL
-			  AND l.kaynak = 'kampanya' AND l.ref ~ '^[0-9]+:'
+			FROM credit.lot_movements dh JOIN credit.lots l ON l.id = dh.lot_id
+			WHERE dh.movement_id = m.id AND m.campaign_id IS NULL
+			  AND l.source = 'campaign' AND l.ref ~ '^[0-9]+:'
 			ORDER BY l.id LIMIT 1
 		) lc ON true
 		WHERE `+strings.Join(where, " AND ")+`
-		ORDER BY m.olusturuldu DESC, m.id DESC LIMIT `+arg(limit+1)+`::int`, args...)
+		ORDER BY m.created_at DESC, m.id DESC LIMIT `+arg(limit+1)+`::int`, args...)
 	if err != nil {
 		return nil, "", fmt.Errorf("could not read the movements: %w", err)
 	}
@@ -155,7 +155,7 @@ func (s *PostgresStore) AdminMovements(ctx context.Context, f AdminMovementFilte
 	var out []AdminMovementRow
 	for rows.Next() {
 		var r AdminMovementRow
-		if err := rows.Scan(&r.ID, &r.UserID, &r.Tur, &r.Ref, &r.Reason, &r.Amount, &r.By, &r.Note,
+		if err := rows.Scan(&r.ID, &r.UserID, &r.Kind, &r.Ref, &r.Reason, &r.Amount, &r.By, &r.Note,
 			&r.ProjectID, &r.Tier, &r.CreatedAt, &r.CampaignID); err != nil {
 			return nil, "", fmt.Errorf("could not read a movement: %w", err)
 		}

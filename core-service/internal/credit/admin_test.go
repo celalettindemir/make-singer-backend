@@ -261,12 +261,12 @@ func TestAdmin_UserSearchByEmailShortIdUUID(t *testing.T) {
 	base := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
 	idA, emailA := e.user("Ayse", base)
 	idB, _ := e.user("Mert", base.Add(time.Hour))
-	if _, err := e.store.Grant(ctx, idA, turYonetici, uuid.NewString(), Grant{Source: LotAdmin, Amount: 40}, e.clock()); err != nil {
+	if _, err := e.store.Grant(ctx, idA, kindAdmin, uuid.NewString(), Grant{Source: LotAdmin, Amount: 40}, e.clock()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.pool.Exec(ctx,
-		`INSERT INTO kredi.abonelik (magaza, orijinal_islem_id, kullanici_id, urun, durum, donem_sonu, ortam)
-		 VALUES ('apple', $1, $2, 'plus.monthly', 'aktif', $3, 'production')`,
+		`INSERT INTO credit.subscriptions (store, original_transaction_id, user_id, product, status, period_end, environment)
+		 VALUES ('apple', $1, $2, 'plus.monthly', 'active', $3, 'production')`,
 		uuid.NewString(), idA, e.clock().AddDate(0, 1, 0)); err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +393,7 @@ func TestAdmin_AdjustAddWithExpiryAndAudit(t *testing.T) {
 	}
 	// The audit trail is in the ledger.
 	var by, note string
-	if err := e.pool.QueryRow(ctx, `SELECT yapan, notu FROM kredi.hareket WHERE kullanici_id = $1 AND tutar = 25`, id).Scan(&by, &note); err != nil ||
+	if err := e.pool.QueryRow(ctx, `SELECT actor, note FROM credit.movements WHERE user_id = $1 AND amount = 25`, id).Scan(&by, &note); err != nil ||
 		by != "admin@ornek.com" || note != "Destek talebi 4521" {
 		t.Fatalf("ledger row by=%q note=%q err=%v", by, note, err)
 	}
@@ -431,7 +431,7 @@ func TestAdmin_AdjustIsIdempotentPerRequestId(t *testing.T) {
 		t.Fatalf("replay = %+v, %v; first %+v", again, err, first)
 	}
 	var n int
-	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1 AND tur = 'yonetici'`, id).Scan(&n); err != nil || n != 1 {
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM credit.movements WHERE user_id = $1 AND kind = 'admin'`, id).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("movements = %d, %v; want 1", n, err)
 	}
 	// A deduction replays as well, even when the balance no longer covers it.
@@ -523,7 +523,7 @@ func TestAdmin_MovementsFilterKindCampaignDates(t *testing.T) {
 	if _, err := e.a.Adjust(ctx, idB, Adjustment{Amount: 7, Note: "elle ekleme", RequestID: uuid.NewString()}, "admin@ornek.com"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.Grant(ctx, idB, "paket", "pack-"+e.tag, Grant{Source: LotPack, Amount: 100}, e.clock()); err != nil {
+	if _, err := e.store.Grant(ctx, idB, "pack", "pack-"+e.tag, Grant{Source: LotPack, Amount: 100}, e.clock()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -581,10 +581,10 @@ func TestAdmin_MovementsFilterKindCampaignDates(t *testing.T) {
 		time.Date(2026, 10, 17, 21, 0, 0, 0, time.UTC),
 		time.Date(2026, 10, 18, 20, 59, 0, 0, time.UTC),
 	}
-	if _, err := e.store.Grant(ctx, idB, "paket", "pack2-"+e.tag, Grant{Source: LotPack, Amount: 1}, e.clock()); err != nil {
+	if _, err := e.store.Grant(ctx, idB, "pack", "pack2-"+e.tag, Grant{Source: LotPack, Amount: 1}, e.clock()); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := e.pool.Query(ctx, `SELECT id FROM kredi.hareket WHERE kullanici_id = $1 ORDER BY id`, idB)
+	rows, err := e.pool.Query(ctx, `SELECT id FROM credit.movements WHERE user_id = $1 ORDER BY id`, idB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -601,7 +601,7 @@ func TestAdmin_MovementsFilterKindCampaignDates(t *testing.T) {
 		t.Fatalf("user B has %d movements", len(bIDs))
 	}
 	for i, id := range bIDs {
-		if _, err := e.pool.Exec(ctx, `UPDATE kredi.hareket SET olusturuldu = $2 WHERE id = $1`, id, times[i]); err != nil {
+		if _, err := e.pool.Exec(ctx, `UPDATE credit.movements SET created_at = $2 WHERE id = $1`, id, times[i]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -704,13 +704,13 @@ func TestStore_CampaignOverviewIsNotCapped(t *testing.T) {
 	e := newAdminEnv(t)
 	ctx := context.Background()
 	if _, err := e.pool.Exec(ctx, `
-		INSERT INTO kredi.kampanya (ad, kota, kisi_basi, gecerlilik_gun, durum, baslangic, olusturan)
-		SELECT 'ovw-' || g, 10, 24, 30, 'bitti', now(), 'a@b.c' FROM generate_series(1, 105) g`); err != nil {
+		INSERT INTO credit.campaigns (name, quota, per_user, validity_days, status, started_at, created_by)
+		SELECT 'ovw-' || g, 10, 24, 30, 'ended', now(), 'a@b.c' FROM generate_series(1, 105) g`); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = e.pool.Exec(ctx, `DELETE FROM kredi.kampanya WHERE ad LIKE 'ovw-%'`) })
+	t.Cleanup(func() { _, _ = e.pool.Exec(ctx, `DELETE FROM credit.campaigns WHERE name LIKE 'ovw-%'`) })
 	var total int
-	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM kredi.kampanya`).Scan(&total); err != nil {
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM credit.campaigns`).Scan(&total); err != nil {
 		t.Fatal(err)
 	}
 	o, err := e.store.CampaignOverview(ctx, e.clock())

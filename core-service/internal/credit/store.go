@@ -53,7 +53,7 @@ type ActionCharge struct {
 // Movement is one ledger row as shown in the history.
 type Movement struct {
 	ID        int64
-	Tur       string
+	Kind      string
 	Ref       string
 	Reason    string
 	Amount    int
@@ -79,7 +79,7 @@ type Page struct {
 	Next  string
 }
 
-// PostgresStore is the ledger store on the kredi schema.
+// PostgresStore is the ledger store on the credit schema.
 type PostgresStore struct {
 	pool *pgxpool.Pool
 }
@@ -104,21 +104,21 @@ func (s *PostgresStore) inTx(ctx context.Context, fn func(tx pgx.Tx) error) erro
 	return nil
 }
 
-const accountColumns = `kullanici_id::text, borc, magaza_token`
+const accountColumns = `user_id::text, debt, store_token`
 
 // lockAccount reads and row-locks the account; with create it inserts the
 // row first when missing. A missing row without create yields pgx.ErrNoRows.
 // Every write of a user takes this lock first, so writes of one user are
-// serialised and the lock order is always hesap, then dilim.
+// serialised and the lock order is always accounts, then lots.
 func lockAccount(ctx context.Context, tx pgx.Tx, userID string, create bool) (Account, error) {
 	if create {
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO kredi.hesap (kullanici_id) VALUES ($1::text::uuid) ON CONFLICT DO NOTHING`, userID); err != nil {
+			`INSERT INTO credit.accounts (user_id) VALUES ($1::text::uuid) ON CONFLICT DO NOTHING`, userID); err != nil {
 			return Account{}, fmt.Errorf("could not ensure the credit account: %w", err)
 		}
 	}
 	return scanAccount(tx.QueryRow(ctx,
-		`SELECT `+accountColumns+` FROM kredi.hesap WHERE kullanici_id = $1::text::uuid FOR UPDATE`, userID))
+		`SELECT `+accountColumns+` FROM credit.accounts WHERE user_id = $1::text::uuid FOR UPDATE`, userID))
 }
 
 func scanAccount(row pgx.Row) (Account, error) {
@@ -132,11 +132,11 @@ func scanAccount(row pgx.Row) (Account, error) {
 // EnsureAccount returns the user's account, creating it when missing.
 func (s *PostgresStore) EnsureAccount(ctx context.Context, userID string) (Account, error) {
 	if _, err := s.pool.Exec(ctx,
-		`INSERT INTO kredi.hesap (kullanici_id) VALUES ($1::text::uuid) ON CONFLICT DO NOTHING`, userID); err != nil {
+		`INSERT INTO credit.accounts (user_id) VALUES ($1::text::uuid) ON CONFLICT DO NOTHING`, userID); err != nil {
 		return Account{}, fmt.Errorf("could not ensure the credit account: %w", err)
 	}
 	a, err := scanAccount(s.pool.QueryRow(ctx,
-		`SELECT `+accountColumns+` FROM kredi.hesap WHERE kullanici_id = $1::text::uuid`, userID))
+		`SELECT `+accountColumns+` FROM credit.accounts WHERE user_id = $1::text::uuid`, userID))
 	if err != nil {
 		return Account{}, fmt.Errorf("could not read the credit account: %w", err)
 	}
@@ -146,7 +146,7 @@ func (s *PostgresStore) EnsureAccount(ctx context.Context, userID string) (Accou
 // SpendAction charges the first request of an action and lets follow-ups
 // (up to maxUses requests within window) through free. A refunded or
 // dropped action, an elapsed window or an exhausted budget gives
-// ErrActionExpired. The first request debits the lots like Debit (tur soz,
+// ErrActionExpired. The first request debits the lots like Debit (kind lyrics,
 // ref "<user>:<action>"); a balance below amount gives *InsufficientError.
 func (s *PostgresStore) SpendAction(ctx context.Context, userID string, op Operation, actionID string, amount int, window time.Duration, maxUses int, now time.Time) (ActionCharge, error) {
 	ref := userID + ":" + actionID
@@ -158,14 +158,14 @@ func (s *PostgresStore) SpendAction(ctx context.Context, userID string, op Opera
 		var uses int
 		var elapsed bool
 		err := tx.QueryRow(ctx, `
-			SELECT kullanim, olusturuldu + make_interval(secs => $2) < now()
-			FROM kredi.eylem WHERE ref = $1`, ref, window.Seconds()).Scan(&uses, &elapsed)
+			SELECT usage, created_at + make_interval(secs => $2) < now()
+			FROM credit.actions WHERE ref = $1`, ref, window.Seconds()).Scan(&uses, &elapsed)
 		switch {
 		case err == nil:
 			if elapsed || uses >= maxUses {
 				return ErrActionExpired
 			}
-			if _, err := tx.Exec(ctx, `UPDATE kredi.eylem SET kullanim = kullanim + 1 WHERE ref = $1`, ref); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE credit.actions SET usage = usage + 1 WHERE ref = $1`, ref); err != nil {
 				return fmt.Errorf("could not count the action request: %w", err)
 			}
 			bal, err := balanceOf(ctx, tx, userID, now)
@@ -177,7 +177,7 @@ func (s *PostgresStore) SpendAction(ctx context.Context, userID string, op Opera
 		case !errors.Is(err, pgx.ErrNoRows):
 			return fmt.Errorf("could not read the action: %w", err)
 		}
-		exists, err := movementDone(ctx, tx, userID, turSoz, ref)
+		exists, err := movementDone(ctx, tx, userID, kindLyrics, ref)
 		if err != nil {
 			return err
 		}
@@ -185,7 +185,7 @@ func (s *PostgresStore) SpendAction(ctx context.Context, userID string, op Opera
 			// The charge exists but the action row is gone: refunded or dropped.
 			return ErrActionExpired
 		}
-		bal, debt, short, err := spendTx(ctx, tx, movement{userID: userID, tur: turSoz, ref: ref, amount: amount, reason: string(op)}, now)
+		bal, debt, short, err := spendTx(ctx, tx, movement{userID: userID, kind: kindLyrics, ref: ref, amount: amount, reason: string(op)}, now)
 		if err != nil {
 			return err
 		}
@@ -193,7 +193,7 @@ func (s *PostgresStore) SpendAction(ctx context.Context, userID string, op Opera
 			return &InsufficientError{Required: amount, Balance: bal, Debt: debt}
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO kredi.eylem (ref, kullanici_id, tur, kullanim) VALUES ($1, $2::text::uuid, $3, 1)`,
+			INSERT INTO credit.actions (ref, user_id, kind, usage) VALUES ($1, $2::text::uuid, $3, 1)`,
 			ref, userID, string(op)); err != nil {
 			return fmt.Errorf("could not record the action: %w", err)
 		}
@@ -208,14 +208,14 @@ func (s *PostgresStore) SpendAction(ctx context.Context, userID string, op Opera
 
 // DropAction closes an action so later requests with its id expire.
 func (s *PostgresStore) DropAction(ctx context.Context, ref string) error {
-	if _, err := s.pool.Exec(ctx, `DELETE FROM kredi.eylem WHERE ref = $1`, ref); err != nil {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM credit.actions WHERE ref = $1`, ref); err != nil {
 		return fmt.Errorf("could not drop the action: %w", err)
 	}
 	return nil
 }
 
 // historyCursor is the decoded form of a history cursor: the position of
-// the last movement of the previous page in (olusturuldu DESC, id DESC).
+// the last movement of the previous page in (created_at DESC, id DESC).
 type historyCursor struct {
 	T  time.Time `json:"t"`
 	ID int64     `json:"id"`
@@ -254,9 +254,9 @@ func (s *PostgresStore) History(ctx context.Context, userID, cursor string, filt
 	switch filter {
 	case FilterAll:
 	case FilterSpend:
-		cond = " AND tutar < 0"
+		cond = " AND amount < 0"
 	case FilterEarn:
-		cond = " AND tutar > 0"
+		cond = " AND amount > 0"
 	default:
 		return Page{}, ErrBadFilter
 	}
@@ -266,11 +266,11 @@ func (s *PostgresStore) History(ctx context.Context, userID, cursor string, filt
 		curT, curID = &cur.T, cur.ID
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, tur, ref, sebep, tutar, proje_id::text, kademe, olusturuldu
-		FROM kredi.hareket
-		WHERE kullanici_id = $1::text::uuid`+cond+`
-		  AND ($2::timestamptz IS NULL OR (olusturuldu, id) < ($2::timestamptz, $3::bigint))
-		ORDER BY olusturuldu DESC, id DESC LIMIT $4`, userID, curT, curID, HistoryPageSize+1)
+		SELECT id, kind, ref, reason, amount, project_id::text, tier, created_at
+		FROM credit.movements
+		WHERE user_id = $1::text::uuid`+cond+`
+		  AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::bigint))
+		ORDER BY created_at DESC, id DESC LIMIT $4`, userID, curT, curID, HistoryPageSize+1)
 	if err != nil {
 		return Page{}, fmt.Errorf("could not read the credit history: %w", err)
 	}
@@ -278,7 +278,7 @@ func (s *PostgresStore) History(ctx context.Context, userID, cursor string, filt
 	var page Page
 	for rows.Next() {
 		var m Movement
-		if err := rows.Scan(&m.ID, &m.Tur, &m.Ref, &m.Reason, &m.Amount, &m.ProjectID, &m.Tier, &m.CreatedAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.Kind, &m.Ref, &m.Reason, &m.Amount, &m.ProjectID, &m.Tier, &m.CreatedAt); err != nil {
 			return Page{}, fmt.Errorf("could not read a credit movement: %w", err)
 		}
 		page.Items = append(page.Items, m)
@@ -300,19 +300,19 @@ func (s *PostgresStore) DeleteUserData(ctx context.Context, userID string) error
 		// Lock the account first, like every other write, so a concurrent
 		// spend or refund cannot deadlock with this or slip rows in.
 		if _, err := tx.Exec(ctx,
-			`SELECT 1 FROM kredi.hesap WHERE kullanici_id = $1::text::uuid FOR UPDATE`, userID); err != nil {
+			`SELECT 1 FROM credit.accounts WHERE user_id = $1::text::uuid FOR UPDATE`, userID); err != nil {
 			return fmt.Errorf("could not lock the credit account: %w", err)
 		}
 		for _, q := range []string{
-			`DELETE FROM kredi.eylem WHERE kullanici_id = $1::text::uuid`,
-			`DELETE FROM kredi.dilim_hareket WHERE hareket_id IN
-				(SELECT id FROM kredi.hareket WHERE kullanici_id = $1::text::uuid)`,
-			`DELETE FROM kredi.dilim WHERE kullanici_id = $1::text::uuid`,
-			`DELETE FROM kredi.hareket WHERE kullanici_id = $1::text::uuid`,
-			`UPDATE kredi.kampanya_katilim SET kullanici_id = NULL, dilim_id = NULL WHERE kullanici_id = $1::text::uuid`,
-			`DELETE FROM kredi.hesap WHERE kullanici_id = $1::text::uuid`,
-			`UPDATE kredi.abonelik SET kullanici_id = NULL WHERE kullanici_id = $1::text::uuid`,
-			`UPDATE kredi.satin_alma SET kullanici_id = NULL WHERE kullanici_id = $1::text::uuid`,
+			`DELETE FROM credit.actions WHERE user_id = $1::text::uuid`,
+			`DELETE FROM credit.lot_movements WHERE movement_id IN
+				(SELECT id FROM credit.movements WHERE user_id = $1::text::uuid)`,
+			`DELETE FROM credit.lots WHERE user_id = $1::text::uuid`,
+			`DELETE FROM credit.movements WHERE user_id = $1::text::uuid`,
+			`UPDATE credit.campaign_participations SET user_id = NULL, lot_id = NULL WHERE user_id = $1::text::uuid`,
+			`DELETE FROM credit.accounts WHERE user_id = $1::text::uuid`,
+			`UPDATE credit.subscriptions SET user_id = NULL WHERE user_id = $1::text::uuid`,
+			`UPDATE credit.purchases SET user_id = NULL WHERE user_id = $1::text::uuid`,
 		} {
 			if _, err := tx.Exec(ctx, q, userID); err != nil {
 				return fmt.Errorf("could not delete the user's credit data: %w", err)
@@ -326,7 +326,7 @@ func (s *PostgresStore) DeleteUserData(ctx context.Context, userID string) error
 // false when the user has no account row.
 func (s *PostgresStore) ReadAccount(ctx context.Context, userID string) (Account, bool, error) {
 	a, err := scanAccount(s.pool.QueryRow(ctx,
-		`SELECT `+accountColumns+` FROM kredi.hesap WHERE kullanici_id = $1::text::uuid`, userID))
+		`SELECT `+accountColumns+` FROM credit.accounts WHERE user_id = $1::text::uuid`, userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, false, nil
 	}
@@ -336,7 +336,7 @@ func (s *PostgresStore) ReadAccount(ctx context.Context, userID string) (Account
 	return a, true, nil
 }
 
-// Subscription is one store subscription row (kredi.abonelik).
+// Subscription is one store subscription row (credit.subscriptions).
 type Subscription struct {
 	Store        string
 	OriginalID   string
@@ -364,8 +364,8 @@ func (s *PostgresStore) LatestSubscription(ctx context.Context, userID string) (
 	var periodEnd *time.Time
 	err := s.pool.QueryRow(ctx, `
 		SELECT `+subscriptionColumns+`
-		FROM kredi.abonelik WHERE kullanici_id = $1::text::uuid
-		ORDER BY donem_sonu DESC NULLS LAST, orijinal_islem_id LIMIT 1`, userID).
+		FROM credit.subscriptions WHERE user_id = $1::text::uuid
+		ORDER BY period_end DESC NULLS LAST, original_transaction_id LIMIT 1`, userID).
 		Scan(&sub.Store, &sub.OriginalID, &sub.UserID, &sub.Product, &sub.Status, &periodEnd,
 			&sub.AutoRenew, &sub.NextRefill, &sub.RefillAnchor, &sub.RefillCount, &sub.Env, &sub.NextProduct, &sub.GraceEnd)
 	if errors.Is(err, pgx.ErrNoRows) {

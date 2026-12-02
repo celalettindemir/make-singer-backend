@@ -27,7 +27,7 @@ func TestPostgresStore_GetSet(t *testing.T) {
 	if err := credit.Migrate(context.Background(), pool); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
-	if _, err := pool.Exec(context.Background(), `DELETE FROM kredi.ayar WHERE anahtar = $1`, settingKey); err != nil {
+	if _, err := pool.Exec(context.Background(), `DELETE FROM credit.settings WHERE key = $1`, settingKey); err != nil {
 		t.Fatal(err)
 	}
 	s := NewPostgresStore(pool)

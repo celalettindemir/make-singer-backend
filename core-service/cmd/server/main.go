@@ -130,7 +130,7 @@ func main() {
 	}
 	socialStore := social.NewPostgresStore(socialPool)
 
-	// Credits (Kredi): same database, own pool, own schema (kredi) and own
+	// Credits (Kredi): same database, own pool, own schema (credit) and own
 	// migration table. FATAL like social: a pod without the credit tables
 	// would fail every spend and purchase.
 	creditPool, err := identity.Connect(ctx, cfg.Auth.DBURL)

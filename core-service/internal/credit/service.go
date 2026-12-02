@@ -47,12 +47,12 @@ type Ledger interface {
 	Balance(ctx context.Context, userID string, now time.Time) (int, error)
 	Lots(ctx context.Context, userID string, now time.Time) ([]Lot, error)
 	Gift(ctx context.Context, userID string, now time.Time) (*Lot, error)
-	Debit(ctx context.Context, userID, tur, ref string, amount int, meta Meta, now time.Time) (int, error)
+	Debit(ctx context.Context, userID, kind, ref string, amount int, meta Meta, now time.Time) (int, error)
 	DeductAdmin(ctx context.Context, userID, ref string, amount int, by, note string, now time.Time) (int, error)
-	Refund(ctx context.Context, userID, debitTur, refundTur, ref string, now time.Time, grace time.Duration) (int, bool, error)
-	MovementOwner(ctx context.Context, tur, ref string) (string, bool, error)
-	Grant(ctx context.Context, userID, tur, ref string, g Grant, now time.Time) (int, error)
-	EndPlanLots(ctx context.Context, userID, tur, ref string, now time.Time) (int, error)
+	Refund(ctx context.Context, userID, debitKind, refundKind, ref string, now time.Time, grace time.Duration) (int, bool, error)
+	MovementOwner(ctx context.Context, kind, ref string) (string, bool, error)
+	Grant(ctx context.Context, userID, kind, ref string, g Grant, now time.Time) (int, error)
+	EndPlanLots(ctx context.Context, userID, kind, ref string, now time.Time) (int, error)
 	ExtendPlanLot(ctx context.Context, userID string, until time.Time) error
 	ClawBackPack(ctx context.Context, userID, packRef, refundRef string, amount int, now time.Time) (int, error)
 	ExpireLots(ctx context.Context, now time.Time, limit int) (int, error)
@@ -117,24 +117,24 @@ func (s *Service) Spend(ctx context.Context, userID string, op Operation, ref, p
 	if !knownOperation(op) {
 		return 0, ErrUnknownOperation
 	}
-	return s.ledger.Debit(ctx, userID, debitTur(op), ref, s.set.Costs.Of(op),
+	return s.ledger.Debit(ctx, userID, debitKind(op), ref, s.set.Costs.Of(op),
 		Meta{Reason: string(op), ProjectID: projectID}, s.now())
 }
 
-// debitTur is the ledger kind (kredi.hareket.tur) of the debit of op.
-func debitTur(op Operation) string {
+// debitKind is the ledger kind (credit.movements.kind) of the debit of op.
+func debitKind(op Operation) string {
 	switch op {
 	case OpMaster:
 		return "master"
 	case OpLyricsGenerate, OpLyricsRewrite:
-		return turSoz
+		return kindLyrics
 	default:
 		return "render"
 	}
 }
 
-// refundTur is the ledger kind of the refund of op.
-func refundTur(op Operation) string { return debitTur(op) + "_iade" }
+// refundKind is the ledger kind of the refund of op.
+func refundKind(op Operation) string { return debitKind(op) + "_refund" }
 
 func knownOperation(op Operation) bool {
 	switch op {
@@ -177,18 +177,18 @@ func (s *Service) SpendAction(ctx context.Context, userID string, op Operation, 
 // debit made while enforcing is still refunded after a rollback or on a
 // shadow pod.
 func (s *Service) Refund(ctx context.Context, op Operation, ref string) error {
-	tur := debitTur(op)
-	userID, ok, err := s.ledger.MovementOwner(ctx, tur, ref)
+	kind := debitKind(op)
+	userID, ok, err := s.ledger.MovementOwner(ctx, kind, ref)
 	if err != nil || !ok {
 		return err
 	}
-	_, _, err = s.ledger.Refund(ctx, userID, tur, refundTur(op), ref, s.now(), s.set.RefundGrace)
+	_, _, err = s.ledger.Refund(ctx, userID, kind, refundKind(op), ref, s.now(), s.set.RefundGrace)
 	return err
 }
 
 // RefundAction reverses the charge of an action, in every mode (see Refund).
 func (s *Service) RefundAction(ctx context.Context, userID string, op Operation, actionID string) error {
-	_, _, err := s.ledger.Refund(ctx, userID, turSoz, refundTur(op), userID+":"+actionID, s.now(), s.set.RefundGrace)
+	_, _, err := s.ledger.Refund(ctx, userID, kindLyrics, refundKind(op), userID+":"+actionID, s.now(), s.set.RefundGrace)
 	return err
 }
 
@@ -321,12 +321,10 @@ type Summary struct {
 	Enforced          bool        `json:"enforced"`
 }
 
-var planStatus = map[string]string{
-	"aktif":        "active",
-	"odeme_sorunu": "billing_issue",
-	"ek_sure":      "grace",
-	"bitti":        "expired",
-	"iade":         "refunded",
+// planStatuses are the subscription statuses the API shows as a plan; the
+// stored value is the wire value.
+var planStatuses = map[string]bool{
+	subActive: true, subBillingIssue: true, subGrace: true, subExpired: true, subRefunded: true,
 }
 
 // planOf shows a subscription as the API plan; nil when there is none or it
@@ -335,12 +333,12 @@ func planOf(sub *Subscription) *Plan {
 	if sub == nil {
 		return nil
 	}
-	status, ok := planStatus[sub.Status]
 	tier := tierOf(sub.Product)
+	ok := planStatuses[sub.Status]
 	if !ok || tier == "" || sub.PeriodEnd.IsZero() {
 		return nil
 	}
-	plan := &Plan{Tier: tier, Period: periodOf(sub.Product), Status: status, PeriodEnd: sub.PeriodEnd, AutoRenew: sub.AutoRenew}
+	plan := &Plan{Tier: tier, Period: periodOf(sub.Product), Status: sub.Status, PeriodEnd: sub.PeriodEnd, AutoRenew: sub.AutoRenew}
 	if sub.NextProduct != nil {
 		if next := tierOf(*sub.NextProduct); next != "" && next != tier {
 			plan.PendingTier = &next
@@ -385,7 +383,7 @@ func (s *Service) Summary(ctx context.Context, userID string) (Summary, error) {
 	}
 	total := 0
 	for _, l := range lots {
-		out.Lots = append(out.Lots, LotView{Source: l.Source.JSONSource(), Amount: l.Amount, ExpiresAt: l.ExpiresAt})
+		out.Lots = append(out.Lots, LotView{Source: string(l.Source), Amount: l.Amount, ExpiresAt: l.ExpiresAt})
 		total += l.Amount
 	}
 	out.Balance = total - acct.Debt
@@ -457,7 +455,7 @@ func (s *Service) History(ctx context.Context, userID, cursor, kind string) (His
 // movementFields derives the API fields of a ledger movement: its kind, and
 // the operation, project and tier that only some kinds carry.
 func movementFields(m Movement) (kind string, operation, project, tier *string) {
-	kind = MovementKind(m.Tur)
+	kind = MovementKind(m.Kind)
 	if operationKinds[kind] {
 		op := m.Reason
 		if op == "" && strings.HasPrefix(kind, "master") {

@@ -181,15 +181,15 @@ func (e *purchaseEnv) view(t *testing.T, id string) acctView {
 	now := e.p.now()
 	var v acctView
 	err := e.s.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(kalan) FILTER (WHERE kaynak = 'plan'), 0),
-		       COALESCE(SUM(kalan) FILTER (WHERE kaynak <> 'plan'), 0),
-		       MAX(bitis) FILTER (WHERE kaynak = 'plan')
-		FROM kredi.dilim WHERE `+liveLot, id, now).Scan(&v.Plan, &v.Permanent, &v.PlanPeriodEnd)
+		SELECT COALESCE(SUM(remaining) FILTER (WHERE source = 'plan'), 0),
+		       COALESCE(SUM(remaining) FILTER (WHERE source <> 'plan'), 0),
+		       MAX(expires_at) FILTER (WHERE source = 'plan')
+		FROM credit.lots WHERE `+liveLot, id, now).Scan(&v.Plan, &v.Permanent, &v.PlanPeriodEnd)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var debt int
-	if err := e.s.pool.QueryRow(ctx, `SELECT COALESCE((SELECT borc FROM kredi.hesap WHERE kullanici_id = $1::uuid), 0)`, id).Scan(&debt); err != nil {
+	if err := e.s.pool.QueryRow(ctx, `SELECT COALESCE((SELECT debt FROM credit.accounts WHERE user_id = $1::uuid), 0)`, id).Scan(&debt); err != nil {
 		t.Fatal(err)
 	}
 	v.Permanent -= debt
@@ -260,10 +260,10 @@ func TestVerifyApple_PackCreditsOnceAcrossReposts(t *testing.T) {
 	if a := e.view(t, u); a.Permanent != 100 {
 		t.Fatalf("permanent = %d, want 100", a.Permanent)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'paket' AND ref = 'apple:tx-pack'`); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'pack' AND ref = 'apple:tx-pack'`); n != 1 {
 		t.Fatalf("pack movements = %d, want 1", n)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.satin_alma WHERE islem_id = 'tx-pack' AND durum = 'kredilendi' AND kullanici_id = $1::uuid`, u); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.purchases WHERE transaction_id = 'tx-pack' AND status = 'credited' AND user_id = $1::uuid`, u); n != 1 {
 		t.Fatalf("purchase record = %d, want 1 credited row", n)
 	}
 }
@@ -277,7 +277,7 @@ func TestVerifyApple_TokenOfOtherLivingUser409(t *testing.T) {
 	if _, err := e.p.VerifyApple(ctx, b, jws); !errors.Is(err, ErrOwnedByOther) {
 		t.Fatalf("err = %v, want ErrOwnedByOther", err)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket`); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements`); n != 0 {
 		t.Fatalf("movements = %d, want 0", n)
 	}
 	sub := subTx("tx-s", "orig-s", productProMonthly, tokA, testNow, 1)
@@ -308,7 +308,7 @@ func TestVerifyApple_TokenOfDeletedUserSubmitterClaims(t *testing.T) {
 	if sub := e.sub(t, storeApple, "orig-1"); sub.UserID == nil || *sub.UserID != b {
 		t.Fatalf("owner = %v, want %s", sub.UserID, b)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hesap WHERE kullanici_id = $1::uuid`, a); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.accounts WHERE user_id = $1::uuid`, a); n != 0 {
 		t.Fatalf("deleted account recreated: %d", n)
 	}
 }
@@ -331,10 +331,10 @@ func TestVerifyApple_NoTokenSubscriptionByOriginal(t *testing.T) {
 	if err != nil || res.Status != PurchaseCredited {
 		t.Fatalf("owner: %+v %v", res, err)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'plan_dolum' AND ref = 'apple:tx-2' AND kullanici_id = $1::uuid`, a); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'plan_refill' AND ref = 'apple:tx-2' AND user_id = $1::uuid`, a); n != 1 {
 		t.Fatalf("refill for tx-2 = %d, want 1", n)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.dilim WHERE kullanici_id = $1::uuid AND kaynak = 'plan'`, b); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.lots WHERE user_id = $1::uuid AND source = 'plan'`, b); n != 0 {
 		t.Fatal("other user got plan credits")
 	}
 }
@@ -353,7 +353,7 @@ func TestVerifyApple_RevokedIsInvalid(t *testing.T) {
 	if _, err := e.p.VerifyApple(context.Background(), u, e.apple.sign(packTx("tx-x", "credits.5", tok))); !errors.Is(err, ErrPurchaseInvalid) {
 		t.Fatalf("unknown product: %v, want ErrPurchaseInvalid", err)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket`); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements`); n != 0 {
 		t.Fatalf("movements = %d", n)
 	}
 }
@@ -372,7 +372,7 @@ func TestVerifyApple_SandboxRecordedAsSandbox(t *testing.T) {
 	if _, err := e.p.VerifyApple(ctx, u, e.apple.sign(sb)); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.satin_alma WHERE islem_id = 'tx-sb' AND ortam = 'sandbox'`); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.purchases WHERE transaction_id = 'tx-sb' AND environment = 'sandbox'`); n != 1 {
 		t.Fatalf("sandbox pack rows = %d", n)
 	}
 	if sub := e.sub(t, storeApple, "orig-x"); sub.Env != envSandbox {
@@ -422,7 +422,7 @@ func TestVerifyApple_ExpiredRestoreRecordedNoCredit(t *testing.T) {
 	if sub := e.sub(t, storeApple, "orig-old"); sub == nil || sub.Status != subExpired {
 		t.Fatalf("subscription = %+v", sub)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket`); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements`); n != 0 {
 		t.Fatalf("movements = %d, want 0", n)
 	}
 }
@@ -449,7 +449,7 @@ func TestVerifyGoogle_PackCreditsThenConsumes(t *testing.T) {
 	if e.google.consumed != 1 || e.google.products["gtok"].ConsumptionState != 1 {
 		t.Fatalf("consumed = %d", e.google.consumed)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'paket' AND ref = 'google:GPA.1'`); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'pack' AND ref = 'google:GPA.1'`); n != 1 {
 		t.Fatalf("pack movements = %d", n)
 	}
 }
@@ -465,7 +465,7 @@ func TestVerifyGoogle_PendingNoCredit(t *testing.T) {
 	if e.google.consumed != 0 {
 		t.Fatal("pending purchase consumed")
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket`); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements`); n != 0 {
 		t.Fatalf("movements = %d", n)
 	}
 }
@@ -484,7 +484,7 @@ func TestVerifyGoogle_ConsumeFailureStillCreditedOnce(t *testing.T) {
 	if e.google.consumed != 2 {
 		t.Fatalf("consume attempts = %d, want 2 (retried on repost)", e.google.consumed)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'paket'`); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'pack'`); n != 1 {
 		t.Fatalf("pack movements = %d, want 1", n)
 	}
 }
@@ -556,7 +556,7 @@ func TestApplyApple_DidRenewRefillsByTransaction(t *testing.T) {
 	if a := e.view(t, u); a.Plan != 300 {
 		t.Fatalf("plan = %d, want 300", a.Plan)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'plan_dolum'`); n != 2 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'plan_refill'`); n != 2 {
 		t.Fatalf("refills = %d, want 2", n)
 	}
 	if sub := e.sub(t, storeApple, "orig-1"); !sub.PeriodEnd.Equal(start.AddDate(0, 2, 0)) || sub.Status != subActive {
@@ -577,7 +577,7 @@ func TestApplyApple_FailToRenewGraceThenExpiredZeroesPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	if sub := e.sub(t, storeApple, "orig-1"); sub.Status != subGrace {
-		t.Fatalf("status = %q, want ek_sure", sub.Status)
+		t.Fatalf("status = %q, want grace", sub.Status)
 	}
 	if a := e.view(t, u); a.Plan != 300 {
 		t.Fatalf("plan during grace = %d, want 300", a.Plan)
@@ -600,7 +600,7 @@ func TestApplyApple_FailToRenewGraceThenExpiredZeroesPlan(t *testing.T) {
 		t.Fatalf("plan after expiry = %d, want 0", a.Plan)
 	}
 	ref := "apple:orig-1:" + strconv.FormatInt(tx.ExpiresDate.Unix(), 10)
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'plan_bitis' AND ref = $1`, ref); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'plan_expiry' AND ref = $1`, ref); n != 1 {
 		t.Fatalf("plan_bitis %s = %d, want 1", ref, n)
 	}
 }
@@ -624,10 +624,10 @@ func TestApplyApple_RefundPackClawsBackNegative(t *testing.T) {
 	if a := e.view(t, u); a.Balance() != -80 {
 		t.Fatalf("balance = %d, want -80", a.Balance())
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'magaza_iade' AND ref = 'apple:tx-p'`); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'store_refund' AND ref = 'apple:tx-p'`); n != 1 {
 		t.Fatalf("claw-backs = %d, want 1", n)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.satin_alma WHERE islem_id = 'tx-p' AND durum = 'iade'`); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.purchases WHERE transaction_id = 'tx-p' AND status = 'refunded'`); n != 1 {
 		t.Fatal("purchase not marked refunded")
 	}
 	// A refunded pack is never credited again.
@@ -647,7 +647,7 @@ func TestApplyApple_OwnerlessRenewalRecordedNoCredit(t *testing.T) {
 	if sub == nil || sub.UserID != nil || sub.Status != subActive {
 		t.Fatalf("subscription = %+v", sub)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket`) + count(t, e.s, `SELECT count(*) FROM kredi.hesap`); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements`) + count(t, e.s, `SELECT count(*) FROM credit.accounts`); n != 0 {
 		t.Fatalf("rows written = %d, want 0", n)
 	}
 	// The first account to send it claims it (6-G15).
@@ -666,7 +666,7 @@ func TestApplyApple_UnknownTypeIgnored(t *testing.T) {
 			t.Fatalf("%s: %v", typ, err)
 		}
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.abonelik`) + count(t, e.s, `SELECT count(*) FROM kredi.satin_alma`); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.subscriptions`) + count(t, e.s, `SELECT count(*) FROM credit.purchases`); n != 0 {
 		t.Fatalf("rows written = %d", n)
 	}
 }
@@ -718,7 +718,7 @@ func TestApplyGoogle_RenewedNewOrderRefills(t *testing.T) {
 	if a := e.view(t, u); a.Plan != 300 {
 		t.Fatalf("plan = %d, want 300", a.Plan)
 	}
-	if c := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'plan_dolum' AND ref = 'google:GPA.30..0'`); c != 1 {
+	if c := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'plan_refill' AND ref = 'google:GPA.30..0'`); c != 1 {
 		t.Fatalf("renewal refills = %d, want 1", c)
 	}
 	// A notification for another package is ignored.
@@ -746,7 +746,7 @@ func TestApplyGoogle_VoidedSubscriptionRefunded(t *testing.T) {
 		t.Fatal(err)
 	}
 	if sub := e.sub(t, storeGoogle, "stok"); sub.Status != subRefunded {
-		t.Fatalf("status = %q, want iade", sub.Status)
+		t.Fatalf("status = %q, want refunded", sub.Status)
 	}
 	if a := e.view(t, u); a.Plan != 0 {
 		t.Fatalf("plan = %d, want 0", a.Plan)
@@ -783,7 +783,7 @@ func TestApplyGoogle_OnHoldBillingIssue(t *testing.T) {
 	if sub := e.sub(t, storeGoogle, "stok"); sub.Status != subBillingIssue {
 		t.Fatalf("status = %q, want odeme_sorunu", sub.Status)
 	}
-	if c := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'plan_bitis'`); c != 0 {
+	if c := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'plan_expiry'`); c != 0 {
 		t.Fatalf("plan_bitis on hold = %d", c)
 	}
 	sum, err := e.p.svc.Summary(ctx, u)
@@ -854,9 +854,9 @@ func TestVerifyApple_RestoreDuringGraceKeepsPlan(t *testing.T) {
 		t.Fatalf("plan after restore in grace = %d, want 300", a.Plan)
 	}
 	if sub := e.sub(t, storeApple, "orig-1"); sub.Status != subGrace {
-		t.Fatalf("status = %q, want ek_sure", sub.Status)
+		t.Fatalf("status = %q, want grace", sub.Status)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'plan_bitis'`); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'plan_expiry'`); n != 0 {
 		t.Fatalf("plan_bitis = %d, want 0", n)
 	}
 }
@@ -872,10 +872,10 @@ func TestVerifyApple_StaleActiveRecordedNotCredited(t *testing.T) {
 	if err != nil || res.Status != PurchaseRecorded {
 		t.Fatalf("stale: %+v %v", res, err)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.satin_alma WHERE islem_id = 'tx-old' AND durum = 'kaydedildi'`); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.purchases WHERE transaction_id = 'tx-old' AND status = 'recorded'`); n != 1 {
 		t.Fatalf("stale record not kaydedildi")
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE ref = 'apple:tx-old'`); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE ref = 'apple:tx-old'`); n != 0 {
 		t.Fatalf("stale tx refilled")
 	}
 	if sub := e.sub(t, storeApple, "orig-1"); !sub.PeriodEnd.Equal(testNow.Add(-time.Hour).AddDate(0, 2, 0)) {
@@ -899,7 +899,7 @@ func TestApplyApple_ClientThenWebhookSameTxOneRefill(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'plan_dolum'`); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'plan_refill'`); n != 1 {
 		t.Fatalf("refills = %d, want 1", n)
 	}
 	if a := e.view(t, u); a.Plan != 288 {
@@ -931,8 +931,8 @@ func TestApplyApple_RefundOfOldPeriodKeepsCurrentPlan(t *testing.T) {
 	if a := e.view(t, u); a.Plan != 300 {
 		t.Fatalf("plan = %d, want 300", a.Plan)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.satin_alma WHERE islem_id = 'tx-1' AND durum = 'iade'`); n != 1 {
-		t.Fatal("old order not marked iade")
+	if n := count(t, e.s, `SELECT count(*) FROM credit.purchases WHERE transaction_id = 'tx-1' AND status = 'refunded'`); n != 1 {
+		t.Fatal("old order not marked refunded")
 	}
 }
 
@@ -954,13 +954,13 @@ func TestApplyGoogle_VoidedOldOrderKeepsCurrentPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	if sub := e.sub(t, storeGoogle, "stok"); sub.Status != subActive {
-		t.Fatalf("status = %q, want aktif", sub.Status)
+		t.Fatalf("status = %q, want active", sub.Status)
 	}
 	if a := e.view(t, u); a.Plan != 300 {
 		t.Fatalf("plan = %d, want 300", a.Plan)
 	}
-	if c := count(t, e.s, `SELECT count(*) FROM kredi.satin_alma WHERE islem_id = 'GPA.60' AND durum = 'iade'`); c != 1 {
-		t.Fatal("old order not marked iade")
+	if c := count(t, e.s, `SELECT count(*) FROM credit.purchases WHERE transaction_id = 'GPA.60' AND status = 'refunded'`); c != 1 {
+		t.Fatal("old order not marked refunded")
 	}
 }
 
@@ -989,14 +989,14 @@ type refundingStore struct {
 	*PostgresStore
 }
 
-func (r refundingStore) Grant(ctx context.Context, userID, tur, ref string, g Grant, now time.Time) (int, error) {
-	if tur == turPaket {
+func (r refundingStore) Grant(ctx context.Context, userID, kind, ref string, g Grant, now time.Time) (int, error) {
+	if kind == kindPack {
 		store, order, _ := strings.Cut(ref, ":")
 		if _, err := r.RecordPurchase(ctx, PurchaseRecord{Store: store, OrderID: order, Product: "credits.100", Status: purchaseRefunded, Env: envProduction}); err != nil {
 			return 0, err
 		}
 	}
-	return r.PostgresStore.Grant(ctx, userID, tur, ref, g, now)
+	return r.PostgresStore.Grant(ctx, userID, kind, ref, g, now)
 }
 
 func TestApplyPack_RefundDuringCreditClawsBack(t *testing.T) {
@@ -1008,7 +1008,7 @@ func TestApplyPack_RefundDuringCreditClawsBack(t *testing.T) {
 	if err != nil || res.Status != PurchaseRecorded || res.Summary.Balance != 0 {
 		t.Fatalf("got %+v %v", res, err)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'magaza_iade' AND ref = 'apple:tx-race'`); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'store_refund' AND ref = 'apple:tx-race'`); n != 1 {
 		t.Fatalf("claw-backs = %d, want 1", n)
 	}
 }
@@ -1059,7 +1059,7 @@ func TestVerifyApple_YearlyReplayAfterRefundNoRefills(t *testing.T) {
 		t.Fatalf("plan after replay = %d", res.Summary.Balance)
 	}
 	if sub := e.sub(t, storeApple, "orig-y"); sub.Status != subRefunded {
-		t.Fatalf("status = %q, want iade", sub.Status)
+		t.Fatalf("status = %q, want refunded", sub.Status)
 	}
 	e.p.now = func() time.Time { return testNow.AddDate(0, 3, 0) }
 	refilled, _, err := e.p.RunRefill(ctx)
@@ -1090,7 +1090,7 @@ func TestVerifyGoogle_ReplayAfterVoidStaysRefunded(t *testing.T) {
 		t.Fatalf("replay: %+v %v", res, err)
 	}
 	if sub := e.sub(t, storeGoogle, "stok"); sub.Status != subRefunded {
-		t.Fatalf("status = %q, want iade", sub.Status)
+		t.Fatalf("status = %q, want refunded", sub.Status)
 	}
 	e.p.now = func() time.Time { return testNow.AddDate(0, 3, 0) }
 	if refilled, _, err := e.p.RunRefill(ctx); err != nil || refilled != 0 {
@@ -1129,10 +1129,10 @@ func TestApplyGoogle_RefillRefUsesLineItemLatestSuccessfulOrder(t *testing.T) {
 	if _, err := e.p.VerifyGoogle(ctx, u, "pro", "stok"); err != nil {
 		t.Fatal(err)
 	}
-	if c := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'plan_dolum' AND ref = 'google:GPA.LINE'`); c != 1 {
+	if c := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'plan_refill' AND ref = 'google:GPA.LINE'`); c != 1 {
 		t.Fatalf("line-item refill = %d, want 1", c)
 	}
-	if c := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE ref = 'google:GPA.DEPRECATED'`); c != 0 {
+	if c := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE ref = 'google:GPA.DEPRECATED'`); c != 0 {
 		t.Fatalf("deprecated-order movements = %d, want 0", c)
 	}
 }
@@ -1145,7 +1145,7 @@ func TestApplyGoogle_RefillRefFallsBackToTopLevelLatestOrderID(t *testing.T) {
 	if _, err := e.p.VerifyGoogle(ctx, u, "pro", "stok"); err != nil {
 		t.Fatal(err)
 	}
-	if c := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE tur = 'plan_dolum' AND ref = 'google:GPA.TOP'`); c != 1 {
+	if c := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE kind = 'plan_refill' AND ref = 'google:GPA.TOP'`); c != 1 {
 		t.Fatalf("fallback refill = %d, want 1", c)
 	}
 }
@@ -1168,7 +1168,7 @@ func TestApplyGoogle_VoidedOldOrderDetectedFromLineItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	if sub := e.sub(t, storeGoogle, "stok"); sub.Status != subActive {
-		t.Fatalf("status = %q, want aktif (old order voided only)", sub.Status)
+		t.Fatalf("status = %q, want active (old order voided only)", sub.Status)
 	}
 }
 

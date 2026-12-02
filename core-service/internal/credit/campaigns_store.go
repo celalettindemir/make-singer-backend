@@ -11,7 +11,7 @@ import (
 
 var _ CampaignStore = (*PostgresStore)(nil)
 
-const campaignColumns = `id, ad, kota, kisi_basi, gecerlilik_gun, katilan, bitis_tarihi, durum, baslangic, durdurma, olusturan`
+const campaignColumns = `id, name, quota, per_user, validity_days, joined, end_date, status, started_at, stopped_at, created_by`
 
 func scanCampaign(row pgx.Row) (Campaign, error) {
 	var c Campaign
@@ -36,12 +36,12 @@ func (s *PostgresStore) CreateCampaign(ctx context.Context, in NewCampaign, by s
 	var created Campaign
 	var replaced *Campaign
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('kredi.kampanya'))`); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('credit.campaigns'))`); err != nil {
 			return fmt.Errorf("could not lock the campaigns: %w", err)
 		}
 		old, err := scanCampaign(tx.QueryRow(ctx,
-			`UPDATE kredi.kampanya SET durum = 'durduruldu', durdurma = $1
-			 WHERE durum = 'aktif' RETURNING `+campaignColumns, now))
+			`UPDATE credit.campaigns SET status = 'stopped', stopped_at = $1
+			 WHERE status = 'active' RETURNING `+campaignColumns, now))
 		switch {
 		case err == nil:
 			replaced = &old
@@ -50,8 +50,8 @@ func (s *PostgresStore) CreateCampaign(ctx context.Context, in NewCampaign, by s
 			return fmt.Errorf("could not stop the active campaign: %w", err)
 		}
 		created, err = scanCampaign(tx.QueryRow(ctx,
-			`INSERT INTO kredi.kampanya (ad, kota, kisi_basi, gecerlilik_gun, bitis_tarihi, durum, baslangic, olusturan)
-			 VALUES ($1, $2, $3, $4, $5::date, 'aktif', $6, $7) RETURNING `+campaignColumns,
+			`INSERT INTO credit.campaigns (name, quota, per_user, validity_days, end_date, status, started_at, created_by)
+			 VALUES ($1, $2, $3, $4, $5::date, 'active', $6, $7) RETURNING `+campaignColumns,
 			in.Name, in.Quota, in.PerUser, in.ValidDays, in.EndsAt, now, by))
 		if err != nil {
 			return fmt.Errorf("could not create the campaign: %w", err)
@@ -67,8 +67,8 @@ func (s *PostgresStore) CreateCampaign(ctx context.Context, in NewCampaign, by s
 // StopCampaign stops an active campaign; any other state is final.
 func (s *PostgresStore) StopCampaign(ctx context.Context, id int64, now time.Time) (Campaign, error) {
 	c, err := scanCampaign(s.pool.QueryRow(ctx,
-		`UPDATE kredi.kampanya SET durum = 'durduruldu', durdurma = $2
-		 WHERE id = $1 AND durum = 'aktif' RETURNING `+campaignColumns, id, now))
+		`UPDATE credit.campaigns SET status = 'stopped', stopped_at = $2
+		 WHERE id = $1 AND status = 'active' RETURNING `+campaignColumns, id, now))
 	if err == nil {
 		return c, nil
 	}
@@ -76,7 +76,7 @@ func (s *PostgresStore) StopCampaign(ctx context.Context, id int64, now time.Tim
 		return Campaign{}, fmt.Errorf("could not stop the campaign: %w", err)
 	}
 	var exists bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM kredi.kampanya WHERE id = $1)`, id).Scan(&exists); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM credit.campaigns WHERE id = $1)`, id).Scan(&exists); err != nil {
 		return Campaign{}, fmt.Errorf("could not read the campaign: %w", err)
 	}
 	if !exists {
@@ -89,7 +89,7 @@ func (s *PostgresStore) StopCampaign(ctx context.Context, id int64, now time.Tim
 func (s *PostgresStore) CampaignOverview(ctx context.Context, now time.Time) (CampaignOverview, error) {
 	var o CampaignOverview
 	rows, err := s.pool.Query(ctx,
-		`SELECT `+campaignColumns+` FROM kredi.kampanya ORDER BY id DESC`)
+		`SELECT `+campaignColumns+` FROM credit.campaigns ORDER BY id DESC`)
 	if err != nil {
 		return o, fmt.Errorf("could not list the campaigns: %w", err)
 	}
@@ -116,9 +116,9 @@ func (s *PostgresStore) CampaignOverview(ctx context.Context, now time.Time) (Ca
 	y, m, _ := now.In(istanbul).Date()
 	monthStart := time.Date(y, m, 1, 0, 0, 0, 0, istanbul)
 	if err := s.pool.QueryRow(ctx,
-		`SELECT count(*), coalesce(sum(k.kisi_basi), 0)
-		 FROM kredi.kampanya_katilim p JOIN kredi.kampanya k ON k.id = p.kampanya_id
-		 WHERE p.olusturuldu >= $1`, monthStart).Scan(&o.MonthPeople, &o.MonthCredits); err != nil {
+		`SELECT count(*), coalesce(sum(k.per_user), 0)
+		 FROM credit.campaign_participations p JOIN credit.campaigns k ON k.id = p.campaign_id
+		 WHERE p.created_at >= $1`, monthStart).Scan(&o.MonthPeople, &o.MonthCredits); err != nil {
 		return o, fmt.Errorf("could not sum the month: %w", err)
 	}
 	return o, nil
@@ -129,7 +129,7 @@ const recentParticipants = 20
 // CampaignDetail returns one campaign with distributed/used credits and the
 // latest participants.
 func (s *PostgresStore) CampaignDetail(ctx context.Context, id int64) (CampaignDetail, error) {
-	c, err := scanCampaign(s.pool.QueryRow(ctx, `SELECT `+campaignColumns+` FROM kredi.kampanya WHERE id = $1`, id))
+	c, err := scanCampaign(s.pool.QueryRow(ctx, `SELECT `+campaignColumns+` FROM credit.campaigns WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CampaignDetail{}, ErrCampaignNotFound
 	}
@@ -141,10 +141,10 @@ func (s *PostgresStore) CampaignDetail(ctx context.Context, id int64) (CampaignD
 	// Gift and expiry movements are not use.
 	if err := s.pool.QueryRow(ctx, `
 		SELECT coalesce(-sum(dh.delta), 0)::int
-		FROM kredi.dilim_hareket dh
-		JOIN kredi.dilim l ON l.id = dh.dilim_id
-		JOIN kredi.hareket m ON m.id = dh.hareket_id
-		WHERE l.kaynak = 'kampanya' AND l.ref LIKE $1 AND m.tur NOT IN ('kampanya', 'kampanya_sure')`,
+		FROM credit.lot_movements dh
+		JOIN credit.lots l ON l.id = dh.lot_id
+		JOIN credit.movements m ON m.id = dh.movement_id
+		WHERE l.source = 'campaign' AND l.ref LIKE $1 AND m.kind NOT IN ('campaign', 'campaign_expiry')`,
 		fmt.Sprintf("%d:%%", id)).Scan(&d.Used); err != nil {
 		return CampaignDetail{}, fmt.Errorf("could not sum the used credits: %w", err)
 	}
@@ -152,8 +152,8 @@ func (s *PostgresStore) CampaignDetail(ctx context.Context, id int64) (CampaignD
 		d.UsedPercent = min((d.Used*100+d.Distributed/2)/d.Distributed, 100)
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT kullanici_id::text, olusturuldu FROM kredi.kampanya_katilim
-		 WHERE kampanya_id = $1 AND kullanici_id IS NOT NULL ORDER BY olusturuldu DESC LIMIT $2`, id, recentParticipants)
+		`SELECT user_id::text, created_at FROM credit.campaign_participations
+		 WHERE campaign_id = $1 AND user_id IS NOT NULL ORDER BY created_at DESC LIMIT $2`, id, recentParticipants)
 	if err != nil {
 		return CampaignDetail{}, fmt.Errorf("could not list the participants: %w", err)
 	}
@@ -184,8 +184,8 @@ func (s *PostgresStore) JoinCampaign(ctx context.Context, j SignupJoin, now time
 			endsOn           *time.Time
 		)
 		err := tx.QueryRow(ctx,
-			`SELECT id, kota, kisi_basi, gecerlilik_gun, katilan, baslangic, bitis_tarihi
-			 FROM kredi.kampanya WHERE durum = 'aktif' FOR UPDATE`).
+			`SELECT id, quota, per_user, validity_days, joined, started_at, end_date
+			 FROM credit.campaigns WHERE status = 'active' FOR UPDATE`).
 			Scan(&id, &quota, &perUser, &validDays, &joinedCount, &startedAt, &endsOn)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -200,7 +200,7 @@ func (s *PostgresStore) JoinCampaign(ctx context.Context, j SignupJoin, now time
 			return nil // past its end day (Istanbul), the sweep has not run yet
 		}
 		tag, err := tx.Exec(ctx,
-			`INSERT INTO kredi.kampanya_katilim (kampanya_id, kullanici_id, eposta_karma, olusturuldu)
+			`INSERT INTO credit.campaign_participations (campaign_id, user_id, email_hash, created_at)
 			 VALUES ($1, $2::text::uuid, $3, $4) ON CONFLICT DO NOTHING`,
 			id, j.UserID, j.EmailHash, now)
 		if err != nil {
@@ -210,21 +210,21 @@ func (s *PostgresStore) JoinCampaign(ctx context.Context, j SignupJoin, now time
 			return nil // this user or e-mail already had its gift
 		}
 		if _, err := tx.Exec(ctx,
-			`UPDATE kredi.kampanya SET katilan = katilan + 1,
-			   durum = CASE WHEN katilan + 1 >= kota THEN 'kota_doldu' ELSE durum END
+			`UPDATE credit.campaigns SET joined = joined + 1,
+			   status = CASE WHEN joined + 1 >= quota THEN 'quota_full' ELSE status END
 			 WHERE id = $1`, id); err != nil {
 			return fmt.Errorf("could not count the participation: %w", err)
 		}
 		ref := fmt.Sprintf("%d:%s", id, j.UserID)
 		expires := now.AddDate(0, 0, validDays)
-		if _, err := grantTx(ctx, tx, j.UserID, turKampanya, ref, Grant{
+		if _, err := grantTx(ctx, tx, j.UserID, kindCampaign, ref, Grant{
 			Source: LotCampaign, Amount: perUser, ExpiresAt: &expires, CampaignID: &id,
 		}, now); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx,
-			`UPDATE kredi.kampanya_katilim SET dilim_id = (SELECT id FROM kredi.dilim WHERE kaynak = 'kampanya' AND ref = $2)
-			 WHERE kampanya_id = $1 AND kullanici_id = $3::text::uuid`, id, ref, j.UserID); err != nil {
+			`UPDATE credit.campaign_participations SET lot_id = (SELECT id FROM credit.lots WHERE source = 'campaign' AND ref = $2)
+			 WHERE campaign_id = $1 AND user_id = $3::text::uuid`, id, ref, j.UserID); err != nil {
 			return fmt.Errorf("could not link the lot: %w", err)
 		}
 		joined = true
@@ -236,8 +236,8 @@ func (s *PostgresStore) JoinCampaign(ctx context.Context, j SignupJoin, now time
 // EndCampaigns marks active campaigns past their end date as ended.
 func (s *PostgresStore) EndCampaigns(ctx context.Context, now time.Time) (int, error) {
 	tag, err := s.pool.Exec(ctx,
-		`UPDATE kredi.kampanya SET durum = 'bitti'
-		 WHERE durum = 'aktif' AND bitis_tarihi IS NOT NULL AND bitis_tarihi < $1::date`, istanbulDay(now))
+		`UPDATE credit.campaigns SET status = 'ended'
+		 WHERE status = 'active' AND end_date IS NOT NULL AND end_date < $1::date`, istanbulDay(now))
 	if err != nil {
 		return 0, err
 	}
@@ -249,11 +249,11 @@ func (s *PostgresStore) EndCampaigns(ctx context.Context, now time.Time) (int, e
 func (s *PostgresStore) MissingGifts(ctx context.Context, since, now time.Time, limit int) ([]SignupJoin, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT u.id::text, u.email, u.created_at
-		FROM kredi.kampanya k
-		JOIN users u ON u.created_at >= k.baslangic AND u.created_at >= $1
-		WHERE k.durum = 'aktif' AND k.katilan < k.kota
-		  AND (k.bitis_tarihi IS NULL OR k.bitis_tarihi >= $2::date)
-		  AND NOT EXISTS (SELECT 1 FROM kredi.kampanya_katilim p WHERE p.kullanici_id = u.id)
+		FROM credit.campaigns k
+		JOIN users u ON u.created_at >= k.started_at AND u.created_at >= $1
+		WHERE k.status = 'active' AND k.joined < k.quota
+		  AND (k.end_date IS NULL OR k.end_date >= $2::date)
+		  AND NOT EXISTS (SELECT 1 FROM credit.campaign_participations p WHERE p.user_id = u.id)
 		ORDER BY u.created_at LIMIT $3`, since, istanbulDay(now), limit)
 	if err != nil {
 		return nil, err

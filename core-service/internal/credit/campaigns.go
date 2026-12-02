@@ -24,33 +24,17 @@ var (
 	ErrCampaignInvalid = errors.New("credit: campaign invalid")
 )
 
-// CampaignStatus is the state of a campaign. The values are the DB values;
-// JSON gives the wire name.
+// CampaignStatus is the state of a campaign. The values are the DB values
+// and the wire names: active, quota_full, ended, stopped.
 type CampaignStatus string
 
-// Campaign statuses (kredi.kampanya.durum).
+// Campaign statuses (credit.campaigns.status).
 const (
-	CampaignActive    CampaignStatus = "aktif"
-	CampaignQuotaFull CampaignStatus = "kota_doldu"
-	CampaignEnded     CampaignStatus = "bitti"
-	CampaignStopped   CampaignStatus = "durduruldu"
+	CampaignActive    CampaignStatus = "active"
+	CampaignQuotaFull CampaignStatus = "quota_full"
+	CampaignEnded     CampaignStatus = "ended"
+	CampaignStopped   CampaignStatus = "stopped"
 )
-
-// JSON is the API name: active, quota_full, ended, stopped.
-func (s CampaignStatus) JSON() string {
-	switch s {
-	case CampaignActive:
-		return "active"
-	case CampaignQuotaFull:
-		return "quota_full"
-	case CampaignEnded:
-		return "ended"
-	case CampaignStopped:
-		return "stopped"
-	default:
-		return string(s)
-	}
-}
 
 // Campaign is one signup-gift campaign.
 type Campaign struct {

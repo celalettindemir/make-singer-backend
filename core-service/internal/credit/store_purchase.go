@@ -11,22 +11,22 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Purchase record statuses (kredi.satin_alma.durum).
+// Purchase record statuses (credit.purchases.status).
 const (
 	// purchaseProcessing: an owner is set, the credit is being written.
-	purchaseProcessing = "isleniyor"
+	purchaseProcessing = "processing"
 	// purchaseCredited: the credit was written to the owner.
-	purchaseCredited = "kredilendi"
+	purchaseCredited = "credited"
 	// purchaseOwnerless: recorded without an owner; no credit yet (6-G15).
-	purchaseOwnerless = "sahipsiz"
+	purchaseOwnerless = "orphaned"
 	// purchaseRecorded: an owned subscription transaction that gave no
 	// credit (expired, grace, billing issue).
-	purchaseRecorded = "kaydedildi"
+	purchaseRecorded = "recorded"
 	// purchaseRefunded: the store refunded or revoked it. Terminal.
-	purchaseRefunded = "iade"
+	purchaseRefunded = "refunded"
 )
 
-// PurchaseRecord is one audit row of kredi.satin_alma.
+// PurchaseRecord is one audit row of credit.purchases.
 type PurchaseRecord struct {
 	Store   string
 	OrderID string
@@ -58,7 +58,7 @@ var _ PurchaseStore = (*PostgresStore)(nil)
 // AccountByStoreToken returns the living account holding token, or nil.
 func (s *PostgresStore) AccountByStoreToken(ctx context.Context, token uuid.UUID) (*Account, error) {
 	a, err := scanAccount(s.pool.QueryRow(ctx,
-		`SELECT `+accountColumns+` FROM kredi.hesap WHERE magaza_token = $1`, token))
+		`SELECT `+accountColumns+` FROM credit.accounts WHERE store_token = $1`, token))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -74,7 +74,7 @@ func (s *PostgresStore) SubscriptionByOriginal(ctx context.Context, store, origi
 	var periodEnd *time.Time
 	err := s.pool.QueryRow(ctx, `
 		SELECT `+subscriptionColumns+`
-		FROM kredi.abonelik WHERE magaza = $1 AND orijinal_islem_id = $2`, store, originalID).
+		FROM credit.subscriptions WHERE store = $1 AND original_transaction_id = $2`, store, originalID).
 		Scan(&sub.Store, &sub.OriginalID, &sub.UserID, &sub.Product, &sub.Status, &periodEnd,
 			&sub.AutoRenew, &sub.NextRefill, &sub.RefillAnchor, &sub.RefillCount, &sub.Env, &sub.NextProduct, &sub.GraceEnd)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -98,21 +98,21 @@ func (s *PostgresStore) UpsertSubscription(ctx context.Context, sub Subscription
 		periodEnd = &sub.PeriodEnd
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO kredi.abonelik (kullanici_id, magaza, orijinal_islem_id, urun, durum, donem_sonu,
-		                            otomatik_yenile, sonraki_dolum, dolum_capasi, dolum_sayisi, ortam, sonraki_urun, ek_sure_bitis)
+		INSERT INTO credit.subscriptions (user_id, store, original_transaction_id, product, status, period_end,
+		                            auto_renew, next_refill, refill_anchor, refill_count, environment, next_product, grace_end)
 		VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT (magaza, orijinal_islem_id) DO UPDATE SET
-			kullanici_id    = COALESCE(kredi.abonelik.kullanici_id, EXCLUDED.kullanici_id),
-			urun            = EXCLUDED.urun,
-			durum           = EXCLUDED.durum,
-			donem_sonu      = EXCLUDED.donem_sonu,
-			otomatik_yenile = EXCLUDED.otomatik_yenile,
-			sonraki_dolum   = EXCLUDED.sonraki_dolum,
-			dolum_capasi    = EXCLUDED.dolum_capasi,
-			dolum_sayisi    = EXCLUDED.dolum_sayisi,
-			ortam           = EXCLUDED.ortam,
-			sonraki_urun    = EXCLUDED.sonraki_urun,
-			ek_sure_bitis   = EXCLUDED.ek_sure_bitis`,
+		ON CONFLICT (store, original_transaction_id) DO UPDATE SET
+			user_id    = COALESCE(credit.subscriptions.user_id, EXCLUDED.user_id),
+			product            = EXCLUDED.product,
+			status           = EXCLUDED.status,
+			period_end      = EXCLUDED.period_end,
+			auto_renew = EXCLUDED.auto_renew,
+			next_refill   = EXCLUDED.next_refill,
+			refill_anchor    = EXCLUDED.refill_anchor,
+			refill_count    = EXCLUDED.refill_count,
+			environment           = EXCLUDED.environment,
+			next_product    = EXCLUDED.next_product,
+			grace_end   = EXCLUDED.grace_end`,
 		sub.UserID, sub.Store, sub.OriginalID, sub.Product, sub.Status, periodEnd,
 		sub.AutoRenew, sub.NextRefill, sub.RefillAnchor, sub.RefillCount, sub.Env, sub.NextProduct, sub.GraceEnd)
 	if err != nil {
@@ -131,16 +131,16 @@ func (s *PostgresStore) RecordPurchase(ctx context.Context, r PurchaseRecord) (b
 	}
 	var inserted bool
 	err := s.pool.QueryRow(ctx, `
-		INSERT INTO kredi.satin_alma (magaza, islem_id, kullanici_id, urun, kredi, durum, ortam, ham_yuk)
+		INSERT INTO credit.purchases (store, transaction_id, user_id, product, credits, status, environment, raw_payload)
 		VALUES ($1, $2, $3::text::uuid, $4, $5, $6, $7, $8::jsonb)
-		ON CONFLICT (magaza, islem_id) DO UPDATE SET
-			kullanici_id = COALESCE(kredi.satin_alma.kullanici_id, EXCLUDED.kullanici_id),
-			durum = CASE
-				WHEN kredi.satin_alma.durum = 'iade' THEN 'iade'
-				WHEN kredi.satin_alma.durum = 'kredilendi' AND EXCLUDED.durum <> 'iade' THEN 'kredilendi'
-				ELSE EXCLUDED.durum END,
-			ortam = EXCLUDED.ortam,
-			ham_yuk = COALESCE(EXCLUDED.ham_yuk, kredi.satin_alma.ham_yuk)
+		ON CONFLICT (store, transaction_id) DO UPDATE SET
+			user_id = COALESCE(credit.purchases.user_id, EXCLUDED.user_id),
+			status = CASE
+				WHEN credit.purchases.status = 'refunded' THEN 'refunded'
+				WHEN credit.purchases.status = 'credited' AND EXCLUDED.status <> 'refunded' THEN 'credited'
+				ELSE EXCLUDED.status END,
+			environment = EXCLUDED.environment,
+			raw_payload = COALESCE(EXCLUDED.raw_payload, credit.purchases.raw_payload)
 		RETURNING xmax = 0`,
 		r.Store, r.OrderID, r.UserID, r.Product, r.Credits, r.Status, r.Env, raw).Scan(&inserted)
 	if err != nil {
@@ -155,8 +155,8 @@ func (s *PostgresStore) PurchaseByOrder(ctx context.Context, store, id string) (
 	var r PurchaseRecord
 	var raw []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT magaza, islem_id, kullanici_id::text, urun, kredi, durum, ortam, ham_yuk
-		FROM kredi.satin_alma WHERE magaza = $1 AND islem_id = $2`, store, id).
+		SELECT store, transaction_id, user_id::text, product, credits, status, environment, raw_payload
+		FROM credit.purchases WHERE store = $1 AND transaction_id = $2`, store, id).
 		Scan(&r.Store, &r.OrderID, &r.UserID, &r.Product, &r.Credits, &r.Status, &r.Env, &raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -168,11 +168,11 @@ func (s *PostgresStore) PurchaseByOrder(ctx context.Context, store, id string) (
 	return &r, nil
 }
 
-const subscriptionColumns = `magaza, orijinal_islem_id, kullanici_id::text, urun, durum, donem_sonu,
-	otomatik_yenile, sonraki_dolum, dolum_capasi, dolum_sayisi, ortam, sonraki_urun, ek_sure_bitis`
+const subscriptionColumns = `store, original_transaction_id, user_id::text, product, status, period_end,
+	auto_renew, next_refill, refill_anchor, refill_count, environment, next_product, grace_end`
 
 func (s *PostgresStore) querySubscriptions(ctx context.Context, where string, args ...any) ([]Subscription, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+subscriptionColumns+` FROM kredi.abonelik WHERE `+where, args...)
+	rows, err := s.pool.Query(ctx, `SELECT `+subscriptionColumns+` FROM credit.subscriptions WHERE `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("could not list subscriptions: %w", err)
 	}
@@ -201,10 +201,10 @@ func (s *PostgresStore) querySubscriptions(ctx context.Context, where string, ar
 // limit rows are returned, oldest due first.
 func (s *PostgresStore) DueRefills(ctx context.Context, now time.Time, limit int) ([]Subscription, error) {
 	return s.querySubscriptions(ctx, `
-		durum = 'aktif' AND urun LIKE '%.yearly' AND kullanici_id IS NOT NULL
-		AND dolum_capasi IS NOT NULL AND sonraki_dolum <= $1
-		AND (donem_sonu IS NULL OR ($1 < donem_sonu AND sonraki_dolum < donem_sonu))
-		ORDER BY sonraki_dolum LIMIT $2`, now, limit)
+		status = 'active' AND product LIKE '%.yearly' AND user_id IS NOT NULL
+		AND refill_anchor IS NOT NULL AND next_refill <= $1
+		AND (period_end IS NULL OR ($1 < period_end AND next_refill < period_end))
+		ORDER BY next_refill LIMIT $2`, now, limit)
 }
 
 // RefillStep takes one refill step in a single transaction: it locks the
@@ -227,8 +227,8 @@ func (s *PostgresStore) RefillStep(ctx context.Context, sub Subscription, now ti
 		var count int
 		var due, periodEnd *time.Time
 		err = tx.QueryRow(ctx, `
-			SELECT durum, dolum_sayisi, sonraki_dolum, donem_sonu FROM kredi.abonelik
-			WHERE magaza = $1 AND orijinal_islem_id = $2 AND kullanici_id = $3::text::uuid FOR UPDATE`,
+			SELECT status, refill_count, next_refill, period_end FROM credit.subscriptions
+			WHERE store = $1 AND original_transaction_id = $2 AND user_id = $3::text::uuid FOR UPDATE`,
 			sub.Store, sub.OriginalID, *sub.UserID).Scan(&status, &count, &due, &periodEnd)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -251,13 +251,13 @@ func (s *PostgresStore) RefillStep(ctx context.Context, sub Subscription, now ti
 		if next.Before(lotEnd) {
 			lotEnd = next
 		}
-		if _, err := grantTx(ctx, tx, *sub.UserID, turPlanDolum, ref,
+		if _, err := grantTx(ctx, tx, *sub.UserID, kindPlanRefill, ref,
 			Grant{Source: LotPlan, Amount: amount, ExpiresAt: &lotEnd, Tier: tier}, now); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-			UPDATE kredi.abonelik SET dolum_sayisi = dolum_sayisi + 1, sonraki_dolum = $3
-			WHERE magaza = $1 AND orijinal_islem_id = $2`, sub.Store, sub.OriginalID, next); err != nil {
+			UPDATE credit.subscriptions SET refill_count = refill_count + 1, next_refill = $3
+			WHERE store = $1 AND original_transaction_id = $2`, sub.Store, sub.OriginalID, next); err != nil {
 			return fmt.Errorf("could not advance the refill: %w", err)
 		}
 		taken = true
@@ -274,13 +274,13 @@ func (s *PostgresStore) GrantPlan(ctx context.Context, userID, ref string, amoun
 		if _, err := lockAccount(ctx, tx, userID, true); err != nil {
 			return fmt.Errorf("could not lock the credit account: %w", err)
 		}
-		if done, err := movementDone(ctx, tx, userID, turPlanDolum, ref); err != nil || done {
+		if done, err := movementDone(ctx, tx, userID, kindPlanRefill, ref); err != nil || done {
 			return err
 		}
 		if err := endLivePlan(ctx, tx, userID, ref, now); err != nil {
 			return err
 		}
-		_, err := grantTx(ctx, tx, userID, turPlanDolum, ref,
+		_, err := grantTx(ctx, tx, userID, kindPlanRefill, ref,
 			Grant{Source: LotPlan, Amount: amount, ExpiresAt: &end, Tier: tier}, now)
 		return err
 	})
@@ -291,12 +291,12 @@ func (s *PostgresStore) GrantPlan(ctx context.Context, userID, ref string, amoun
 // limit rows.
 func (s *PostgresStore) OverdueSubscriptions(ctx context.Context, before time.Time, limit int) ([]Subscription, error) {
 	return s.querySubscriptions(ctx, `
-		durum NOT IN ('bitti', 'iade') AND donem_sonu < $1 ORDER BY donem_sonu LIMIT $2`, before, limit)
+		status NOT IN ('expired', 'refunded') AND period_end < $1 ORDER BY period_end LIMIT $2`, before, limit)
 }
 
 // PruneActions deletes spend-action rows created before the given time.
 func (s *PostgresStore) PruneActions(ctx context.Context, before time.Time) (int64, error) {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM kredi.eylem WHERE olusturuldu < $1`, before)
+	tag, err := s.pool.Exec(ctx, `DELETE FROM credit.actions WHERE created_at < $1`, before)
 	if err != nil {
 		return 0, fmt.Errorf("could not prune actions: %w", err)
 	}

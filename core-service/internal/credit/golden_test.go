@@ -21,12 +21,12 @@ func TestCreditsAPI_JSONUnchanged(t *testing.T) {
 	const user = "11111111-1111-4111-8111-111111111111"
 	soon := at(time.Hour)
 
-	grant(t, s, user, "plan_dolum", "golden-plan", LotPlan, 300, at(30*day))
-	grant(t, s, user, "paket", "golden-pack", LotPack, 100, nil)
-	grant(t, s, user, "kampanya", "golden-campaign", LotCampaign, 20, at(14*day))
-	grant(t, s, user, "kampanya", "golden-campaign-short", LotCampaign, 7, soon)
-	grant(t, s, user, "plan_dolum", "golden-plan-short", LotPlan, 9, soon)
-	grant(t, s, user, "yonetici", "golden-admin", LotAdmin, 15, at(60*day))
+	grant(t, s, user, "plan_refill", "golden-plan", LotPlan, 300, at(30*day))
+	grant(t, s, user, "pack", "golden-pack", LotPack, 100, nil)
+	grant(t, s, user, "campaign", "golden-campaign", LotCampaign, 20, at(14*day))
+	grant(t, s, user, "campaign", "golden-campaign-short", LotCampaign, 7, soon)
+	grant(t, s, user, "plan_refill", "golden-plan-short", LotPlan, 9, soon)
+	grant(t, s, user, "admin", "golden-admin", LotAdmin, 15, at(60*day))
 
 	if _, err := s.ExpireLots(ctx, lotNow.Add(2*time.Hour), 50); err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestCreditsAPI_JSONUnchanged(t *testing.T) {
 	if _, err := s.Debit(ctx, user, "render", "golden-render-2", 32, Meta{Reason: "render_focus", ProjectID: "33333333-3333-4333-8333-333333333333"}, lotNow); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Refund(ctx, user, "render", "render_iade", "golden-render-2", lotNow, 168*time.Hour); err != nil {
+	if _, _, err := s.Refund(ctx, user, "render", "render_refund", "golden-render-2", lotNow, 168*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ClawBackPack(ctx, user, "golden-pack", "golden-pack-refund", 10, lotNow); err != nil {
@@ -52,7 +52,7 @@ func TestCreditsAPI_JSONUnchanged(t *testing.T) {
 	userID := user
 	next := "pro.monthly"
 	if err := s.UpsertSubscription(ctx, Subscription{
-		Store: "apple", OriginalID: "golden-orig", UserID: &userID, Product: "plus.monthly", Status: "aktif",
+		Store: "apple", OriginalID: "golden-orig", UserID: &userID, Product: "plus.monthly", Status: "active",
 		PeriodEnd: *at(20 * day), AutoRenew: true, Env: "production", NextProduct: &next,
 	}); err != nil {
 		t.Fatal(err)

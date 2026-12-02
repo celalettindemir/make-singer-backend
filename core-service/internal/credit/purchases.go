@@ -35,22 +35,22 @@ const (
 	PurchaseRecorded = "recorded"
 )
 
-// Store names (kredi.abonelik.magaza, kredi.satin_alma.magaza, ref prefix).
+// Store names (credit.subscriptions.store, credit.purchases.store, ref prefix).
 const (
 	storeApple  = "apple"
 	storeGoogle = "google"
 )
 
-// Subscription statuses (kredi.abonelik.durum).
+// Subscription statuses (credit.subscriptions.status).
 const (
-	subActive       = "aktif"
-	subBillingIssue = "odeme_sorunu"
-	subGrace        = "ek_sure"
-	subExpired      = "bitti"
-	subRefunded     = "iade"
+	subActive       = "active"
+	subBillingIssue = "billing_issue"
+	subGrace        = "grace"
+	subExpired      = "expired"
+	subRefunded     = "refunded"
 )
 
-// Environments (ortam).
+// Environments (environment).
 const (
 	envProduction = "production"
 	envSandbox    = "sandbox"
@@ -63,7 +63,7 @@ const (
 	productProMonthly  = "pro.monthly"
 	productProYearly   = "pro.yearly"
 	periodYearly       = "yearly"
-	turPaket           = "paket"
+	kindPack           = "pack"
 )
 
 // subscriptionProducts maps the four internal subscription ids to their tier
@@ -271,7 +271,7 @@ func (p *Purchases) applyPack(ctx context.Context, pk pack, submitter string) (s
 	if rec.Status == purchaseRefunded {
 		return PurchaseRecorded, nil
 	}
-	if _, err := p.store.Grant(ctx, owner, turPaket, pk.store+":"+pk.orderID,
+	if _, err := p.store.Grant(ctx, owner, kindPack, pk.store+":"+pk.orderID,
 		Grant{Source: LotPack, Amount: credits}, p.now()); err != nil {
 		return "", err
 	}
@@ -487,7 +487,7 @@ func (p *Purchases) applySubscription(ctx context.Context, f subFacts, submitter
 		}
 	case (f.status == subExpired || f.status == subRefunded) && cur != nil && live(cur.Status):
 		ref := f.store + ":" + f.originalID + ":" + strconv.FormatInt(f.periodEnd.Unix(), 10)
-		if _, err := p.store.EndPlanLots(ctx, owner, turPlanBitis, ref, p.now()); err != nil {
+		if _, err := p.store.EndPlanLots(ctx, owner, kindPlanExpiry, ref, p.now()); err != nil {
 			return "", "", err
 		}
 	}

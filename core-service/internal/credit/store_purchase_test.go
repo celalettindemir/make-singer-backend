@@ -28,16 +28,16 @@ func TestStore_UpsertSubscriptionKeepsOwner(t *testing.T) {
 	s, u := newStore(t)
 	ctx := context.Background()
 	end := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
-	sub := Subscription{Store: "apple", OriginalID: "o1", UserID: &u, Product: "pro.monthly", Status: "aktif", PeriodEnd: end, AutoRenew: true, Env: "production"}
+	sub := Subscription{Store: "apple", OriginalID: "o1", UserID: &u, Product: "pro.monthly", Status: "active", PeriodEnd: end, AutoRenew: true, Env: "production"}
 	if err := s.UpsertSubscription(ctx, sub); err != nil {
 		t.Fatal(err)
 	}
-	sub.UserID, sub.Status = nil, "bitti"
+	sub.UserID, sub.Status = nil, "expired"
 	if err := s.UpsertSubscription(ctx, sub); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.SubscriptionByOriginal(ctx, "apple", "o1")
-	if err != nil || got == nil || got.UserID == nil || *got.UserID != u || got.Status != "bitti" || !got.PeriodEnd.Equal(end) {
+	if err != nil || got == nil || got.UserID == nil || *got.UserID != u || got.Status != "expired" || !got.PeriodEnd.Equal(end) {
 		t.Fatalf("got %+v %v", got, err)
 	}
 	if got, err := s.SubscriptionByOriginal(ctx, "google", "o1"); err != nil || got != nil {
