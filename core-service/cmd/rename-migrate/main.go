@@ -4,7 +4,8 @@
 //
 //	rename-migrate check-queues          refuse (exit 2) while a legacy asynq queue holds tasks
 //	rename-migrate redis [--reverse]     move the durable Redis keys to the new prefixes (or back)
-//	rename-migrate r2                    move Discover publication objects sosyal/ -> social/
+//	rename-migrate r2                    copy Discover publication objects sosyal/ -> social/ and update the rows (deletes nothing)
+//	rename-migrate r2 --delete-old       afterwards, delete old objects whose verified social/ copy exists
 //
 // Every subcommand is idempotent and safe to re-run after a partial failure;
 // --dry-run changes nothing. It reads the same environment as the server.
@@ -18,6 +19,8 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,7 +38,7 @@ const (
 	exitQueuesNotEmpty = 2
 )
 
-const usage = "usage: rename-migrate <check-queues|redis|r2> [--dry-run] [--reverse (redis only)]"
+const usage = "usage: rename-migrate <check-queues|redis|r2> [--dry-run] [--reverse (redis only)] [--delete-old (r2 only)]"
 
 // Storage is the minimal object store the r2 subcommand needs.
 type Storage interface {
@@ -66,7 +69,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to load config: %v", err)
 	}
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	d := &deps{}
 	redisOpt := asynq.RedisClientOpt{Addr: cfg.Redis.Addr, Password: cfg.Redis.Password, DB: cfg.Redis.DB}
 	switch cmd {
@@ -91,7 +95,9 @@ func main() {
 		}
 		defer d.pool.Close()
 	}
-	os.Exit(run(ctx, os.Args[1:], d, os.Stdout))
+	code := run(ctx, os.Args[1:], d, os.Stdout)
+	stop()
+	os.Exit(code)
 }
 
 // run executes one subcommand and returns the process exit code.
@@ -104,12 +110,18 @@ func run(ctx context.Context, args []string, d *deps, out io.Writer) int {
 	fs.SetOutput(out)
 	dryRun := fs.Bool("dry-run", false, "report what would change, change nothing")
 	reverse := fs.Bool("reverse", false, "redis only: move keys back to the legacy prefixes (rollback)")
+	deleteOld := fs.Bool("delete-old", false, "r2 only: delete old sosyal/ objects whose social/ copy is verified (run after the window is confirmed)")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
 		fmt.Fprintln(out, usage)
 		return exitFailure
 	}
 	if *reverse && args[0] != "redis" {
 		fmt.Fprintln(out, "--reverse applies to the redis subcommand only")
+		return exitFailure
+	}
+
+	if *deleteOld && args[0] != "r2" {
+		fmt.Fprintln(out, "--delete-old applies to the r2 subcommand only")
 		return exitFailure
 	}
 
@@ -124,10 +136,10 @@ func run(ctx context.Context, args []string, d *deps, out io.Writer) int {
 	case "redis":
 		err = migrateRedis(ctx, d.rdb, *reverse, *dryRun, out)
 	case "r2":
-		var failed int
-		failed, err = migrateR2(ctx, d.pool, d.storage, *dryRun, out)
-		if err == nil && failed > 0 {
-			err = fmt.Errorf("%d publication(s) could not be migrated, re-run after fixing", failed)
+		var res r2Result
+		res, err = migrateR2(ctx, d.pool, d.storage, *dryRun, *deleteOld, out)
+		if err == nil && (res.failed > 0 || res.legacyLeft > 0) {
+			err = fmt.Errorf("%d publication(s) failed and %d remain on sosyal/; fix and re-run", res.failed, res.legacyLeft)
 		}
 	default:
 		fmt.Fprintln(out, usage)

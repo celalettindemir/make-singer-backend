@@ -41,6 +41,9 @@ func checkQueues(in *asynq.Inspector, out io.Writer) (bool, error) {
 		if total > 0 {
 			empty = false
 		}
+		if info.Archived > 0 || info.Aggregating > 0 {
+			fmt.Fprintf(out, "WARNING: queue %s also holds archived=%d aggregating=%d (not blocking)\n", q, info.Archived, info.Aggregating)
+		}
 	}
 	if !empty {
 		fmt.Fprintln(out, "REFUSED: legacy queues still hold tasks; let them drain or re-enqueue them under the new task types")
@@ -61,9 +64,9 @@ func migrateRedis(ctx context.Context, rdb *redis.Client, reverse, dryRun bool, 
 			pairs = append(pairs, [2]string{legacy, current})
 		}
 	}
+	failures := 0
 	sort.Slice(pairs, func(i, j int) bool { return pairs[i][0] < pairs[j][0] })
 
-	var failures int
 	for _, p := range pairs {
 		from, to := p[0], p[1]
 		var keys []string
@@ -78,7 +81,13 @@ func migrateRedis(ctx context.Context, rdb *redis.Client, reverse, dryRun bool, 
 		for _, k := range keys {
 			dst := to + strings.TrimPrefix(k, from)
 			if dryRun {
-				moved++
+				if n, err := rdb.Exists(ctx, dst).Result(); err != nil {
+					return fmt.Errorf("exists %s: %w", dst, err)
+				} else if n > 0 {
+					conflicts++
+				} else {
+					moved++
+				}
 				continue
 			}
 			ok, err := rdb.RenameNX(ctx, k, dst).Result()
@@ -91,14 +100,14 @@ func migrateRedis(ctx context.Context, rdb *redis.Client, reverse, dryRun bool, 
 				moved++
 			default:
 				conflicts++
-				failures++
 			}
 		}
 		verb := "moved"
 		if dryRun {
 			verb = "would move"
 		}
-		fmt.Fprintf(out, "%s* -> %s*: %s %d, destination already existed %d\n", from, to, verb, moved, conflicts)
+		fmt.Fprintf(out, "%s* -> %s*: %s %d, destination already exists %d\n", from, to, verb, moved, conflicts)
+		failures += conflicts
 	}
 	if failures > 0 {
 		fmt.Fprintf(out, "WARNING: %d key(s) left in place because the destination already exists\n", failures)

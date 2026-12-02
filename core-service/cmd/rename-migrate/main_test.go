@@ -108,6 +108,11 @@ func TestRenameMigrate_RedisDoesNotOverwrite(t *testing.T) {
 	rdb.Set(ctx, "kimlik:at:x", "old", 0)
 	rdb.Set(ctx, "auth:at:x", "new", 0)
 	var out bytes.Buffer
+	run(ctx, []string{"redis", "--dry-run"}, &deps{rdb: rdb}, &out)
+	if !strings.Contains(out.String(), "would move 0, destination already exists 1") {
+		t.Errorf("dry-run must report the conflict separately:\n%s", out.String())
+	}
+	out.Reset()
 	run(ctx, []string{"redis"}, &deps{rdb: rdb}, &out)
 	if rdb.Get(ctx, "auth:at:x").Val() != "new" || rdb.Get(ctx, "kimlik:at:x").Val() != "old" {
 		t.Errorf("existing destination was overwritten:\n%s", out.String())
@@ -152,6 +157,13 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	if err := social.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
+	// Other packages share this database and never write sosyal/ keys; rows
+	// of earlier runs of these tests are removed so a run only sees its own.
+	purge := func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM social.publications WHERE title = 'rename-migrate-test' OR master_key LIKE 'sosyal/%'`)
+	}
+	purge()
+	t.Cleanup(purge)
 	return pool
 }
 
@@ -172,7 +184,7 @@ func insertPub(t *testing.T, pool *pgxpool.Pool, id, slug, master, preview strin
 		INSERT INTO social.publications (id, slug, owner_id, title, genre, bpm, key_tonic, key_mode, duration_sec,
 			visibility, backing_enabled, comments_enabled, lyrics, structure, stem_list, preparation,
 			master_key, preview_key, status)
-		VALUES ($1,$2,$3,'t','pop',120,'A','minor',60,'public',true,true,'{}','[]',$4::jsonb,'{}',$5,$6,'published')`,
+		VALUES ($1,$2,$3,'rename-migrate-test','pop',120,'A','minor',60,'public',true,true,'{}','[]',$4::jsonb,'{}',$5,$6,'published')`,
 		id, slug, uuid.NewString(), stems, m, p)
 	if err != nil {
 		t.Fatal(err)
@@ -223,6 +235,16 @@ func TestRenameMigrate_R2(t *testing.T) {
 		t.Fatal("dry-run changed the row")
 	}
 
+	// --delete-old before the migration: the row is still on sosyal/, so
+	// nothing may be deleted.
+	out.Reset()
+	if code := run(ctx, []string{"r2", "--delete-old"}, &deps{pool: pool, storage: st}, &out); code != exitFailure {
+		t.Fatalf("delete-old on a legacy row: exit %d, want 1\n%s", code, out.String())
+	}
+	if len(st.deleted) != 0 {
+		t.Fatalf("delete-old deleted %v from a row still on sosyal/", st.deleted)
+	}
+
 	out.Reset()
 	if code := run(ctx, []string{"r2"}, &deps{pool: pool, storage: st}, &out); code != exitOK {
 		t.Fatalf("exit %d\n%s", code, out.String())
@@ -239,19 +261,46 @@ func TestRenameMigrate_R2(t *testing.T) {
 			t.Errorf("%s size = %d, want %d", k, st.objs[k], want)
 		}
 	}
-	for k := range st.objs {
-		if strings.HasPrefix(k, "sosyal/") {
-			t.Errorf("old object %s still present", k)
+	oldKeys := []string{"sosyal/" + id + "/master.wav", "sosyal/" + id + "/onizleme.mp3", "sosyal/" + id + "/stems/s1.mp3"}
+	for _, k := range oldKeys {
+		if _, ok := st.objs[k]; !ok {
+			t.Errorf("r2 must keep the old object %s", k)
 		}
 	}
-
-	copies, dels := st.copyCalls, len(st.deleted)
-	out.Reset()
-	if code := run(ctx, []string{"r2"}, &deps{pool: pool, storage: st}, &out); code != exitOK {
-		t.Fatalf("second run exit %d\n%s", code, out.String())
+	if len(st.deleted) != 0 {
+		t.Fatalf("r2 deleted %v", st.deleted)
 	}
-	if st.copyCalls != copies || len(st.deleted) != dels {
-		t.Errorf("second run changed storage:\n%s", out.String())
+
+	copies := st.copyCalls
+	out.Reset()
+	if code := run(ctx, []string{"r2"}, &deps{pool: pool, storage: st}, &out); code != exitOK || st.copyCalls != copies {
+		t.Fatalf("second run: exit %d, copies %d->%d\n%s", code, copies, st.copyCalls, out.String())
+	}
+
+	// delete-old: dry-run first, then for real, then idempotent.
+	out.Reset()
+	if code := run(ctx, []string{"r2", "--delete-old", "--dry-run"}, &deps{pool: pool, storage: st}, &out); code != exitOK || len(st.deleted) != 0 {
+		t.Fatalf("delete-old dry-run: exit %d, deleted %v\n%s", code, st.deleted, out.String())
+	}
+	if !strings.Contains(out.String(), "would delete 3 old object(s)") {
+		t.Errorf("dry-run count:\n%s", out.String())
+	}
+	out.Reset()
+	if code := run(ctx, []string{"r2", "--delete-old"}, &deps{pool: pool, storage: st}, &out); code != exitOK {
+		t.Fatalf("delete-old exit %d\n%s", code, out.String())
+	}
+	for _, k := range oldKeys {
+		if _, ok := st.objs[k]; ok {
+			t.Errorf("old object %s still present after --delete-old", k)
+		}
+	}
+	if st.objs["social/"+id+"/master.wav"] != 1000 {
+		t.Error("new object lost")
+	}
+	dels := len(st.deleted)
+	out.Reset()
+	if code := run(ctx, []string{"r2", "--delete-old"}, &deps{pool: pool, storage: st}, &out); code != exitOK || len(st.deleted) != dels {
+		t.Errorf("second delete-old not idempotent: exit %d\n%s", code, out.String())
 	}
 }
 
@@ -278,12 +327,24 @@ func TestRenameMigrate_R2ResumesAfterCrashAndSkipsMissing(t *testing.T) {
 		"social/" + half + "/master.wav":   30,
 	}}
 	var out bytes.Buffer
-	if code := run(ctx, []string{"r2"}, &deps{pool: pool, storage: st}, &out); code != exitOK {
-		t.Fatalf("exit %d\n%s", code, out.String())
+	// The missing object leaves a row on sosyal/: reported, exit 1.
+	if code := run(ctx, []string{"r2"}, &deps{pool: pool, storage: st}, &out); code != exitFailure {
+		t.Fatalf("exit %d, want 1\n%s", code, out.String())
 	}
+	if !strings.Contains(out.String(), "WARNING: 1 publication(s) remain on sosyal/") {
+		t.Errorf("no summary warning:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "is missing in R2, skipped") {
+		t.Errorf("missing object not reported:\n%s", out.String())
+	}
+	if len(st.deleted) != 0 {
+		t.Fatalf("r2 deleted %v", st.deleted)
+	}
+	out.Reset()
+	run(ctx, []string{"r2", "--delete-old"}, &deps{pool: pool, storage: st}, &out)
 	for _, k := range []string{"sosyal/" + done + "/master.wav", "sosyal/" + done + "/onizleme.mp3", "sosyal/" + half + "/master.wav"} {
 		if _, ok := st.objs[k]; ok {
-			t.Errorf("%s should be deleted", k)
+			t.Errorf("%s should be deleted by --delete-old", k)
 		}
 	}
 	if m, _, _ := readPub(t, pool, half); m != "social/"+half+"/master.wav" {
@@ -291,9 +352,6 @@ func TestRenameMigrate_R2ResumesAfterCrashAndSkipsMissing(t *testing.T) {
 	}
 	if m, _, _ := readPub(t, pool, gone); m != "sosyal/"+gone+"/master.wav" {
 		t.Errorf("row with missing object was changed: %q", m)
-	}
-	if !strings.Contains(out.String(), "is missing in R2, skipped") {
-		t.Errorf("missing object not reported:\n%s", out.String())
 	}
 }
 
@@ -306,11 +364,15 @@ func TestKeyMapping(t *testing.T) {
 		"social/abc/preview.mp3":  "social/abc/preview.mp3",
 	}
 	for in, want := range cases {
-		if got := newKey(in); got != want {
-			t.Errorf("newKey(%q) = %q, want %q", in, got, want)
+		got, err := newKey(in)
+		if err != nil || got != want {
+			t.Errorf("newKey(%q) = %q, %v, want %q", in, got, err, want)
 		}
 	}
-	if oldKey("social/abc/preview.mp3") != "sosyal/abc/onizleme.mp3" {
-		t.Error("oldKey preview")
+	if _, err := newKey("sosyal/abc/../x"); err == nil {
+		t.Error("newKey accepted a bad segment")
+	}
+	if oldKey("social/abc/preview.mp3") != "sosyal/abc/onizleme.mp3" || oldKey("social/abc/stems/s1.mp3") != "sosyal/abc/stems/s1.mp3" || oldKey("stems/u/x.mp3") != "stems/u/x.mp3" {
+		t.Error("oldKey")
 	}
 }
