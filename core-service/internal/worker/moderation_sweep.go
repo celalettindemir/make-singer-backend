@@ -16,7 +16,7 @@ const (
 	moderationSweepBatch   = 50
 )
 
-// ModerationSweepWorker handles sosyal:moderasyon-tara: it deletes the files
+// ModerationSweepWorker handles social:sweep-moderation: it deletes the files
 // of publications removed more than 30 days ago and purges moderation log
 // rows older than one year. It is a periodic sweep instead of a delayed task
 // because Redis does not persist to disk.

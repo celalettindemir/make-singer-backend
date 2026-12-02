@@ -14,10 +14,10 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// TaskTypeRedisImport is the asynq task (queue bakim) that runs
+// TaskTypeRedisImport is the asynq task (queue maintenance) that runs
 // ImportRedisJobs again, so jobs of pods still on the old release (which
 // write to Redis) reach the store during a rolling deploy.
-const TaskTypeRedisImport = "uretim:redis-aktar"
+const TaskTypeRedisImport = "jobs:redis-import"
 
 // NewRedisImportHandler returns the asynq handler of TaskTypeRedisImport.
 func NewRedisImportHandler(rdb *redis.Client, repo *PostgresStore) func(context.Context, *asynq.Task) error {

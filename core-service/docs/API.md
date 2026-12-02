@@ -40,7 +40,7 @@ The only accepted credential is an RS256 access token issued by the service's ow
 
 ### Deleted-account gate
 
-After authentication, every `/api/*` route checks whether the caller's account was deleted (Redis marker `kimlik:silindi:<userId>`). A marked account answers `401`. If the check itself cannot run (Redis unreachable) the gate fails closed: `503 Service Unavailable`, `error.code` `SERVICE_ERROR`, with a `Retry-After: 5` header. Clients should retry after the given seconds.
+After authentication, every `/api/*` route checks whether the caller's account was deleted (Redis marker `auth:deleted:<userId>`). A marked account answers `401`. If the check itself cannot run (Redis unreachable) the gate fails closed: `503 Service Unavailable`, `error.code` `SERVICE_ERROR`, with a `Retry-After: 5` header. Clients should retry after the given seconds.
 
 ---
 
@@ -783,11 +783,11 @@ Deleted, in this order:
 
 **Response** `204 No Content`
 
-No response body. After this call the same access token is rejected with `401` on every `/api/*` route: a deleted marker (`kimlik:silindi:<userId>`) is kept in Redis for 24 hours, the job record lifetime.
+No response body. After this call the same access token is rejected with `401` on every `/api/*` route: a deleted marker (`auth:deleted:<userId>`) is kept in Redis for 24 hours, the job record lifetime.
 
 Render and master jobs that were queued or running at deletion time check the same marker for their owner. A render job checks before the paid Suno call (a deleted owner means Suno is never called) and again before every stem upload. A master job checks before the audio-service call that writes the master to R2. For a deleted owner the job is marked `failed` and is not retried; nothing is uploaded. If the check fails after Suno has already been paid, the job also fails without retry, so Suno is never billed twice.
 
-The R2 cleanup runs once more 1 hour later as a delayed job (`hesap:temizle`, `bakim` queue, up to 10 retries). This is well past the longest job attempt, so the second cleanup catches anything written in between.
+The R2 cleanup runs once more 1 hour later as a delayed job (`account:cleanup`, `maintenance` queue, up to 10 retries). This is well past the longest job attempt, so the second cleanup catches anything written in between.
 
 **Known limit:** job records (`job:{id}`, holding `ownerId` and the result with stored file keys) are not deleted. They expire with their normal 24-hour TTL.
 

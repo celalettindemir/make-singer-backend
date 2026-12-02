@@ -22,7 +22,7 @@ const (
 	previewSeconds    = 30
 )
 
-// SocialWorker handles the sosyal:hazirla and sosyal:dosya-sil tasks.
+// SocialWorker handles the social:prepare and social:delete-files tasks.
 type SocialWorker struct {
 	store           social.PreparationStore
 	copier          client.Copier        // nil: no R2, copying is skipped
@@ -45,14 +45,14 @@ func NewSocialWorker(store social.PreparationStore, copier client.Copier, analyz
 	}
 }
 
-// WithStaleSweep enables the sosyal:bayat-tara handler: publications that
+// WithStaleSweep enables the social:sweep-stale handler: publications that
 // stayed in the preparing status for longer than staleAfter are failed.
 func (w *SocialWorker) WithStaleSweep(sweeper social.StaleSweeper, staleAfter time.Duration) *SocialWorker {
 	w.sweeper, w.staleAfter = sweeper, staleAfter
 	return w
 }
 
-// WithModerationSweep enables the sosyal:moderasyon-tara handler.
+// WithModerationSweep enables the social:sweep-moderation handler.
 func (w *SocialWorker) WithModerationSweep(store social.ModerationSweepStore) *SocialWorker {
 	w.moderation = NewModerationSweepWorker(store, w.prefixDeleter)
 	return w

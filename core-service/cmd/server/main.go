@@ -490,8 +490,8 @@ func main() {
 	lyrics.Post("/jobs", lyricsHandler.StartJob)
 
 	// Jobs of every type (spec 11): catch-up, detail, replay, cancel, retry.
-	jobsRead := rateLimiter.Limit("is-oku", jobsReadPerMin, time.Minute)
-	jobsAct := rateLimiter.Limit("is-islem", jobsActPerMin, time.Minute)
+	jobsRead := rateLimiter.Limit("job-read", jobsReadPerMin, time.Minute)
+	jobsAct := rateLimiter.Limit("job-action", jobsActPerMin, time.Minute)
 	api.Get("/jobs", jobsRead, jobsHandler.List)
 	api.Get("/jobs/:id", jobsRead, jobsHandler.Detail)
 	api.Get("/jobs/:id/events", jobsRead, jobsHandler.Events)
@@ -499,11 +499,11 @@ func main() {
 	api.Post("/jobs/:id/retry", jobsAct, jobsHandler.Retry)
 
 	// Push token registry (R-JOB-05); one bucket for both routes.
-	devicesLimit := rateLimiter.Limit("cihaz", devicesPerMin, time.Minute)
+	devicesLimit := rateLimiter.Limit("device", devicesPerMin, time.Minute)
 	devicesHandler := handler.NewDevicesHandler(jobStore, validate)
 	api.Put("/devices", devicesLimit, devicesHandler.Put)
 	api.Delete("/devices/:token", devicesLimit, devicesHandler.Delete)
-	vocalRangeLimit := rateLimiter.Limit("ses-araligi", 30, time.Minute)
+	vocalRangeLimit := rateLimiter.Limit("vocal-range", 30, time.Minute)
 	vocalRangeHandler := handler.NewVocalRangeHandler(jobStore, validate)
 	api.Get("/profile/vocal-range", vocalRangeLimit, vocalRangeHandler.Get)
 	api.Put("/profile/vocal-range", vocalRangeLimit, vocalRangeHandler.Put)
@@ -556,11 +556,11 @@ func main() {
 	// Discover (social) endpoints. Limits apply only to the relevant
 	// endpoints; by contract the comment limit returns 429 RATE_LIMITED.
 	socialHandler.Routes(api.Group("/social"), handler.SocialLimits{
-		Publication: rateLimiter.Limit("sosyal-yayin", cfg.RateLimit.SocialPublicationPerHour, time.Hour),
-		Comment: rateLimiter.LimitWithCode("sosyal-yorum", cfg.RateLimit.SocialCommentPerMin, time.Minute,
+		Publication: rateLimiter.Limit("social-publish", cfg.RateLimit.SocialPublicationPerHour, time.Hour),
+		Comment: rateLimiter.LimitWithCode("social-comment", cfg.RateLimit.SocialCommentPerMin, time.Minute,
 			response.CodeRateLimited, i18n.KeySlowDown),
-		Cover: rateLimiter.Limit("sosyal-cover", cfg.RateLimit.SocialCoverPerHour, time.Hour),
-		Block: rateLimiter.LimitWithCode("sosyal-engel", cfg.RateLimit.SocialBlockPerMin, time.Minute,
+		Cover: rateLimiter.Limit("social-cover", cfg.RateLimit.SocialCoverPerHour, time.Hour),
+		Block: rateLimiter.LimitWithCode("social-block", cfg.RateLimit.SocialBlockPerMin, time.Minute,
 			response.CodeRateLimited, i18n.KeySlowDown),
 	})
 
@@ -589,7 +589,7 @@ func main() {
 	go startWorkerServer(cfg, redisClient, jobStore, renderService, masterService, sunoClient, audioClient, storage, hub, accountService, socialWorker, creditWorker, creditService, lyricsService, lyricsJobService, importService)
 
 	// The import server is only started when imports are fully configured;
-	// jobs left queued by a turned-off flag are failed by ice-aktar:bayat-tara.
+	// jobs left queued by a turned-off flag are failed by import:sweep-stale.
 	var importSrv *asynq.Server
 	if importService.Available() {
 		importSrv = startImportWorkerServer(cfg, redisClient, jobStore, storage, audioClient, importService, creditService)
@@ -651,13 +651,13 @@ func newPushWorker(cfg *config.Config, repo worker.PushRepo, spender credit.Spen
 // minutes, renders mostly wait on Suno, hence the concurrency of 20.
 func asynqQueues() map[string]int {
 	return map[string]int{
-		"render":   6,
-		"master":   4,
-		"sosyal":   2,
-		"bakim":    1,
-		"kredi":    3,
-		"soz":      8,
-		"bildirim": 5,
+		"render":      6,
+		"master":      4,
+		"social":      2,
+		"maintenance": 1,
+		"credit":      3,
+		"lyrics":      8,
+		"push":        5,
 	}
 }
 
@@ -873,7 +873,7 @@ func scheduleEntries(cfg *config.Config) []scheduleEntry {
 	return entries
 }
 
-// startScheduler starts the periodic sosyal:bayat-tara and kredi:dolum
+// startScheduler starts the periodic social:sweep-stale and credit:refill
 // schedules. It returns nil when both are disabled.
 func startScheduler(cfg *config.Config) (*asynq.Scheduler, error) {
 	entries := scheduleEntries(cfg)
@@ -969,7 +969,7 @@ func registerWebhookRoutes(app *fiber.App, h creditRouteHandlers, rl *middleware
 		// /api/webhooks group limiter (the route falls under that prefix) and
 		// the dedicated suno-geri bucket.
 		app.Post("/api/webhooks/suno/:token",
-			rl.LimitIP("suno-geri", cfg.RateLimit.WebhooksPerMin, time.Minute, "", 0, 0), h.Suno.Handle)
+			rl.LimitIP("suno-callback", cfg.RateLimit.WebhooksPerMin, time.Minute, "", 0, 0), h.Suno.Handle)
 	}
 }
 
@@ -991,7 +991,7 @@ func registerAdminRoutes(app *fiber.App, rl *middleware.RateLimiter, enabled boo
 		app.Use("/api/admin", func(c *fiber.Ctx) error { return fiber.ErrNotFound })
 		return nil
 	}
-	admin := app.Group("/api/admin", auth, rl.Limit("yonetici", adminPerMin, time.Minute), gate)
+	admin := app.Group("/api/admin", auth, rl.Limit("admin", adminPerMin, time.Minute), gate)
 	admin.Get("/me", func(c *fiber.Ctx) error {
 		return response.OK(c, fiber.Map{"email": middleware.GetAdminEmail(c)})
 	})

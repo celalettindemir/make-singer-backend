@@ -76,7 +76,7 @@ func TestRedisWaker_WakesOnPublish(t *testing.T) {
 	defer rdb.Close()
 	ch, cancel := NewRedisWaker(rdb).Wait(context.Background(), "w1")
 	defer cancel()
-	rdb.Publish(context.Background(), "suno:uyan:w1", "1")
+	rdb.Publish(context.Background(), "suno:wake:w1", "1")
 	select {
 	case <-ch:
 	case <-time.After(time.Second):

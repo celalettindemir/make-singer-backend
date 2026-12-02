@@ -304,7 +304,7 @@ func (s *PostgresStore) UserModeration(ctx context.Context, userID string) (*Use
 
 // TaskTypeModerationSweep is the hourly sweep that deletes the files of
 // publications removed long ago and purges old moderation log rows.
-const TaskTypeModerationSweep = "sosyal:moderasyon-tara"
+const TaskTypeModerationSweep = "social:sweep-moderation"
 
 // ModerationSweepStore holds the operations used by the moderation sweep.
 type ModerationSweepStore interface {

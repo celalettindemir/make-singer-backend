@@ -9,7 +9,7 @@ import (
 
 // SunoWakeChannel is the Redis channel the Suno callback publishes to when a
 // task changed. The message is only a nudge; the worker re-checks the status.
-func SunoWakeChannel(taskID string) string { return "suno:uyan:" + taskID }
+func SunoWakeChannel(taskID string) string { return "suno:wake:" + taskID }
 
 // Waker tells a waiting poll that Suno called back. Wait returns a channel
 // that receives on a wake and a func that unsubscribes.

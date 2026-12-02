@@ -35,7 +35,7 @@ type PublicationStore interface {
 	ResetForRetry(ctx context.Context, id, ownerID string) error
 }
 
-// PreparationStore holds the operations used by the sosyal:hazirla job.
+// PreparationStore holds the operations used by the social:prepare job.
 type PreparationStore interface {
 	// GetPreparation returns the row, or ErrNotFound.
 	GetPreparation(ctx context.Context, id string) (*PreparationRecord, error)
@@ -47,7 +47,7 @@ type PreparationStore interface {
 	MarkFailed(ctx context.Context, id string) error
 }
 
-// StaleSweeper holds the operation used by the sosyal:bayat-tara job.
+// StaleSweeper holds the operation used by the social:sweep-stale job.
 type StaleSweeper interface {
 	// MarkStalePreparations marks non-deleted publications that have been in
 	// the preparing status for longer than olderThan as failed (their prepare

@@ -290,7 +290,7 @@ func TestService_DeletePublication(t *testing.T) {
 		t.Fatalf("the file delete job must be enqueued: %v", q.tasks)
 	}
 	opts := q.options[0]
-	if optionValue(opts, asynq.QueueOpt) != "bakim" || optionValue(opts, asynq.ProcessInOpt) != 24*time.Hour {
+	if optionValue(opts, asynq.QueueOpt) != "maintenance" || optionValue(opts, asynq.ProcessInOpt) != 24*time.Hour {
 		t.Fatalf("options = %v", opts)
 	}
 	if err := s.DeletePublication(ctx, userA, pubX); !errors.Is(err, ErrNotFound) {

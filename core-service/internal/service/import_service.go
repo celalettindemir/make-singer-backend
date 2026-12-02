@@ -20,15 +20,15 @@ import (
 
 const (
 	// TaskTypeImport is the asynq task that processes an import job.
-	TaskTypeImport = "ice-aktar:isle"
+	TaskTypeImport = "import:process"
 	// TaskTypeImportSourceCleanup deletes an import source that was kept for a
 	// retry; the maintenance queue runs it.
-	TaskTypeImportSourceCleanup = "ice-aktar:kaynak-sil"
+	TaskTypeImportSourceCleanup = "import:delete-source"
 	// ImportQueue is the asynq queue of import jobs; only the import server
 	// reads it, so waiting jobs show as queued.
-	ImportQueue = "ice-aktar"
+	ImportQueue = "import"
 
-	importCleanupQueue  = "bakim"
+	importCleanupQueue  = "maintenance"
 	importTaskTimeout   = 25 * time.Minute
 	importTaskRetention = 24 * time.Hour
 	importActiveWindow  = 24 * time.Hour

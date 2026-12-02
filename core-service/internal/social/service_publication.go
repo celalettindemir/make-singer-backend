@@ -19,17 +19,17 @@ import (
 const (
 	// TaskTypePrepare copies the publication's files, analyzes them and
 	// publishes it (social queue).
-	TaskTypePrepare = "sosyal:hazirla"
+	TaskTypePrepare = "social:prepare"
 	// TaskTypeDeleteFiles cleans the deleted publication's sosyal/{id}/ prefix
 	// after 24 hours (maintenance queue).
-	TaskTypeDeleteFiles = "sosyal:dosya-sil"
+	TaskTypeDeleteFiles = "social:delete-files"
 
 	// TaskTypeSweepStale fails publications stuck in the preparing status
 	// (social queue, scheduled periodically).
-	TaskTypeSweepStale = "sosyal:bayat-tara"
+	TaskTypeSweepStale = "social:sweep-stale"
 
 	// QueueSocial is the asynq queue of the prepare tasks.
-	QueueSocial = "sosyal"
+	QueueSocial = "social"
 
 	prepareMaxRetry  = 3
 	prepareRetention = 24 * time.Hour
@@ -103,7 +103,7 @@ func (s *Service) resolveSource(ctx context.Context, rawID, viewerID string) (*P
 }
 
 // CreatePublication saves the publication in the preparing status and
-// enqueues the sosyal:hazirla task (POST /publications, 202).
+// enqueues the social:prepare task (POST /publications, 202).
 func (s *Service) CreatePublication(ctx context.Context, userID string, req PublicationRequest) (*PublicationResponse, error) {
 	id, err := parseUserID(userID)
 	if err != nil {
@@ -290,7 +290,7 @@ func (s *Service) DeletePublication(ctx context.Context, userID, pubID string) e
 		return err
 	}
 	if _, err := s.queue.Enqueue(asynq.NewTask(TaskTypeDeleteFiles, encodeTaskPayload(pubUUID)),
-		asynq.Queue("bakim"),
+		asynq.Queue("maintenance"),
 		asynq.ProcessIn(deleteFilesDelay),
 		asynq.MaxRetry(deleteFilesMaxRetry),
 	); err != nil {

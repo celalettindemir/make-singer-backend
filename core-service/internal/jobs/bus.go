@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	eventChannelPrefix  = "uretim:olay:"
-	legacyChannelPrefix = "uretim:eski:"
+	eventChannelPrefix  = "jobs:event:"
+	legacyChannelPrefix = "jobs:stale:"
 )
 
 // RedisBus fans job events out across pods over Redis pub/sub. It implements
@@ -23,7 +23,7 @@ type RedisBus struct {
 
 func NewRedisBus(rdb *redis.Client) *RedisBus { return &RedisBus{rdb: rdb} }
 
-// Publish sends each event on uretim:olay:<ownerId>. Failures are logged and
+// Publish sends each event on jobs:event:<ownerId>. Failures are logged and
 // never returned: the event is already durable and clients catch up by replay.
 func (b *RedisBus) Publish(ctx context.Context, events []Event) {
 	for _, e := range events {
@@ -38,7 +38,7 @@ func (b *RedisBus) Publish(ctx context.Context, events []Event) {
 	}
 }
 
-// PublishLegacy sends a legacy hub message on uretim:eski:<jobId>.
+// PublishLegacy sends a legacy hub message on jobs:stale:<jobId>.
 func (b *RedisBus) PublishLegacy(ctx context.Context, jobID string, msg []byte) {
 	if err := b.rdb.Publish(ctx, legacyChannelPrefix+jobID, msg).Err(); err != nil {
 		log.Printf("Warning: could not publish legacy message (job %s): %v", jobID, err)

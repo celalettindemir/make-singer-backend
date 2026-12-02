@@ -193,7 +193,7 @@ func (r *PublicationRecord) visibilityInput(viewerID string) VisibilityInput {
 	}
 }
 
-// PreparationRecord is the row that the sosyal:hazirla task reads.
+// PreparationRecord is the row that the social:prepare task reads.
 type PreparationRecord struct {
 	ID          string
 	OwnerID     string

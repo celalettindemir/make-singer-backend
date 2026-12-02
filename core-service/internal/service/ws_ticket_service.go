@@ -43,7 +43,7 @@ func NewWSTicketService(rdb *redis.Client, repo jobs.Repo) *WSTicketService {
 // tickets hold a bare job id.
 const userTicketPrefix = "user:"
 
-func ticketKey(ticket string) string { return "wsbilet:" + ticket }
+func ticketKey(ticket string) string { return "wsticket:" + ticket }
 
 // Issue gives the job's owner a ticket. Ownership is checked here; the ticket
 // is bound to that job.

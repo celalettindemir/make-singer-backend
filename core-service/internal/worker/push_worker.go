@@ -15,9 +15,9 @@ import (
 
 const (
 	// TaskTypePush sends the push notification of a finished job.
-	TaskTypePush = "bildirim:gonder"
+	TaskTypePush = "push:send"
 	// PushQueue is the asynq queue of TaskTypePush.
-	PushQueue = "bildirim"
+	PushQueue = "push"
 )
 
 // PushTaskPayload is the payload of a TaskTypePush task.

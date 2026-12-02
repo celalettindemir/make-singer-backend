@@ -40,7 +40,7 @@ func TestFCM_SendsV1Message(t *testing.T) {
 		t.Errorf("data = %v", msg["data"])
 	}
 	ch := msg["android"].(map[string]any)["notification"].(map[string]any)["channel_id"]
-	if ch != "uretim" {
+	if ch != "jobs" {
 		t.Errorf("channel_id = %v", ch)
 	}
 }
