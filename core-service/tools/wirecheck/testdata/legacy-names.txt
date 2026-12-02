@@ -1,0 +1,288 @@
+# legacy-names:ignore-file
+# Legacy (Turkish) names removed by native 16. One old name per line.
+# Source: specs/2026-12-02-native-16-english-names-design.md §4 and §5, "Eski" columns.
+#
+# Line formats:
+#   name      plain entry: whole-name match anywhere in a text file
+#   ~name     contextual entry: short or ambiguous token; matched only where it
+#             is used as a name (JSON/YAML key, query parameter, route segment,
+#             path parameter, quoted string, flow-list item, list item, or
+#             backticked). See tools/check-legacy-names.mjs for the exact rules.
+#   name*     prefix entry: matches the name followed by any name characters
+#   # ...     comment
+#
+# Not listed on purpose: old values that stay the same in English (spam, link,
+# master, render, plan, cover, google, apple) and UI copy / lyrics data
+# (nakarat, kita, ...) which the spec keeps.
+
+# --- 4.1 login server ---
+giris
+kayit
+baglama
+~federasyon
+saglayici
+baslat
+~geri
+eposta
+sifre
+beklemeID
+kimlik_oturum
+kimlik_fed
+sablonlar
+cakisma
+ayirici
+fed-buton
+~kimlik
+~hata
+
+# --- 4.2 social API: routes ---
+~profil
+~profiller
+kullanici-adi
+~uygun
+~yayin
+yayinlar
+tekrar-dene
+~dosyalar
+~begeni
+~yorumlar
+~coverlar
+cover-baslat
+~oneriler
+engellenenler
+kosul-onayi
+~sikayetler
+akis
+~engel
+~durum
+~takip
+
+# --- 4.2 query parameters ---
+~sekme
+imlec
+~tur
+~ad
+
+# --- 4.2 JSON fields ---
+kullaniciAdi
+gorunenAd
+avatarRengi
+istatistik
+~sarki
+~takipci
+takipEdiyorMuyum
+benMiyim
+~oneri
+tonik
+~mod
+olcu
+bolumId
+satirlar
+bolumler
+yayinId
+baslik
+sahipKullaniciAdi
+~silindi
+~sahip
+~ton
+sureSn
+~sure
+dalgaFormu
+begeniSayisi
+yorumSayisi
+coverSayisi
+begendimMi
+altyapiAcik
+~kaynak
+olusturma
+kaldirildi
+aciklama
+yorumAcik
+sozler
+yapi
+benimMi
+gorunurluk
+enstruman
+~anahtar
+stemler
+kaynakYayinId
+~yazar
+~metin
+zamanMs
+silebilirMiyim
+ogeler
+sonrakiImlec
+hedefTuru
+hedefId
+~neden
+askida
+onaylananKosulSurumu
+gecerliKosulSurumu
+engellemeZamani
+onizlemeUrl
+surum
+~alan
+~Ton
+~Yorum
+~Profil
+~Sozler
+
+# --- 4.2 enum values ---
+senin-icin
+sarkilar
+~herkes
+takipciler
+hazirlaniyor
+yayinda
+~taciz
+~telif
+~uygunsuz
+~diger
+~yeni
+~acik
+kapali
+asilsiz
+hedef_silindi
+~kaldir
+~kapat
+profil_temizle
+kullanici_adi_sifirla
+askiya_al
+askidan_cikar
+
+# --- 4.2 error codes (bulunamadi, dogrulama, yetki, yavasla, sunucu_hatasi
+#     map to the existing generic codes) ---
+bulunamadi
+profil_yok
+gecersiz_kullanici_adi
+kullanici_adi_alinmis
+dogrulama
+~sahiplik
+kaynak_bulunamadi
+altyapi_kapali
+stem_yok
+kendini_takip
+kendini_engelleme
+engel_siniri
+yorum_kapali
+~yetki
+kesfet_askida
+uygunsuz_icerik
+sunucu_hatasi
+yavasla
+
+# --- 4.2 schema names, localization keys ---
+KullaniciAdi
+Gorunurluk
+YapiOgesi
+DalgaFormu
+ProfilOzeti
+ProfilIstegi
+KullaniciAdiUygunlugu
+KaynakOzeti
+YayinOzeti
+YayinDetayi
+YayinIstegi
+YayinYaniti
+YayinGuncelleme
+YayinDosyalari
+BegeniDurumu
+TakipDurumu
+YorumIstegi
+SikayetIstegi
+CoverBaslangici
+YayinSayfasi
+AkisSayfasi
+YorumSayfasi
+OnizlemeYaniti
+AkisSekmesi
+SikayetNedeni
+visibility_herkes
+visibility_takipciler
+reason_taciz
+reason_telif
+reason_uygunsuz
+reason_diger
+
+# --- 4.3 public preview ---
+X-Web-Anahtari
+X-Ziyaretci-Ip
+SOSYAL_WEB_ANAHTARI
+sosyal_web_anahtari
+
+# --- 4.4 audio services ---
+~analiz
+rehber-analiz
+perde-kaydir
+mirilti-hazirla
+ice-aktar-olc
+ice-aktar-hazirla
+ice-aktar-notalar
+~ayir
+AnalizService
+olc_ayirma
+
+# --- 5.1 Postgres ---
+~kredi
+~sosyal
+uretim
+federe_kimlikler
+kredi01
+sosyal1
+uretim1
+render_iade
+~soz
+~kampanya
+~paket
+plan_dolum
+yonetici
+turSoz
+turKampanya
+
+# --- 5.2 Redis ---
+kimlik:*
+wsbilet:*
+uretim:olay:*
+uretim:eski:*
+suno:uyan:*
+wsbilet
+sosyal-yayin
+sosyal-engel
+ratelimit.sosyal_*
+IpucuSubject
+Kayitlar
+Saglayici
+Cerez
+KodDogrulayici
+Eposta
+
+# --- 5.3 asynq ---
+kredi:bildirim
+kredi:dolum
+kredi:sure
+sosyal:hazirla
+sosyal:dosya-sil
+sosyal:bayat-tara
+sosyal:moderasyon-tara
+uretim:*
+soz:*
+ice-aktar:*
+hesap:temizle
+bildirim:gonder
+~bakim
+~bildirim
+ice-aktar
+
+# --- 5.4 R2 ---
+onizleme.mp3
+
+# --- 5.5 config, env, k8s ---
+RATELIMIT_SOSYAL_*
+KIMLIK_TEST_DB_URL
+SUNO_E2E_ONAY
+makesinger-kimlik
+makesinger-auth-kimlik
+makesinger-redis-kimlik
+makesinger-auth-db-kimlik
+sertifikalar.yaml
+makesinger-mobil

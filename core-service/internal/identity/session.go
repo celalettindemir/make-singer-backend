@@ -18,9 +18,9 @@ import (
 // cookie binds the browser that started the auth request to the request.
 //
 // THE BINDING IS SET ONLY AT /authorize (see Pages.WrapAuthorize).
-// Previously GET /giris and GET /kayit also MINTED bindings, which
+// Previously GET /login and GET /signup also MINTED bindings, which
 // effectively removed the protection: an attacker could call
-// GET /giris?authRequestID=<X> in their own browser and bind their own
+// GET /login?authRequestID=<X> in their own browser and bind their own
 // cookie to X, then send the same link to the victim, have the victim do
 // the login, and collect the code in their own browser. Because the binding
 // check is the question "is the id bound to my cookie equal to the id I
@@ -28,9 +28,9 @@ import (
 // binding is given only to the browser that REALLY started the request; the
 // GET forms REQUIRE an existing binding, they do not mint one.
 //
-// The binding is mandatory at FOUR points: GET /giris, GET /kayit,
-// POST /giris + POST /kayit (plus CSRF) and /authorize/callback.
-const cookieNameSession = "kimlik_oturum"
+// The binding is mandatory at FOUR points: GET /login, GET /signup,
+// POST /login + POST /signup (plus CSRF) and /authorize/callback.
+const cookieNameSession = "auth_session"
 
 // sessionTokenBytes is the raw entropy of the session and CSRF values. 32
 // bytes (256 bits) is more than enough to be unguessable.
@@ -96,7 +96,7 @@ type SessionEntry struct {
 // The field MUST be exported (capitalized): the record is written to Redis
 // as JSON and encoding/json silently skips lowercase fields.
 type SessionBinding struct {
-	Entries []SessionEntry `json:"Kayitlar"`
+	Entries []SessionEntry `json:"records"`
 }
 
 // CSRFFor returns the CSRF token belonging to the given authRequestID if it

@@ -42,7 +42,7 @@ func testInsertPublication(t *testing.T, pool *pgxpool.Pool, row testPublication
 		row.Title = "Baslik"
 	}
 	if row.Visibility == "" {
-		row.Visibility = VisibilityEveryone
+		row.Visibility = VisibilityPublic
 	}
 	if row.Status == "" {
 		row.Status = StatusPublished
@@ -62,11 +62,11 @@ func testInsertPublication(t *testing.T, pool *pgxpool.Pool, row testPublication
 		deletedAt = time.Now()
 	}
 	_, err := pool.Exec(context.Background(), `
-		INSERT INTO sosyal.yayin (id, slug, sahip_id, baslik, tur, bpm, ton_tonik, ton_mod, sure_sn,
-			gorunurluk, altyapi_acik, yorum_acik, sozler, yapi, hazirlik, kaynak_yayin_id,
-			kaynak_baslik, kaynak_sahip_adi, durum, olusturma, silinme)
+		INSERT INTO social.publications (id, slug, owner_id, title, genre, bpm, key_tonic, key_mode, duration_sec,
+			visibility, backing_enabled, comments_enabled, lyrics, structure, preparation, source_publication_id,
+			source_title, source_owner_username, status, created_at, deleted_at)
 		VALUES ($1, $2, $3, $4, 'pop', 120, 'A', 'minor', 180, $5, $6, true,
-			'{"bolumler":[]}', '[]', $7, $8, CASE WHEN $8::uuid IS NULL THEN NULL ELSE 'Eski baslik' END,
+			'{"sections":[]}', '[]', $7, $8, CASE WHEN $8::uuid IS NULL THEN NULL ELSE 'Eski title' END,
 			CASE WHEN $8::uuid IS NULL THEN NULL ELSE 'eski_ad' END, $9, $10, $11)`,
 		row.ID, row.Slug, row.OwnerID, row.Title, row.Visibility, row.BackingEnabled, row.Preparation, source, row.Status, row.CreatedAt, deletedAt)
 	if err != nil {
@@ -78,7 +78,7 @@ func testInsertPublication(t *testing.T, pool *pgxpool.Pool, row testPublication
 func testInsertFollow(t *testing.T, pool *pgxpool.Pool, follower, followee string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO sosyal.takip (takipci_id, takip_edilen_id) VALUES ($1, $2)`, follower, followee); err != nil {
+		`INSERT INTO social.follows (follower_id, followed_id) VALUES ($1, $2)`, follower, followee); err != nil {
 		t.Fatalf("could not add the follow: %v", err)
 	}
 }

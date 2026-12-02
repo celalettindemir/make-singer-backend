@@ -6,17 +6,23 @@ import (
 	"time"
 )
 
-// Feed tabs (GET /akis?sekme=).
+// Feed tabs (GET /feed?tab=).
 const (
-	TabForYou    = "senin-icin"
-	TabFollowing = "takip"
-	TabNew       = "yeni"
+	TabForYou    = "for-you"
+	TabFollowing = "following"
+	TabNew       = "new"
 )
 
-// LikeStatus is the PUT/DELETE /yayinlar/{id}/begeni response.
+// Profile publication kinds (GET /profiles/{username}/publications?kind=).
+const (
+	ProfileKindSongs  = "songs"
+	ProfileKindCovers = "covers"
+)
+
+// LikeStatus is the PUT/DELETE /publications/{id}/like response.
 type LikeStatus struct {
-	LikedByMe bool `json:"begendimMi"`
-	LikeCount int  `json:"begeniSayisi"`
+	LikedByMe bool `json:"likedByMe"`
+	LikeCount int  `json:"likeCount"`
 }
 
 // buildTimePage builds the page and the next cursor from limit+1 items.
@@ -33,7 +39,7 @@ func buildTimePage(items []PublicationSummary, limit int) *Page[PublicationSumma
 	return page
 }
 
-// Feed is GET /akis. An invalid tab or cursor is ErrValidation.
+// Feed is GET /feed. An invalid tab or cursor is ErrValidation.
 func (s *Service) Feed(ctx context.Context, userID, tab, rawCursor string, limit int) (*Page[PublicationSummary], error) {
 	id, err := parseUserID(userID)
 	if err != nil {
@@ -100,8 +106,8 @@ func (s *Service) forYou(ctx context.Context, id, rawCursor string, limit int) (
 	return page, nil
 }
 
-// ProfilePublications is GET /profiller/{ad}/yayinlar?tur=sarkilar|coverlar.
-// An empty tur means sarkilar.
+// ProfilePublications is GET /profiles/{username}/publications?kind=songs|covers.
+// An empty kind means songs.
 func (s *Service) ProfilePublications(ctx context.Context, viewerID, username, kind, rawCursor string, limit int) (*Page[PublicationSummary], error) {
 	id, err := parseUserID(viewerID)
 	if err != nil {
@@ -109,8 +115,8 @@ func (s *Service) ProfilePublications(ctx context.Context, viewerID, username, k
 	}
 	var covers bool
 	switch kind {
-	case "", "sarkilar":
-	case "coverlar":
+	case "", ProfileKindSongs:
+	case ProfileKindCovers:
 		covers = true
 	default:
 		return nil, invalid(i18n.KeyProfileFeedTypeInvalid)
@@ -133,7 +139,7 @@ func (s *Service) ProfilePublications(ctx context.Context, viewerID, username, k
 	return buildTimePage(items, limit), nil
 }
 
-// SetLike is PUT (like=true) and DELETE (false) /yayinlar/{id}/begeni.
+// SetLike is PUT (like=true) and DELETE (false) /publications/{id}/like.
 // Repeating is safe; only a visible publication can be liked.
 func (s *Service) SetLike(ctx context.Context, userID, pubID string, like bool) (*LikeStatus, error) {
 	id, err := parseUserID(userID)

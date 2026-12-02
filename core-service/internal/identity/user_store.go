@@ -39,7 +39,7 @@ type UserStore interface {
 	ByEmail(ctx context.Context, email string) (*User, error)
 	ByID(ctx context.Context, id string) (*User, error)
 	// Delete permanently deletes the user. refresh_tokens and
-	// federe_kimlikler go with it through the FK's ON DELETE CASCADE.
+	// federated_identities go with it through the FK's ON DELETE CASCADE.
 	Delete(ctx context.Context, id string) error
 }
 

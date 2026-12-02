@@ -15,7 +15,7 @@ import (
 func testInsertLikeAt(t *testing.T, pool *pgxpool.Pool, user, pub string, at time.Time) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO sosyal.begeni (kullanici_id, yayin_id, olusturma) VALUES ($1, $2, $3)`,
+		`INSERT INTO social.likes (user_id, publication_id, created_at) VALUES ($1, $2, $3)`,
 		user, pub, at); err != nil {
 		t.Fatalf("could not add the like: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestPostgresStore_Suggestions(t *testing.T) {
 	for _, out := range suggestions {
 		names = append(names, out.Username)
 	}
-	assertOrder(t, "oneriler", names, []string{"cok_begenilen", "takipcili", "eski_begeniler", "begenisiz"})
+	assertOrder(t, "suggestions", names, []string{"cok_begenilen", "takipcili", "eski_begeniler", "begenisiz"})
 
 	first, err := store.Suggestions(ctx, me, 2)
 	if err != nil || len(first) != 2 || first[0].Username != "cok_begenilen" {
@@ -158,7 +158,7 @@ func TestPostgresStore_Follow_BlockedPairInsertsNothing(t *testing.T) {
 		t.Fatalf("Follow in the blocker's direction = %v, want ErrNotFound", err)
 	}
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sosyal.takip WHERE takipci_id IN ($1, $2)`, a, b).Scan(&n); err != nil || n != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM social.follows WHERE follower_id IN ($1, $2)`, a, b).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("follow rows = %d, %v", n, err)
 	}
 }

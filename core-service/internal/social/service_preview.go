@@ -8,7 +8,7 @@ import (
 	"github.com/makeasinger/api/internal/client"
 )
 
-// previewURLTTL is the validity of the onizlemeUrl signature (spec §4.8: 1
+// previewURLTTL is the validity of the previewUrl signature (spec §4.8: 1
 // hour). It is independent of R2_PRESIGN_TTL: the contract says a fixed
 // 1 hour.
 const previewURLTTL = time.Hour
@@ -16,12 +16,12 @@ const previewURLTTL = time.Hour
 // Preview is the GET /api/public/s/{slug} response. PreviewURL is VISIBLE as
 // null when no preview could be produced; Waveform is never null.
 type Preview struct {
-	Title       string         `json:"baslik"`
-	Owner       ProfileSummary `json:"sahip"`
-	DurationSec int            `json:"sureSn"`
-	Waveform    []float64      `json:"dalgaFormu"`
-	PreviewURL  *string        `json:"onizlemeUrl"`
-	Genre       string         `json:"tur"`
+	Title       string         `json:"title"`
+	Owner       ProfileSummary `json:"owner"`
+	DurationSec int            `json:"durationSec"`
+	Waveform    []float64      `json:"waveform"`
+	PreviewURL  *string        `json:"previewUrl"`
+	Genre       string         `json:"genre"`
 }
 
 // PreviewRecord is the preview read from the store plus its internal fields.

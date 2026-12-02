@@ -10,9 +10,9 @@ func TestSocialKey_Layout(t *testing.T) {
 		parts []string
 		want  string
 	}{
-		{[]string{"master.wav"}, "sosyal/y1/master.wav"},
-		{[]string{"onizleme.mp3"}, "sosyal/y1/onizleme.mp3"},
-		{[]string{"stems", "s1.mp3"}, "sosyal/y1/stems/s1.mp3"},
+		{[]string{"master.wav"}, "social/y1/master.wav"},
+		{[]string{"preview.mp3"}, "social/y1/preview.mp3"},
+		{[]string{"stems", "s1.mp3"}, "social/y1/stems/s1.mp3"},
 	}
 	for _, tc := range cases {
 		got, err := SocialKey("y1", tc.parts...)
@@ -44,7 +44,7 @@ func TestSocialKey_RejectsInvalidSegment(t *testing.T) {
 
 func TestSocialPrefix_ThreeSegments(t *testing.T) {
 	got, err := SocialPrefix("6f1c2a9e-1b2c-4d3e-8f9a-0b1c2d3e4f5a")
-	if err != nil || got != "sosyal/6f1c2a9e-1b2c-4d3e-8f9a-0b1c2d3e4f5a/" {
+	if err != nil || got != "social/6f1c2a9e-1b2c-4d3e-8f9a-0b1c2d3e4f5a/" {
 		t.Fatalf("SosyalOneki = %q, %v", got, err)
 	}
 	if _, err := SocialPrefix(""); err == nil {
@@ -52,9 +52,9 @@ func TestSocialPrefix_ThreeSegments(t *testing.T) {
 	}
 }
 
-// sosyal/ keys are not user-owned: files/sign does not sign them.
+// social/ keys are not user-owned: files/sign does not sign them.
 func TestSocialKey_NotUserOwned(t *testing.T) {
-	if err := VerifyKeyOwner("sosyal/u1/master.wav", "u1"); !errors.Is(err, ErrKeyNotOwned) {
+	if err := VerifyKeyOwner("social/u1/master.wav", "u1"); !errors.Is(err, ErrKeyNotOwned) {
 		t.Fatalf("a social key must not be counted as owned, err=%v", err)
 	}
 }
@@ -70,7 +70,7 @@ func TestResolveOwnedKeyOrURL(t *testing.T) {
 		{"bare stem", "stems/u1/p1/s1.mp3", "stems/u1/p1/s1.mp3", nil},
 		{"foreign bare key", "masters/u2/p1/m.wav", "", ErrKeyNotOwned},
 		{"foreign URL", "https://makeasinger-private.hesap123.r2.cloudflarestorage.com/masters/u2/p1/m.wav", "", ErrKeyNotOwned},
-		{"unknown kind", "sosyal/y1/master.wav", "", ErrInvalidURL},
+		{"unknown kind", "social/y1/master.wav", "", ErrInvalidURL},
 		{"short", "masters/u1", "", ErrInvalidURL},
 		{"empty", "", "", ErrInvalidURL},
 		{"traversal", "masters/u1/../u2/m.wav", "", ErrKeyNotOwned},

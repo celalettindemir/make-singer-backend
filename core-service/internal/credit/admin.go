@@ -64,9 +64,9 @@ type AdminLedger interface {
 	Lots(ctx context.Context, userID string, now time.Time) ([]Lot, error)
 	ReadAccount(ctx context.Context, userID string) (Account, bool, error)
 	LatestSubscription(ctx context.Context, userID string) (*Subscription, error)
-	Grant(ctx context.Context, userID, tur, ref string, g Grant, now time.Time) (int, error)
+	Grant(ctx context.Context, userID, kind, ref string, g Grant, now time.Time) (int, error)
 	DeductAdmin(ctx context.Context, userID, ref string, amount int, by, note string, now time.Time) (int, error)
-	MovementOwner(ctx context.Context, tur, ref string) (string, bool, error)
+	MovementOwner(ctx context.Context, kind, ref string) (string, bool, error)
 }
 
 // UserSummary is what the user list shows besides the e-mail.
@@ -86,8 +86,8 @@ type AdminMovementRow struct {
 
 // AdminMovementFilter narrows the admin movement list. The filters combine.
 type AdminMovementFilter struct {
-	// Tur is a ledger kind (kredi.hareket.tur); Ref one movement reference.
-	Tur, Ref   string
+	// Kind is a ledger kind (credit.movements.kind); Ref one movement reference.
+	Kind, Ref  string
 	CampaignID *int64
 	UserID     string
 	// From is the first instant, To the first instant after the range.
@@ -377,7 +377,7 @@ func (a *Admin) User(ctx context.Context, userID string) (AdminUserDetail, error
 	}
 	d := AdminUserDetail{User: items[0], Debt: acct.Debt, Lots: []LotView{}, Plan: planOf(sub)}
 	for _, l := range lots {
-		d.Lots = append(d.Lots, LotView{Source: l.Source.JSONSource(), Amount: l.Amount, ExpiresAt: l.ExpiresAt})
+		d.Lots = append(d.Lots, LotView{Source: string(l.Source), Amount: l.Amount, ExpiresAt: l.ExpiresAt})
 	}
 	page, err := a.Movements(ctx, MovementQuery{UserID: userID})
 	if err != nil {
@@ -398,11 +398,11 @@ type MovementQuery struct {
 	From, To   *time.Time
 }
 
-// kindTur is movementKinds reversed: API kind to ledger kind.
-var kindTur = func() map[string]string {
+// ledgerKindOf is movementKinds reversed: API kind to ledger kind.
+var ledgerKindOf = func() map[string]string {
 	m := make(map[string]string, len(movementKinds))
-	for tur, kind := range movementKinds {
-		m[kind] = tur
+	for ledgerKind, apiKind := range movementKinds {
+		m[apiKind] = ledgerKind
 	}
 	return m
 }()
@@ -412,11 +412,11 @@ var kindTur = func() map[string]string {
 func (a *Admin) Movements(ctx context.Context, q MovementQuery) (AdminMovementPage, error) {
 	f := AdminMovementFilter{CampaignID: q.CampaignID, UserID: q.UserID, Cursor: q.Cursor, Limit: AdminPageSize}
 	if q.Kind != "" {
-		tur, ok := kindTur[q.Kind]
+		kind, ok := ledgerKindOf[q.Kind]
 		if !ok {
 			return AdminMovementPage{}, ErrBadFilter
 		}
-		f.Tur = tur
+		f.Kind = kind
 	}
 	if q.UserID != "" {
 		if _, err := uuid.Parse(q.UserID); err != nil {
@@ -473,7 +473,7 @@ func (a *Admin) movementViews(ctx context.Context, rows []AdminMovementRow) ([]A
 		if email, ok := emails[r.UserID]; ok {
 			m.Email = &email
 		}
-		if r.Tur == turYonetici {
+		if r.Kind == kindAdmin {
 			m.By, m.Note = r.By, r.Note
 		}
 		if r.CampaignID != nil {
@@ -508,7 +508,7 @@ func (a *Admin) Adjust(ctx context.Context, userID string, in Adjustment, by str
 	note := strings.TrimSpace(in.Note)
 	// One request id belongs to one user: a replay on another user is a
 	// client bug, not a free pass.
-	if owner, exists, err := a.ledger.MovementOwner(ctx, turYonetici, ref); err != nil {
+	if owner, exists, err := a.ledger.MovementOwner(ctx, kindAdmin, ref); err != nil {
 		return AdjustResult{}, err
 	} else if exists && owner != userID {
 		return AdjustResult{}, adjustField("requestId")
@@ -521,7 +521,7 @@ func (a *Admin) Adjust(ctx context.Context, userID string, in Adjustment, by str
 			exp := now.AddDate(0, 0, *in.ValidDays)
 			g.ExpiresAt = &exp
 		}
-		balance, err = a.ledger.Grant(ctx, userID, turYonetici, ref, g, now)
+		balance, err = a.ledger.Grant(ctx, userID, kindAdmin, ref, g, now)
 	} else {
 		balance, err = a.ledger.DeductAdmin(ctx, userID, ref, -in.Amount, by, note, now)
 		if errors.Is(err, ErrBalanceTooLow) {
@@ -536,7 +536,7 @@ func (a *Admin) Adjust(ctx context.Context, userID string, in Adjustment, by str
 	if err != nil {
 		return AdjustResult{}, err
 	}
-	rows, _, err := a.store.AdminMovements(ctx, AdminMovementFilter{Tur: turYonetici, Ref: ref, Limit: 1})
+	rows, _, err := a.store.AdminMovements(ctx, AdminMovementFilter{Kind: kindAdmin, Ref: ref, Limit: 1})
 	if err != nil {
 		return AdjustResult{}, err
 	}

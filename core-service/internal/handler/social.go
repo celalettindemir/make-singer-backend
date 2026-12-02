@@ -67,10 +67,10 @@ func NewSocialHandler(service SocialService) *SocialHandler {
 // SocialLimits holds the per-user limits applied to individual endpoints.
 // All of them must be set.
 type SocialLimits struct {
-	Publication fiber.Handler // POST /yayinlar (hourly)
-	Comment     fiber.Handler // POST /yayinlar/:id/yorumlar (per minute, 429 yavasla)
-	Cover       fiber.Handler // POST /yayinlar/:id/cover-baslat (hourly)
-	Block       fiber.Handler // PUT/DELETE /profiller/:ad/engel (per minute, 429 yavasla)
+	Publication fiber.Handler // POST /publications (hourly)
+	Comment     fiber.Handler // POST /publications/:id/comments (per minute, 429 RATE_LIMITED)
+	Cover       fiber.Handler // POST /publications/:id/cover-start (hourly)
+	Block       fiber.Handler // PUT/DELETE /profiles/:username/block (per minute, 429 RATE_LIMITED)
 }
 
 // Routes binds the endpoints to the given group; each limit applies only to
@@ -80,42 +80,42 @@ func (h *SocialHandler) Routes(r fiber.Router, l SocialLimits) {
 	if l.Publication == nil || l.Comment == nil || l.Cover == nil || l.Block == nil {
 		panic("handler: SocialLimits is incomplete; the Publication, Comment, Cover and Block limiters must all be set")
 	}
-	r.Get("/profil/ben", h.MyProfile)
-	r.Put("/profil/ben", h.SaveProfile)
-	r.Get("/profil/kullanici-adi/uygun", h.CheckUsername)
-	r.Get("/profiller/:ad", h.Profile)
-	r.Get("/profiller/:ad/yayinlar", h.ProfilePublications)
-	r.Get("/akis", h.Feed)
+	r.Get("/profile/me", h.MyProfile)
+	r.Put("/profile/me", h.SaveProfile)
+	r.Get("/profile/username-availability", h.CheckUsername)
+	r.Get("/profiles/:username", h.Profile)
+	r.Get("/profiles/:username/publications", h.ProfilePublications)
+	r.Get("/feed", h.Feed)
 
-	r.Post("/yayinlar", l.Publication, h.CreatePublication)
-	r.Get("/yayinlar/:id", h.Publication)
-	r.Patch("/yayinlar/:id", h.UpdatePublication)
-	r.Delete("/yayinlar/:id", h.DeletePublication)
-	r.Post("/yayinlar/:id/tekrar-dene", h.Retry)
-	r.Post("/yayinlar/:id/dosyalar", h.Files)
+	r.Post("/publications", l.Publication, h.CreatePublication)
+	r.Get("/publications/:id", h.Publication)
+	r.Patch("/publications/:id", h.UpdatePublication)
+	r.Delete("/publications/:id", h.DeletePublication)
+	r.Post("/publications/:id/retry", h.Retry)
+	r.Post("/publications/:id/files", h.Files)
 	r.Get("/s/:slug", h.PublicationBySlug)
-	r.Put("/yayinlar/:id/begeni", h.Like)
-	r.Delete("/yayinlar/:id/begeni", h.Unlike)
+	r.Put("/publications/:id/like", h.Like)
+	r.Delete("/publications/:id/like", h.Unlike)
 
-	r.Put("/profiller/:ad/takip", h.Follow)
-	r.Delete("/profiller/:ad/takip", h.Unfollow)
-	r.Get("/oneriler", h.Suggestions)
+	r.Put("/profiles/:username/follow", h.Follow)
+	r.Delete("/profiles/:username/follow", h.Unfollow)
+	r.Get("/suggestions", h.Suggestions)
 
-	r.Put("/profiller/:ad/engel", l.Block, h.Block)
-	r.Delete("/profiller/:ad/engel", l.Block, h.Unblock)
-	r.Get("/engellenenler", h.Blocked)
+	r.Put("/profiles/:username/block", l.Block, h.Block)
+	r.Delete("/profiles/:username/block", l.Block, h.Unblock)
+	r.Get("/blocked", h.Blocked)
 
-	r.Get("/durum", h.Status)
-	r.Post("/kosul-onayi", h.AcceptTerms)
+	r.Get("/status", h.Status)
+	r.Post("/terms-acceptance", h.AcceptTerms)
 
-	r.Get("/yayinlar/:id/yorumlar", h.Comments)
-	r.Post("/yayinlar/:id/yorumlar", l.Comment, h.PostComment)
-	r.Delete("/yorumlar/:id", h.DeleteComment)
+	r.Get("/publications/:id/comments", h.Comments)
+	r.Post("/publications/:id/comments", l.Comment, h.PostComment)
+	r.Delete("/comments/:id", h.DeleteComment)
 
-	r.Post("/sikayetler", h.Report)
+	r.Post("/reports", h.Report)
 
-	r.Get("/yayinlar/:id/coverlar", h.Covers)
-	r.Post("/yayinlar/:id/cover-baslat", l.Cover, h.StartCover)
+	r.Get("/publications/:id/covers", h.Covers)
+	r.Post("/publications/:id/cover-start", l.Cover, h.StartCover)
 }
 
 // socialErrors maps service errors to the status and code of the contract.
@@ -126,29 +126,29 @@ var socialErrors = []struct {
 	code    string
 	message i18n.Key
 }{
-	{social.ErrNotFound, fiber.StatusNotFound, "bulunamadi", i18n.KeySocialNotFound},
-	{social.ErrNoProfile, fiber.StatusConflict, "profil_yok", i18n.KeySocialProfileMissing},
-	{social.ErrInvalidUsername, fiber.StatusUnprocessableEntity, "gecersiz_kullanici_adi", i18n.KeySocialUsernameInvalid},
-	{social.ErrUsernameTaken, fiber.StatusConflict, "kullanici_adi_alinmis", i18n.KeySocialUsernameTaken},
-	{social.ErrValidation, fiber.StatusUnprocessableEntity, "dogrulama", i18n.KeySocialValidation},
-	{social.ErrOwnership, fiber.StatusForbidden, "sahiplik", i18n.KeySocialOwnership},
-	{social.ErrSourceNotFound, fiber.StatusNotFound, "kaynak_bulunamadi", i18n.KeySocialSourceNotFound},
-	{social.ErrBackingDisabled, fiber.StatusForbidden, "altyapi_kapali", i18n.KeySocialBackingClosed},
-	{social.ErrNoStems, fiber.StatusUnprocessableEntity, "stem_yok", i18n.KeySocialNoStems},
-	{social.ErrInvalidStatus, fiber.StatusConflict, "durum", i18n.KeySocialBadStatus},
-	{social.ErrSelfFollow, fiber.StatusUnprocessableEntity, "kendini_takip", i18n.KeySocialSelfFollow},
-	{social.ErrSelfBlock, fiber.StatusUnprocessableEntity, "kendini_engelleme", i18n.KeySocialSelfBlock},
-	{social.ErrBlockLimit, fiber.StatusUnprocessableEntity, "engel_siniri", i18n.KeySocialBlockLimit},
-	{social.ErrCommentsDisabled, fiber.StatusForbidden, "yorum_kapali", i18n.KeySocialCommentsDisabled},
-	{social.ErrImportNotPublishable, fiber.StatusUnprocessableEntity, "dogrulama", i18n.KeyImportNotPublishable},
-	{social.ErrForbidden, fiber.StatusForbidden, "yetki", i18n.KeySocialForbidden},
-	{social.ErrSuspended, fiber.StatusForbidden, "kesfet_askida", i18n.KeySocialSuspended},
+	{social.ErrNotFound, fiber.StatusNotFound, response.CodeNotFound, i18n.KeySocialNotFound},
+	{social.ErrNoProfile, fiber.StatusConflict, "no_profile", i18n.KeySocialProfileMissing},
+	{social.ErrInvalidUsername, fiber.StatusUnprocessableEntity, "invalid_username", i18n.KeySocialUsernameInvalid},
+	{social.ErrUsernameTaken, fiber.StatusConflict, "username_taken", i18n.KeySocialUsernameTaken},
+	{social.ErrValidation, fiber.StatusUnprocessableEntity, response.CodeValidationError, i18n.KeySocialValidation},
+	{social.ErrOwnership, fiber.StatusForbidden, "not_owner", i18n.KeySocialOwnership},
+	{social.ErrSourceNotFound, fiber.StatusNotFound, "source_not_found", i18n.KeySocialSourceNotFound},
+	{social.ErrBackingDisabled, fiber.StatusForbidden, "backing_disabled", i18n.KeySocialBackingClosed},
+	{social.ErrNoStems, fiber.StatusUnprocessableEntity, "no_stems", i18n.KeySocialNoStems},
+	{social.ErrInvalidStatus, fiber.StatusConflict, "invalid_state", i18n.KeySocialBadStatus},
+	{social.ErrSelfFollow, fiber.StatusUnprocessableEntity, "self_follow", i18n.KeySocialSelfFollow},
+	{social.ErrSelfBlock, fiber.StatusUnprocessableEntity, "self_block", i18n.KeySocialSelfBlock},
+	{social.ErrBlockLimit, fiber.StatusUnprocessableEntity, "block_limit", i18n.KeySocialBlockLimit},
+	{social.ErrCommentsDisabled, fiber.StatusForbidden, "comments_disabled", i18n.KeySocialCommentsDisabled},
+	{social.ErrImportNotPublishable, fiber.StatusUnprocessableEntity, response.CodeValidationError, i18n.KeyImportNotPublishable},
+	{social.ErrForbidden, fiber.StatusForbidden, response.CodeForbidden, i18n.KeySocialForbidden},
+	{social.ErrSuspended, fiber.StatusForbidden, "discover_suspended", i18n.KeySocialSuspended},
 }
 
 // socialError turns a service error into the contract body:
 // {"error":{"code","message"}}. A field-level validation error carries its
 // own message; the others take the message from the table. An
-// unrecognized error becomes 500 sunucu_hatasi and its detail is only
+// unrecognized error becomes 500 SERVICE_ERROR and its detail is only
 // written to the log.
 func socialError(c *fiber.Ctx, err error) error {
 	if errors.Is(err, social.ErrInvalidIdentity) {
@@ -156,12 +156,12 @@ func socialError(c *fiber.Ctx, err error) error {
 	}
 	var content *social.ContentError
 	if errors.As(err, &content) {
-		return response.Error(c, fiber.StatusUnprocessableEntity, "uygunsuz_icerik", i18n.KeySocialOffensive,
-			fiber.Map{"alan": content.Field})
+		return response.Error(c, fiber.StatusUnprocessableEntity, "inappropriate_content", i18n.KeySocialOffensive,
+			fiber.Map{"field": content.Field})
 	}
 	var v *social.ValidationError
 	if errors.As(err, &v) {
-		return response.Error(c, fiber.StatusUnprocessableEntity, "dogrulama", v.Key, nil, v.Args...)
+		return response.Error(c, fiber.StatusUnprocessableEntity, response.CodeValidationError, v.Key, nil, v.Args...)
 	}
 	for _, e := range socialErrors {
 		if errors.Is(err, e.err) {
@@ -169,11 +169,11 @@ func socialError(c *fiber.Ctx, err error) error {
 		}
 	}
 	log.Printf("social: %s %s: %v", c.Method(), c.Route().Path, err)
-	return response.Error(c, fiber.StatusInternalServerError, "sunucu_hatasi", i18n.KeyInternal, nil)
+	return response.Error(c, fiber.StatusInternalServerError, response.CodeServiceError, i18n.KeyInternal, nil)
 }
 
 // badBodyError answers an unparseable JSON body: on the social endpoints a
-// validation error is 422 dogrulama, not 400.
+// validation error is 422 VALIDATION_ERROR, not 400.
 func badBodyError(c *fiber.Ctx) error {
-	return response.Error(c, fiber.StatusUnprocessableEntity, "dogrulama", i18n.KeyInvalidBody, nil)
+	return response.Error(c, fiber.StatusUnprocessableEntity, response.CodeValidationError, i18n.KeyInvalidBody, nil)
 }

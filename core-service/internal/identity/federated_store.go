@@ -53,9 +53,9 @@ func (d *PostgresFederatedStore) UserByIdentity(ctx context.Context, provider, s
 	var k User
 	err := d.pool.QueryRow(ctx,
 		`SELECT u.id, u.email, u.email_verified, u.name, coalesce(u.password_hash, ''), u.created_at
-		 FROM federe_kimlikler f
+		 FROM federated_identities f
 		 JOIN users u ON u.id = f.user_id
-		 WHERE f.saglayici = $1 AND f.sub = $2`,
+		 WHERE f.provider = $1 AND f.sub = $2`,
 		provider, sub,
 	).Scan(&k.ID, &k.Email, &k.EmailVerified, &k.Name, &k.PasswordHash, &k.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -69,7 +69,7 @@ func (d *PostgresFederatedStore) UserByIdentity(ctx context.Context, provider, s
 
 func (d *PostgresFederatedStore) Link(ctx context.Context, provider, sub, userID string) error {
 	_, err := d.pool.Exec(ctx,
-		`INSERT INTO federe_kimlikler (saglayici, sub, user_id) VALUES ($1, $2, $3)`,
+		`INSERT INTO federated_identities (provider, sub, user_id) VALUES ($1, $2, $3)`,
 		provider, sub, userID)
 	if err != nil {
 		// 23505 = unique_violation. Both the (provider, sub) primary key and the
@@ -118,7 +118,7 @@ func (d *PostgresFederatedStore) CreateFederatedUser(
 		return nil, fmt.Errorf("could not create federated user: %w", err)
 	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO federe_kimlikler (saglayici, sub, user_id) VALUES ($1, $2, $3)`,
+		`INSERT INTO federated_identities (provider, sub, user_id) VALUES ($1, $2, $3)`,
 		provider, sub, k.ID); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -139,7 +139,7 @@ func (d *PostgresFederatedStore) OnSignup(h SignupHook) { d.hooks.add(h) }
 
 func (d *PostgresFederatedStore) ProvidersByUserID(ctx context.Context, userID string) ([]string, error) {
 	lines, err := d.pool.Query(ctx,
-		`SELECT saglayici FROM federe_kimlikler WHERE user_id = $1 ORDER BY saglayici`, userID)
+		`SELECT provider FROM federated_identities WHERE user_id = $1 ORDER BY provider`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("could not read providers: %w", err)
 	}

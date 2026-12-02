@@ -2,16 +2,16 @@ package social
 
 import "context"
 
-// suggestionLimit is the maximum number of profiles GET /oneriler returns (spec §4.4).
+// suggestionLimit is the maximum number of profiles GET /suggestions returns (spec §4.4).
 const suggestionLimit = 10
 
-// FollowStatus is the PUT/DELETE /profiller/{ad}/takip response.
+// FollowStatus is the PUT/DELETE /profiles/{username}/follow response.
 type FollowStatus struct {
-	Followers    int  `json:"takipci"`
-	FollowedByMe bool `json:"takipEdiyorMuyum"`
+	Followers    int  `json:"followers"`
+	FollowedByMe bool `json:"isFollowing"`
 }
 
-// SetFollow is PUT (follow=true) and DELETE (false) /profiller/{ad}/takip.
+// SetFollow is PUT (follow=true) and DELETE (false) /profiles/{username}/follow.
 // Repeating is safe. Following (or unfollowing) oneself is ErrSelfFollow; a
 // missing or malformed name is ErrNotFound. The follower needs no profile
 // (like liking).
@@ -44,7 +44,7 @@ func (s *Service) SetFollow(ctx context.Context, userID, username string, follow
 	return s.store.FollowStatus(ctx, id, p.UserID)
 }
 
-// Suggestions is GET /oneriler: at most 10 ProfileSummary items, unpaged. An
+// Suggestions is GET /suggestions: at most 10 ProfileSummary items, unpaged. An
 // empty list is returned as [], not null.
 func (s *Service) Suggestions(ctx context.Context, userID string) ([]ProfileSummary, error) {
 	id, err := parseUserID(userID)

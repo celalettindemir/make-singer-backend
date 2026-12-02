@@ -4,13 +4,13 @@ import "fmt"
 
 // Visibility and status values (contract §3).
 const (
-	VisibilityEveryone  = "herkes"
-	VisibilityFollowers = "takipciler"
+	VisibilityPublic    = "public"
+	VisibilityFollowers = "followers"
 	VisibilityLink      = "link"
 
-	StatusPreparing = "hazirlaniyor"
-	StatusPublished = "yayinda"
-	StatusFailed    = "hata"
+	StatusPreparing = "preparing"
+	StatusPublished = "published"
+	StatusFailed    = "failed"
 )
 
 // VisibilityInput is everything needed to decide whether a publication is
@@ -33,9 +33,9 @@ type VisibilityInput struct {
 //   - nobody sees a publication across a block (either direction).
 //   - a moderation-removed publication is hidden in the detail from everyone
 //     (owner included); in lists only its owner sees it.
-//   - the owner sees their own publication in every status (hazirlaniyor and hata included).
+//   - the owner sees their own publication in every status (preparing and failed included).
 //   - a suspended owner's publications are hidden from everyone else.
-//   - others see only "yayinda": everyone always, followers only those who
+//   - others see only "published": everyone always, followers only those who
 //     follow, link only in the detail.
 //
 // visibilityCondition builds the same rule in SQL; their equality is checked
@@ -61,7 +61,7 @@ func canSee(input VisibilityInput, detail bool) bool {
 		return false
 	}
 	switch input.Visibility {
-	case VisibilityEveryone:
+	case VisibilityPublic:
 		return true
 	case VisibilityFollowers:
 		return input.ViewerFollows
@@ -81,13 +81,13 @@ func CanSeeInList(input VisibilityInput) bool { return canSee(input, false) }
 // blockExists is the SQL for "a block exists between ownerCol and viewer in
 // either direction". Both arguments are constant strings.
 func blockExists(ownerCol, viewer string) string {
-	return fmt.Sprintf(`EXISTS (SELECT 1 FROM sosyal.engel e WHERE (e.engelleyen_id = %[2]s AND e.engellenen_id = %[1]s) OR (e.engelleyen_id = %[1]s AND e.engellenen_id = %[2]s))`,
+	return fmt.Sprintf(`EXISTS (SELECT 1 FROM social.blocks e WHERE (e.blocker_id = %[2]s AND e.blocked_id = %[1]s) OR (e.blocker_id = %[1]s AND e.blocked_id = %[2]s))`,
 		ownerCol, viewer)
 }
 
 // suspendedExists is the SQL for "ownerCol is suspended from Discover".
 func suspendedExists(ownerCol string) string {
-	return fmt.Sprintf(`EXISTS (SELECT 1 FROM sosyal.askiya_alma a WHERE a.kullanici_id = %s)`, ownerCol)
+	return fmt.Sprintf(`EXISTS (SELECT 1 FROM social.suspensions a WHERE a.user_id = %s)`, ownerCol)
 }
 
 // relationGate is the SQL gate every Discover read path applies for content
@@ -103,11 +103,11 @@ func relationGate(ownerCol, viewer string) string {
 // Both are constant strings; user input never enters here.
 func visibilityCondition(alias, viewer string, detail bool) string {
 	link := ""
-	removed := fmt.Sprintf("%[1]s.kaldirilma IS NULL OR (%[1]s.sahip_id = %[2]s)", alias, viewer)
+	removed := fmt.Sprintf("%[1]s.removed_at IS NULL OR (%[1]s.owner_id = %[2]s)", alias, viewer)
 	if detail {
-		link = fmt.Sprintf(" OR %s.gorunurluk = 'link'", alias)
-		removed = fmt.Sprintf("%s.kaldirilma IS NULL", alias)
+		link = fmt.Sprintf(" OR %s.visibility = 'link'", alias)
+		removed = fmt.Sprintf("%s.removed_at IS NULL", alias)
 	}
-	return fmt.Sprintf(`(%[1]s.silinme IS NULL AND (%[1]s.sahip_id = %[2]s OR (%[1]s.durum = 'yayinda' AND (%[1]s.gorunurluk = 'herkes'%[3]s OR (%[1]s.gorunurluk = 'takipciler' AND EXISTS (SELECT 1 FROM sosyal.takip gt WHERE gt.takipci_id = %[2]s AND gt.takip_edilen_id = %[1]s.sahip_id))))) AND %[4]s AND (%[5]s))`,
-		alias, viewer, link, relationGate(alias+".sahip_id", viewer), removed)
+	return fmt.Sprintf(`(%[1]s.deleted_at IS NULL AND (%[1]s.owner_id = %[2]s OR (%[1]s.status = 'published' AND (%[1]s.visibility = 'public'%[3]s OR (%[1]s.visibility = 'followers' AND EXISTS (SELECT 1 FROM social.follows gt WHERE gt.follower_id = %[2]s AND gt.followed_id = %[1]s.owner_id))))) AND %[4]s AND (%[5]s))`,
+		alias, viewer, link, relationGate(alias+".owner_id", viewer), removed)
 }

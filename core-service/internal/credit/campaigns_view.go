@@ -21,7 +21,7 @@ type CampaignView struct {
 func (c Campaign) View() CampaignView {
 	v := CampaignView{
 		ID: c.ID, Name: c.Name, Quota: c.Quota, PerUser: c.PerUser, ValidDays: c.ValidDays,
-		Status: c.Status.JSON(), StartedAt: c.StartedAt.UTC(), CreatedBy: c.CreatedBy, Joined: c.Joined,
+		Status: string(c.Status), StartedAt: c.StartedAt.UTC(), CreatedBy: c.CreatedBy, Joined: c.Joined,
 	}
 	if c.EndsAt != nil {
 		day := c.EndsAt.UTC().Format(time.DateOnly)

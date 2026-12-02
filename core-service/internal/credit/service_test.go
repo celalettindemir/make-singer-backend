@@ -28,16 +28,16 @@ type fakeLedger struct {
 	filter HistoryFilter
 	cursor string
 	debit  struct {
-		tur, ref string
-		amount   int
-		meta     Meta
+		kind, ref string
+		amount    int
+		meta      Meta
 	}
 	action struct {
 		user, id        string
 		amount, maxUses int
 		window          time.Duration
 	}
-	refund struct{ user, debitTur, refundTur, ref string }
+	refund struct{ user, debitKind, refundKind, ref string }
 }
 
 func (f *fakeLedger) EnsureAccount(_ context.Context, userID string) (Account, error) {
@@ -57,23 +57,23 @@ func (f *fakeLedger) Lots(context.Context, string, time.Time) ([]Lot, error) { r
 
 func (f *fakeLedger) Gift(context.Context, string, time.Time) (*Lot, error) { return f.gift, nil }
 
-func (f *fakeLedger) Debit(_ context.Context, _, tur, ref string, amount int, meta Meta, _ time.Time) (int, error) {
+func (f *fakeLedger) Debit(_ context.Context, _, kind, ref string, amount int, meta Meta, _ time.Time) (int, error) {
 	f.calls = append(f.calls, "Debit")
-	f.debit.tur, f.debit.ref, f.debit.amount, f.debit.meta = tur, ref, amount, meta
+	f.debit.kind, f.debit.ref, f.debit.amount, f.debit.meta = kind, ref, amount, meta
 	if f.bal < amount {
 		return 0, &InsufficientError{Required: amount, Balance: f.bal}
 	}
 	return f.bal - amount, nil
 }
 
-func (f *fakeLedger) MovementOwner(_ context.Context, tur, ref string) (string, bool, error) {
-	owner, ok := f.owners[tur+"/"+ref]
+func (f *fakeLedger) MovementOwner(_ context.Context, kind, ref string) (string, bool, error) {
+	owner, ok := f.owners[kind+"/"+ref]
 	return owner, ok, nil
 }
 
-func (f *fakeLedger) Refund(_ context.Context, userID, debitTur, refundTur, ref string, _ time.Time, _ time.Duration) (int, bool, error) {
+func (f *fakeLedger) Refund(_ context.Context, userID, debitKind, refundKind, ref string, _ time.Time, _ time.Duration) (int, bool, error) {
 	f.calls = append(f.calls, "Refund")
-	f.refund.user, f.refund.debitTur, f.refund.refundTur, f.refund.ref = userID, debitTur, refundTur, ref
+	f.refund.user, f.refund.debitKind, f.refund.refundKind, f.refund.ref = userID, debitKind, refundKind, ref
 	return f.bal, true, nil
 }
 
@@ -135,19 +135,19 @@ func TestService_ShadowRefundStillReachesLedger(t *testing.T) {
 	if err := s.Refund(ctx, OpRenderStems, "job1"); err != nil {
 		t.Fatal(err)
 	}
-	if l.refund.user != "u1" || l.refund.debitTur != "render" || l.refund.refundTur != "render_iade" || l.refund.ref != "job1" {
+	if l.refund.user != "u1" || l.refund.debitKind != "render" || l.refund.refundKind != "render_refund" || l.refund.ref != "job1" {
 		t.Fatalf("render refund = %+v", l.refund)
 	}
 	if err := s.Refund(ctx, OpMaster, "job2"); err != nil {
 		t.Fatal(err)
 	}
-	if l.refund.debitTur != "master" || l.refund.refundTur != "master_iade" || l.refund.ref != "job2" {
+	if l.refund.debitKind != "master" || l.refund.refundKind != "master_refund" || l.refund.ref != "job2" {
 		t.Fatalf("master refund = %+v", l.refund)
 	}
 	if err := s.RefundAction(ctx, "u1", OpLyricsGenerate, "a1"); err != nil {
 		t.Fatal(err)
 	}
-	if l.refund.user != "u1" || l.refund.debitTur != "soz" || l.refund.refundTur != "soz_iade" || l.refund.ref != "u1:a1" {
+	if l.refund.user != "u1" || l.refund.debitKind != "lyrics" || l.refund.refundKind != "lyrics_refund" || l.refund.ref != "u1:a1" {
 		t.Fatalf("lyrics refund = %+v", l.refund)
 	}
 }
@@ -176,7 +176,7 @@ func TestService_DebitEnforcedRefundThroughShadowWritesRefund(t *testing.T) {
 	if err := shadow.Refund(ctx, OpRenderMix, "job9"); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, store, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'render_iade'`, u); n != 1 {
+	if n := count(t, store, `SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'render_refund'`, u); n != 1 {
 		t.Fatalf("refund rows = %d, want 1", n)
 	}
 	if b := balance(t, store, u, lotNow); b != 30 {
@@ -186,7 +186,7 @@ func TestService_DebitEnforcedRefundThroughShadowWritesRefund(t *testing.T) {
 	if err := shadow.Refund(ctx, OpRenderMix, "never-debited"); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, store, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'render_iade'`, u); n != 1 {
+	if n := count(t, store, `SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'render_refund'`, u); n != 1 {
 		t.Fatalf("refund rows = %d after a refund without debit, want 1", n)
 	}
 }
@@ -206,8 +206,8 @@ func TestService_SpendMasterDebitsMasterKind(t *testing.T) {
 	if b := balance(t, store, u, lotNow); b != 20 {
 		t.Fatalf("balance after refund = %d, want 20", b)
 	}
-	if n := count(t, store, `SELECT count(*) FROM kredi.hareket WHERE tur = 'master_iade' AND ref = 'm1'`); n != 1 {
-		t.Fatalf("master_iade rows = %d, want 1", n)
+	if n := count(t, store, `SELECT count(*) FROM credit.movements WHERE kind = 'master_refund' AND ref = 'm1'`); n != 1 {
+		t.Fatalf("master_refund rows = %d, want 1", n)
 	}
 }
 
@@ -228,11 +228,11 @@ func TestService_SpendUsesConfiguredCost(t *testing.T) {
 	if err != nil || bal != 57 {
 		t.Fatalf("Spend = %d, %v; want 57", bal, err)
 	}
-	if l.debit.amount != 43 || l.debit.tur != "render" || l.debit.ref != "job1" ||
+	if l.debit.amount != 43 || l.debit.kind != "render" || l.debit.ref != "job1" ||
 		l.debit.meta.Reason != "render_focus" || l.debit.meta.ProjectID != "p1" {
 		t.Fatalf("debit = %+v", l.debit)
 	}
-	if _, err := s.Spend(context.Background(), "u1", OpMaster, "m1", "p1"); err != nil || l.debit.amount != 3 || l.debit.tur != "master" {
+	if _, err := s.Spend(context.Background(), "u1", OpMaster, "m1", "p1"); err != nil || l.debit.amount != 3 || l.debit.kind != "master" {
 		t.Fatalf("master debit = %+v, %v", l.debit, err)
 	}
 }
@@ -254,7 +254,7 @@ func TestService_LyricsRefScopedByUser(t *testing.T) {
 	if err := s.RefundAction(ctx, "u1", OpLyricsGenerate, "act1"); err != nil {
 		t.Fatal(err)
 	}
-	if l.refund.debitTur != "soz" || l.refund.refundTur != "soz_iade" || l.refund.ref != "u1:act1" {
+	if l.refund.debitKind != "lyrics" || l.refund.refundKind != "lyrics_refund" || l.refund.ref != "u1:act1" {
 		t.Fatalf("refund = %+v", l.refund)
 	}
 }
@@ -326,7 +326,7 @@ func TestService_SummaryShowsLotsDebtPlanAndCosts(t *testing.T) {
 			{Source: LotCampaign, Amount: 24, ExpiresAt: &giftEnd},
 		},
 		gift: &Lot{Source: LotCampaign, Amount: 24, ExpiresAt: &giftEnd},
-		sub:  &Subscription{Product: "plus.monthly", Status: "aktif", PeriodEnd: planEnd, AutoRenew: true},
+		sub:  &Subscription{Product: "plus.monthly", Status: "active", PeriodEnd: planEnd, AutoRenew: true},
 	}
 	got, err := newTestService(l, true).Summary(context.Background(), "u1")
 	if err != nil {
@@ -358,8 +358,8 @@ func TestService_SummaryDebtLowersBalanceAndEmptyLotsListIsArray(t *testing.T) {
 
 func TestService_SummaryGiftIsLatestUnexpiredCampaignLot(t *testing.T) {
 	store, u := newStore(t)
-	grant(t, store, u, "kampanya", "old", LotCampaign, 10, at(-time.Hour))
-	grant(t, store, u, "kampanya", "new", LotCampaign, 50, at(5*day))
+	grant(t, store, u, "campaign", "old", LotCampaign, 10, at(-time.Hour))
+	grant(t, store, u, "campaign", "new", LotCampaign, 50, at(5*day))
 	s := newTestService(store, true)
 	got, err := s.Summary(context.Background(), u)
 	if err != nil || got.Gift == nil || got.Gift.Amount != 50 || !got.Gift.ExpiresAt.Equal(*at(5 * day)) {
@@ -376,7 +376,7 @@ func TestService_SummaryGiftIsLatestUnexpiredCampaignLot(t *testing.T) {
 	if got, _ = s.Summary(context.Background(), u); got.Gift == nil || got.Gift.Amount != 50 || got.Balance != 27 {
 		t.Fatalf("gift after spend = %+v balance %d", got.Gift, got.Balance)
 	}
-	if _, err := store.Debit(context.Background(), u, "soz", "s-all", 27, Meta{}, lotNow); err != nil {
+	if _, err := store.Debit(context.Background(), u, "lyrics", "s-all", 27, Meta{}, lotNow); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ = s.Summary(context.Background(), u); got.Gift == nil || got.Gift.Amount != 50 || got.Balance != 0 || len(got.Lots) != 0 {
@@ -391,12 +391,12 @@ func TestService_SummaryGiftIsLatestUnexpiredCampaignLot(t *testing.T) {
 func TestService_SummaryRefundGraceLotIsNotAGift(t *testing.T) {
 	store, u := newStore(t)
 	ctx := context.Background()
-	grant(t, store, u, "kampanya", "g", LotCampaign, 50, at(day))
+	grant(t, store, u, "campaign", "g", LotCampaign, 50, at(day))
 	if _, err := store.Debit(ctx, u, "render", "r1", 12, Meta{}, lotNow); err != nil {
 		t.Fatal(err)
 	}
 	later := lotNow.Add(2 * day) // the gift lot expired
-	if _, ok, err := store.Refund(ctx, u, "render", "render_iade", "r1", later, 168*time.Hour); err != nil || !ok {
+	if _, ok, err := store.Refund(ctx, u, "render", "render_refund", "r1", later, 168*time.Hour); err != nil || !ok {
 		t.Fatalf("refund: ok=%v err=%v", ok, err)
 	}
 	s := newTestService(store, true)
@@ -412,12 +412,12 @@ func TestService_SummaryRefundGraceLotIsNotAGift(t *testing.T) {
 
 func TestService_SummaryMapsPlanStatus(t *testing.T) {
 	end := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	for tur, want := range map[string]string{"aktif": "active", "odeme_sorunu": "billing_issue", "ek_sure": "grace", "bitti": "expired", "iade": "refunded"} {
-		l := &fakeLedger{sub: &Subscription{Product: "pro.yearly", Status: tur, PeriodEnd: end, AutoRenew: true}}
+	for kind, want := range map[string]string{"active": "active", "billing_issue": "billing_issue", "grace": "grace", "expired": "expired", "refunded": "refunded"} {
+		l := &fakeLedger{sub: &Subscription{Product: "pro.yearly", Status: kind, PeriodEnd: end, AutoRenew: true}}
 		got, err := newTestService(l, true).Summary(context.Background(), "u1")
 		if err != nil || got.Plan == nil || got.Plan.Status != want || got.Plan.Tier != TierPro ||
 			got.Plan.Period != "yearly" || !got.Plan.PeriodEnd.Equal(end) {
-			t.Fatalf("%s: plan = %+v, %v", tur, got.Plan, err)
+			t.Fatalf("%s: plan = %+v, %v", kind, got.Plan, err)
 		}
 	}
 }
@@ -425,7 +425,7 @@ func TestService_SummaryMapsPlanStatus(t *testing.T) {
 func TestService_SummaryPendingTier(t *testing.T) {
 	end := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	next := "plus.monthly"
-	l := &fakeLedger{sub: &Subscription{Product: "pro.monthly", Status: "aktif", PeriodEnd: end, NextProduct: &next}}
+	l := &fakeLedger{sub: &Subscription{Product: "pro.monthly", Status: "active", PeriodEnd: end, NextProduct: &next}}
 	got, err := newTestService(l, true).Summary(context.Background(), "u1")
 	if err != nil || got.Plan == nil || got.Plan.PendingTier == nil || *got.Plan.PendingTier != TierPlus {
 		t.Fatalf("plan = %+v, %v", got.Plan, err)
@@ -433,7 +433,7 @@ func TestService_SummaryPendingTier(t *testing.T) {
 }
 
 func TestService_SummaryPlanNilWithoutPeriodEnd(t *testing.T) {
-	l := &fakeLedger{sub: &Subscription{Product: "pro.monthly", Status: "aktif"}}
+	l := &fakeLedger{sub: &Subscription{Product: "pro.monthly", Status: "active"}}
 	got, err := newTestService(l, true).Summary(context.Background(), "u1")
 	if err != nil || got.Plan != nil {
 		t.Fatalf("plan = %+v, %v", got.Plan, err)
@@ -444,13 +444,13 @@ func TestService_HistoryMapsKindsProjectAndTier(t *testing.T) {
 	proj := "3f2c8a10-5b7e-4c1d-9a2f-6e8b0c4d2a71"
 	tier := "plus"
 	l := &fakeLedger{pages: Page{Next: "next", Items: []Movement{
-		{ID: 9, Tur: "master", Reason: "master", Amount: -3, ProjectID: &proj},
-		{ID: 8, Tur: "render_iade", Reason: "render_focus", Amount: 32, ProjectID: &proj},
-		{ID: 7, Tur: "soz", Reason: "lyrics_rewrite", Amount: -1},
-		{ID: 6, Tur: "plan_dolum", Amount: 300, Tier: &tier},
-		{ID: 5, Tur: "plan_sure", Amount: -18, Tier: &tier},
-		{ID: 4, Tur: "kampanya", Amount: 50},
-		{ID: 3, Tur: "yonetici", Amount: 5, Reason: "ignored", ProjectID: &proj, Tier: &tier},
+		{ID: 9, Kind: "master", Reason: "master", Amount: -3, ProjectID: &proj},
+		{ID: 8, Kind: "render_refund", Reason: "render_focus", Amount: 32, ProjectID: &proj},
+		{ID: 7, Kind: "lyrics", Reason: "lyrics_rewrite", Amount: -1},
+		{ID: 6, Kind: "plan_refill", Amount: 300, Tier: &tier},
+		{ID: 5, Kind: "plan_lapse", Amount: -18, Tier: &tier},
+		{ID: 4, Kind: "campaign", Amount: 50},
+		{ID: 3, Kind: "admin", Amount: 5, Reason: "ignored", ProjectID: &proj, Tier: &tier},
 	}}}
 	p, err := newTestService(l, true).History(context.Background(), "u1", "cur", "")
 	if err != nil || p.NextCursor == nil || *p.NextCursor != "next" || l.cursor != "cur" || len(p.Items) != 7 {
@@ -519,21 +519,21 @@ func TestService_HasPro(t *testing.T) {
 		want bool
 	}{
 		{"none", nil, nil, false},
-		{"plus active", &Subscription{Product: "plus.monthly", Status: "aktif", PeriodEnd: future}, nil, false},
-		{"pro active", &Subscription{Product: "pro.monthly", Status: "aktif", PeriodEnd: future}, nil, true},
-		{"pro yearly billing issue", &Subscription{Product: "pro.yearly", Status: "odeme_sorunu", PeriodEnd: future}, nil, true},
-		{"pro grace with extended lot", &Subscription{Product: "pro.monthly", Status: "ek_sure", PeriodEnd: past}, []Lot{{Source: LotPlan, Amount: 5}}, true},
-		{"pro grace with a spent plan lot", &Subscription{Product: "pro.monthly", Status: "ek_sure", PeriodEnd: past}, nil, true},
-		{"pro grace with only a refund grace lot", &Subscription{Product: "pro.monthly", Status: "ek_sure", PeriodEnd: past}, []Lot{{Source: LotPlan, Amount: 5, Refund: true}}, true},
-		{"pro grace period still open", &Subscription{Product: "pro.monthly", Status: "ek_sure", PeriodEnd: future}, nil, true},
-		{"pro grace before its stored end", &Subscription{Product: "pro.monthly", Status: "ek_sure", PeriodEnd: past, GraceEnd: &future}, nil, true},
-		{"pro grace past its stored end", &Subscription{Product: "pro.monthly", Status: "ek_sure", PeriodEnd: past.Add(-10 * day), GraceEnd: &past}, nil, false},
-		{"pro grace unknown end capped at 16 days", &Subscription{Product: "pro.monthly", Status: "ek_sure", PeriodEnd: lotNow.Add(-17 * day)}, nil, false},
-		{"pro grace unknown end inside 16 days", &Subscription{Product: "pro.monthly", Status: "ek_sure", PeriodEnd: lotNow.Add(-15 * day)}, nil, true},
-		{"pro grace ended by the store", &Subscription{Product: "pro.monthly", Status: "bitti", PeriodEnd: past}, nil, false},
-		{"pro period ended", &Subscription{Product: "pro.monthly", Status: "aktif", PeriodEnd: past}, nil, false},
-		{"pro expired", &Subscription{Product: "pro.monthly", Status: "bitti", PeriodEnd: future}, nil, false},
-		{"pro refunded", &Subscription{Product: "pro.monthly", Status: "iade", PeriodEnd: future}, nil, false},
+		{"plus active", &Subscription{Product: "plus.monthly", Status: "active", PeriodEnd: future}, nil, false},
+		{"pro active", &Subscription{Product: "pro.monthly", Status: "active", PeriodEnd: future}, nil, true},
+		{"pro yearly billing issue", &Subscription{Product: "pro.yearly", Status: "billing_issue", PeriodEnd: future}, nil, true},
+		{"pro grace with extended lot", &Subscription{Product: "pro.monthly", Status: "grace", PeriodEnd: past}, []Lot{{Source: LotPlan, Amount: 5}}, true},
+		{"pro grace with a spent plan lot", &Subscription{Product: "pro.monthly", Status: "grace", PeriodEnd: past}, nil, true},
+		{"pro grace with only a refund grace lot", &Subscription{Product: "pro.monthly", Status: "grace", PeriodEnd: past}, []Lot{{Source: LotPlan, Amount: 5, Refund: true}}, true},
+		{"pro grace period still open", &Subscription{Product: "pro.monthly", Status: "grace", PeriodEnd: future}, nil, true},
+		{"pro grace before its stored end", &Subscription{Product: "pro.monthly", Status: "grace", PeriodEnd: past, GraceEnd: &future}, nil, true},
+		{"pro grace past its stored end", &Subscription{Product: "pro.monthly", Status: "grace", PeriodEnd: past.Add(-10 * day), GraceEnd: &past}, nil, false},
+		{"pro grace unknown end capped at 16 days", &Subscription{Product: "pro.monthly", Status: "grace", PeriodEnd: lotNow.Add(-17 * day)}, nil, false},
+		{"pro grace unknown end inside 16 days", &Subscription{Product: "pro.monthly", Status: "grace", PeriodEnd: lotNow.Add(-15 * day)}, nil, true},
+		{"pro grace ended by the store", &Subscription{Product: "pro.monthly", Status: "expired", PeriodEnd: past}, nil, false},
+		{"pro period ended", &Subscription{Product: "pro.monthly", Status: "active", PeriodEnd: past}, nil, false},
+		{"pro expired", &Subscription{Product: "pro.monthly", Status: "expired", PeriodEnd: future}, nil, false},
+		{"pro refunded", &Subscription{Product: "pro.monthly", Status: "refunded", PeriodEnd: future}, nil, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -562,24 +562,19 @@ func TestService_UnknownOperationErrors(t *testing.T) {
 
 func TestMovementKind_MapsEveryDBKind(t *testing.T) {
 	want := map[string]string{
-		"render": "render", "render_iade": "render_refund", "soz": "lyrics", "soz_iade": "lyrics_refund",
-		"master": "master", "master_iade": "master_refund", "kampanya": "campaign_gift", "paket": "pack",
-		"plan_dolum": "plan_refill", "plan_bitis": "plan_end", "plan_sure": "plan_expire",
-		"kampanya_sure": "gift_expire", "yonetici": "admin_adjust", "yonetici_sure": "admin_expire",
-		"magaza_iade": "store_refund",
+		"render": "render", "render_refund": "render_refund", "lyrics": "lyrics", "lyrics_refund": "lyrics_refund",
+		"master": "master", "master_refund": "master_refund", "campaign": "campaign_gift", "pack": "pack",
+		"plan_refill": "plan_refill", "plan_expiry": "plan_end", "plan_lapse": "plan_expire",
+		"campaign_expiry": "gift_expire", "admin": "admin_adjust", "admin_expiry": "admin_expire",
+		"store_refund": "store_refund",
 	}
-	for tur, kind := range want {
-		if got := MovementKind(tur); got != kind {
-			t.Errorf("MovementKind(%q) = %q, want %q", tur, got, kind)
+	for ledgerKind, apiKind := range want {
+		if got := MovementKind(ledgerKind); got != apiKind {
+			t.Errorf("MovementKind(%q) = %q, want %q", ledgerKind, got, apiKind)
 		}
 	}
 	if len(movementKinds) != len(want) {
 		t.Errorf("movementKinds has %d entries, want %d", len(movementKinds), len(want))
-	}
-	for src, want := range map[LotSource]string{LotPlan: "plan", LotCampaign: "campaign", LotPack: "pack", LotAdmin: "admin"} {
-		if got := src.JSONSource(); got != want {
-			t.Errorf("JSONSource(%q) = %q, want %q", src, got, want)
-		}
 	}
 }
 
@@ -593,11 +588,11 @@ func TestService_HasPlan(t *testing.T) {
 		want bool
 	}{
 		{"none needs plus", nil, TierPlus, false},
-		{"plus covers plus", &Subscription{Product: "plus.monthly", Status: "aktif", PeriodEnd: future}, TierPlus, true},
-		{"plus does not cover pro", &Subscription{Product: "plus.monthly", Status: "aktif", PeriodEnd: future}, TierPro, false},
-		{"pro covers plus", &Subscription{Product: "pro.yearly", Status: "aktif", PeriodEnd: future}, TierPlus, true},
-		{"plus period ended", &Subscription{Product: "plus.monthly", Status: "aktif", PeriodEnd: past}, TierPlus, false},
-		{"plus billing issue", &Subscription{Product: "plus.yearly", Status: "odeme_sorunu", PeriodEnd: future}, TierPlus, true},
+		{"plus covers plus", &Subscription{Product: "plus.monthly", Status: "active", PeriodEnd: future}, TierPlus, true},
+		{"plus does not cover pro", &Subscription{Product: "plus.monthly", Status: "active", PeriodEnd: future}, TierPro, false},
+		{"pro covers plus", &Subscription{Product: "pro.yearly", Status: "active", PeriodEnd: future}, TierPlus, true},
+		{"plus period ended", &Subscription{Product: "plus.monthly", Status: "active", PeriodEnd: past}, TierPlus, false},
+		{"plus billing issue", &Subscription{Product: "plus.yearly", Status: "billing_issue", PeriodEnd: future}, TierPlus, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -666,7 +661,7 @@ func TestService_SpendImportDebitsRenderKind(t *testing.T) {
 	if err != nil || bal != 77 {
 		t.Fatalf("Spend import = %d, %v; want 77", bal, err)
 	}
-	if l.debit.amount != 23 || l.debit.tur != "render" || l.debit.meta.Reason != "import_separate" {
+	if l.debit.amount != 23 || l.debit.kind != "render" || l.debit.meta.Reason != "import_separate" {
 		t.Fatalf("debit = %+v", l.debit)
 	}
 }
@@ -685,7 +680,7 @@ func TestRefund_ImportUsesRenderRefundKind(t *testing.T) {
 	if b := balance(t, store, u, lotNow); b != 40 {
 		t.Fatalf("balance after refund = %d, want 40", b)
 	}
-	if n := count(t, store, `SELECT count(*) FROM kredi.hareket WHERE tur = 'render_iade' AND ref = 'i1'`); n != 1 {
-		t.Fatalf("render_iade rows = %d, want 1", n)
+	if n := count(t, store, `SELECT count(*) FROM credit.movements WHERE kind = 'render_refund' AND ref = 'i1'`); n != 1 {
+		t.Fatalf("render_refund rows = %d, want 1", n)
 	}
 }

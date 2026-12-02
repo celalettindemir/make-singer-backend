@@ -8,7 +8,7 @@ import (
 
 func validRequest() PublicationRequest {
 	return PublicationRequest{
-		Title: "Gece", Description: "", Visibility: VisibilityEveryone, BackingEnabled: true, CommentsEnabled: true,
+		Title: "Gece", Description: "", Visibility: VisibilityPublic, BackingEnabled: true, CommentsEnabled: true,
 		MasterURL: "masters/u/p/m.wav",
 		Stems:     []StemInput{{ID: "drums", Instrument: "drums", URL: "stems/u/p/drums.mp3", Duration: 184}},
 		Genre:     "pop", BPM: 120, MusicalKey: MusicalKey{Tonic: "A", Mode: "minor"}, DurationSec: 184,

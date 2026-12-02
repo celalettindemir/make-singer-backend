@@ -30,7 +30,7 @@ const (
 
 // ValidVisibility reports whether the value is one of the three visibilities.
 func ValidVisibility(visibility string) bool {
-	return visibility == VisibilityEveryone || visibility == VisibilityFollowers || visibility == VisibilityLink
+	return visibility == VisibilityPublic || visibility == VisibilityFollowers || visibility == VisibilityLink
 }
 
 func runeCountInRange(s string, minCount, maxCount int) bool {
@@ -83,9 +83,9 @@ func normalizePublicationRequest(req *PublicationRequest) error {
 		return invalid(i18n.KeyLyricsTooLong)
 	}
 	if filter := contentfilter.Default(); filter.Offensive(req.Title) {
-		return &ContentError{Field: "baslik"}
+		return &ContentError{Field: "title"}
 	} else if filter.Offensive(req.Description) {
-		return &ContentError{Field: "aciklama"}
+		return &ContentError{Field: "description"}
 	}
 	if req.Structure == nil {
 		req.Structure = []StructureItem{}
@@ -168,7 +168,7 @@ func normalizePatch(patch *PublicationPatch) error {
 			return invalid(i18n.KeyDescriptionNUL)
 		}
 		if contentfilter.Default().Offensive(text) {
-			return &ContentError{Field: "aciklama"}
+			return &ContentError{Field: "description"}
 		}
 		patch.Description = &text
 	}

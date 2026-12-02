@@ -26,7 +26,7 @@ func buildCommentPage(items []Comment, limit int) *Page[Comment] {
 	return page
 }
 
-// Comments is GET /yayinlar/{id}/yorumlar. ErrNotFound if the publication is
+// Comments is GET /publications/{id}/comments. ErrNotFound if the publication is
 // not visible, ErrCommentsDisabled if its comments are disabled (owner
 // included).
 func (s *Service) Comments(ctx context.Context, userID, pubID, rawCursor string, limit int) (*Page[Comment], error) {
@@ -52,10 +52,10 @@ func (s *Service) Comments(ctx context.Context, userID, pubID, rawCursor string,
 	return buildCommentPage(items, limit), nil
 }
 
-// PostComment is POST /yayinlar/{id}/yorumlar (201). Order: body (422),
-// visibility (404), yorumAcik (403 yorum_kapali), profile (409
-// profil_yok), time range (422). metin is trimmed, 1-500 characters;
-// zamanMs is null or 0 <= zamanMs <= sureSn*1000.
+// PostComment is POST /publications/{id}/comments (201). Order: body (422),
+// visibility (404), commentsEnabled (403 comments_disabled), profile (409
+// no_profile), time range (422). text is trimmed, 1-500 characters;
+// timeMs is null or 0 <= timeMs <= durationSec*1000.
 func (s *Service) PostComment(ctx context.Context, userID, pubID string, input CommentInput) (*Comment, error) {
 	id, err := parseUserID(userID)
 	if err != nil {
@@ -72,12 +72,12 @@ func (s *Service) PostComment(ctx context.Context, userID, pubID string, input C
 		return nil, invalid(i18n.KeyCommentTextLength)
 	}
 	if contentfilter.Default().Offensive(text) {
-		return nil, &ContentError{Field: "metin"}
+		return nil, &ContentError{Field: "text"}
 	}
 	if input.TimeMs != nil && *input.TimeMs < 0 {
 		return nil, invalid(i18n.KeyCommentTimeNegative)
 	}
-	// The time_ms column is an integer; sureSn has no upper bound, so the
+	// The time_ms column is an integer; durationSec has no upper bound, so the
 	// duration check alone does not prevent an INSERT overflow (500).
 	if input.TimeMs != nil && *input.TimeMs > math.MaxInt32 {
 		return nil, invalid(i18n.KeyCommentTimeTooLarge)
@@ -105,7 +105,7 @@ func (s *Service) PostComment(ctx context.Context, userID, pubID string, input C
 	return inserted, nil
 }
 
-// DeleteComment is DELETE /yorumlar/{id} (204). Only the author or the
+// DeleteComment is DELETE /comments/{id} (204). Only the author or the
 // publication owner deletes; if someone else can see the publication it is
 // ErrForbidden (403), if they cannot it is ErrNotFound (existence is not
 // leaked). A deleted comment is ErrNotFound (404 again).

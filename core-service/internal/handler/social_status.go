@@ -6,7 +6,7 @@ import (
 	"github.com/makeasinger/api/pkg/response"
 )
 
-// Status handles GET /api/social/durum
+// Status handles GET /api/social/status
 func (h *SocialHandler) Status(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
@@ -19,14 +19,14 @@ func (h *SocialHandler) Status(c *fiber.Ctx) error {
 	return response.OK(c, st)
 }
 
-// AcceptTerms handles POST /api/social/kosul-onayi
+// AcceptTerms handles POST /api/social/terms-acceptance
 func (h *SocialHandler) AcceptTerms(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
 		return response.Unauthorized(c, i18n.KeyUnauthenticated)
 	}
 	var body struct {
-		Version string `json:"surum"`
+		Version string `json:"version"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return badBodyError(c)

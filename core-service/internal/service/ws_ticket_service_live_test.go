@@ -56,7 +56,7 @@ func TestWSTicketService_NotUsableForOtherJob(t *testing.T) {
 
 func TestWSTicketService_MalformedTicketRejectedWithoutRedis(t *testing.T) {
 	s := NewWSTicketService(nil, nil) // nil Redis: panics if touched
-	for _, ticket := range []string{"", "kisa", "wsbilet:*", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"} {
+	for _, ticket := range []string{"", "kisa", "wsticket:*", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"} {
 		if err := s.Redeem(context.Background(), ticket, testJobID); !errors.Is(err, ErrInvalidTicket) {
 			t.Errorf("want ErrInvalidTicket for %q, got: %v", ticket, err)
 		}

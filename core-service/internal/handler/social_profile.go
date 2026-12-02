@@ -9,8 +9,8 @@ import (
 	"github.com/makeasinger/api/pkg/response"
 )
 
-// MyProfile handles GET /api/social/profil/ben. When there is no
-// profile it returns 404 profil_yok (mobile reads that as "no profile yet").
+// MyProfile handles GET /api/social/profile/me. When there is no
+// profile it returns 404 no_profile (mobile reads that as "no profile yet").
 func (h *SocialHandler) MyProfile(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
@@ -18,7 +18,7 @@ func (h *SocialHandler) MyProfile(c *fiber.Ctx) error {
 	}
 	profile, err := h.service.MyProfile(c.Context(), userID)
 	if errors.Is(err, social.ErrNoProfile) {
-		return response.Error(c, fiber.StatusNotFound, "profil_yok", i18n.KeySocialProfileMissing, nil)
+		return response.Error(c, fiber.StatusNotFound, "no_profile", i18n.KeySocialProfileMissing, nil)
 	}
 	if err != nil {
 		return socialError(c, err)
@@ -26,7 +26,7 @@ func (h *SocialHandler) MyProfile(c *fiber.Ctx) error {
 	return response.OK(c, profile)
 }
 
-// SaveProfile handles PUT /api/social/profil/ben.
+// SaveProfile handles PUT /api/social/profile/me.
 func (h *SocialHandler) SaveProfile(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
@@ -43,26 +43,26 @@ func (h *SocialHandler) SaveProfile(c *fiber.Ctx) error {
 	return response.OK(c, profile)
 }
 
-// CheckUsername handles GET /api/social/profil/kullanici-adi/uygun?ad=
+// CheckUsername handles GET /api/social/profile/username-availability?username=
 func (h *SocialHandler) CheckUsername(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
 		return response.Unauthorized(c, i18n.KeyUnauthenticated)
 	}
-	availability, err := h.service.CheckUsername(c.Context(), userID, c.Query("ad"))
+	availability, err := h.service.CheckUsername(c.Context(), userID, c.Query("username"))
 	if err != nil {
 		return socialError(c, err)
 	}
 	return response.OK(c, availability)
 }
 
-// Profile handles GET /api/social/profiller/:ad
+// Profile handles GET /api/social/profiles/:username
 func (h *SocialHandler) Profile(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
 		return response.Unauthorized(c, i18n.KeyUnauthenticated)
 	}
-	profile, err := h.service.Profile(c.Context(), userID, c.Params("ad"))
+	profile, err := h.service.Profile(c.Context(), userID, c.Params("username"))
 	if err != nil {
 		return socialError(c, err)
 	}

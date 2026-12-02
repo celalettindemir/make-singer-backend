@@ -24,7 +24,7 @@ type FeedStore interface {
 	FeedForYou(ctx context.Context, viewerID string, reference time.Time, cursor *ScoreCursor, limit int) ([]ScoredSummary, error)
 }
 
-// LikeStore covers the operations on sosyal.begeni. Both are safe to repeat.
+// LikeStore covers the operations on social.likes. Both are safe to repeat.
 type LikeStore interface {
 	Like(ctx context.Context, userID, pubID string) error
 	Unlike(ctx context.Context, userID, pubID string) error
@@ -48,8 +48,8 @@ func (s *PostgresStore) timePage(ctx context.Context, condition string, cursor *
 	args = append(args, cursorTime, cursorID, limit+1)
 	query := fmt.Sprintf(`SELECT %s %s
 		WHERE %s
-		  AND ($%d::timestamptz IS NULL OR (y.olusturma, y.id) < ($%d::timestamptz, $%d::uuid))
-		ORDER BY y.olusturma DESC, y.id DESC
+		  AND ($%d::timestamptz IS NULL OR (y.created_at, y.id) < ($%d::timestamptz, $%d::uuid))
+		ORDER BY y.created_at DESC, y.id DESC
 		LIMIT $%d`, summarySelect, summaryFrom, condition, argCount+1, argCount+1, argCount+2, argCount+3)
 	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
@@ -73,21 +73,21 @@ func scanSummaries(rows pgx.Rows) ([]PublicationSummary, error) {
 
 // feedGate is the extra condition the three feeds apply: moderation-removed
 // publications and blocked or suspended owners never appear. $1 is the viewer.
-var feedGate = `y.kaldirilma IS NULL AND ` + relationGate("y.sahip_id", "$1")
+var feedGate = `y.removed_at IS NULL AND ` + relationGate("y.owner_id", "$1")
 
 func (s *PostgresStore) ListProfilePublications(ctx context.Context, ownerID, viewerID string, covers bool, cursor *TimeCursor, limit int) ([]PublicationSummary, error) {
-	condition := `y.sahip_id = $2 AND (y.kaynak_yayin_id IS NOT NULL) = $3 AND ` + visibilityCondition("y", "$1", false)
+	condition := `y.owner_id = $2 AND (y.source_publication_id IS NOT NULL) = $3 AND ` + visibilityCondition("y", "$1", false)
 	return s.timePage(ctx, condition, cursor, limit, viewerID, ownerID, covers)
 }
 
 func (s *PostgresStore) FeedNew(ctx context.Context, viewerID string, cursor *TimeCursor, limit int) ([]PublicationSummary, error) {
-	condition := `y.gorunurluk = 'herkes' AND y.durum = 'yayinda' AND y.silinme IS NULL AND ` + feedGate
+	condition := `y.visibility = 'public' AND y.status = 'published' AND y.deleted_at IS NULL AND ` + feedGate
 	return s.timePage(ctx, condition, cursor, limit, viewerID)
 }
 
 func (s *PostgresStore) FeedFollowing(ctx context.Context, viewerID string, cursor *TimeCursor, limit int) ([]PublicationSummary, error) {
-	condition := `y.gorunurluk IN ('herkes', 'takipciler') AND y.durum = 'yayinda' AND y.silinme IS NULL AND ` + feedGate + `
-		AND EXISTS (SELECT 1 FROM sosyal.takip tk WHERE tk.takipci_id = $1 AND tk.takip_edilen_id = y.sahip_id)`
+	condition := `y.visibility IN ('public', 'followers') AND y.status = 'published' AND y.deleted_at IS NULL AND ` + feedGate + `
+		AND EXISTS (SELECT 1 FROM social.follows tk WHERE tk.follower_id = $1 AND tk.followed_id = y.owner_id)`
 	return s.timePage(ctx, condition, cursor, limit, viewerID)
 }
 
@@ -98,16 +98,16 @@ func (s *PostgresStore) FeedFollowing(ctx context.Context, viewerID string, curs
 // the same reference.
 const scoreExpr = `
 	(1
-	 + (SELECT count(*) FROM sosyal.begeni b
-	     WHERE b.yayin_id = y.id AND b.olusturma > $2::timestamptz - interval '7 days' AND b.olusturma <= $2::timestamptz)
-	 + 2 * (SELECT count(*) FROM sosyal.yorum c
-	     WHERE c.yayin_id = y.id AND c.silinme IS NULL
-	       AND c.olusturma > $2::timestamptz - interval '7 days' AND c.olusturma <= $2::timestamptz)
-	 + 3 * (SELECT count(*) FROM sosyal.yayin cv
-	     WHERE cv.kaynak_yayin_id = y.id AND cv.durum = 'yayinda' AND cv.silinme IS NULL
-	       AND cv.olusturma > $2::timestamptz - interval '7 days' AND cv.olusturma <= $2::timestamptz)
+	 + (SELECT count(*) FROM social.likes b
+	     WHERE b.publication_id = y.id AND b.created_at > $2::timestamptz - interval '7 days' AND b.created_at <= $2::timestamptz)
+	 + 2 * (SELECT count(*) FROM social.comments c
+	     WHERE c.publication_id = y.id AND c.deleted_at IS NULL
+	       AND c.created_at > $2::timestamptz - interval '7 days' AND c.created_at <= $2::timestamptz)
+	 + 3 * (SELECT count(*) FROM social.publications cv
+	     WHERE cv.source_publication_id = y.id AND cv.status = 'published' AND cv.deleted_at IS NULL
+	       AND cv.created_at > $2::timestamptz - interval '7 days' AND cv.created_at <= $2::timestamptz)
 	)::float8
-	/ power(extract(epoch FROM ($2::timestamptz - y.olusturma))::float8 / 3600.0 + 2, 1.5)`
+	/ power(extract(epoch FROM ($2::timestamptz - y.created_at))::float8 / 3600.0 + 2, 1.5)`
 
 func (s *PostgresStore) FeedForYou(ctx context.Context, viewerID string, reference time.Time, cursor *ScoreCursor, limit int) ([]ScoredSummary, error) {
 	var cursorScore, cursorID any
@@ -121,9 +121,9 @@ func (s *PostgresStore) FeedForYou(ctx context.Context, viewerID string, referen
 		SELECT s.* FROM (
 		  SELECT `+summarySelect+`, `+scoreExpr+` AS puan, y.id AS sira_id
 		  `+summaryFrom+`
-		  WHERE y.gorunurluk = 'herkes' AND y.durum = 'yayinda' AND y.silinme IS NULL
+		  WHERE y.visibility = 'public' AND y.status = 'published' AND y.deleted_at IS NULL
 		    AND `+feedGate+`
-		    AND y.sahip_id <> $1 AND y.olusturma <= $2::timestamptz
+		    AND y.owner_id <> $1 AND y.created_at <= $2::timestamptz
 		) s
 		WHERE ($3::float8 IS NULL OR (s.puan, s.sira_id) < ($3::float8, $4::uuid))
 		ORDER BY s.puan DESC, s.sira_id DESC
@@ -149,7 +149,7 @@ func (s *PostgresStore) FeedForYou(ctx context.Context, viewerID string, referen
 
 func (s *PostgresStore) Like(ctx context.Context, userID, pubID string) error {
 	if _, err := s.pool.Exec(ctx, `
-		INSERT INTO sosyal.begeni (kullanici_id, yayin_id) VALUES ($1, $2)
+		INSERT INTO social.likes (user_id, publication_id) VALUES ($1, $2)
 		ON CONFLICT DO NOTHING`, userID, pubID); err != nil {
 		return fmt.Errorf("could not add the like: %w", err)
 	}
@@ -158,7 +158,7 @@ func (s *PostgresStore) Like(ctx context.Context, userID, pubID string) error {
 
 func (s *PostgresStore) Unlike(ctx context.Context, userID, pubID string) error {
 	if _, err := s.pool.Exec(ctx, `
-		DELETE FROM sosyal.begeni WHERE kullanici_id = $1 AND yayin_id = $2`, userID, pubID); err != nil {
+		DELETE FROM social.likes WHERE user_id = $1 AND publication_id = $2`, userID, pubID); err != nil {
 		return fmt.Errorf("could not remove the like: %w", err)
 	}
 	return nil

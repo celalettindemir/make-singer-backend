@@ -13,9 +13,9 @@ import (
 func samplePublicationInsert(ownerID string) PublicationInsert {
 	return PublicationInsert{
 		ID: uuid.NewString(), Slug: "Ab3dEf9h", OwnerID: ownerID,
-		Title: "Gece", Description: "aciklama", Genre: "pop", BPM: 120,
+		Title: "Gece", Description: "description", Genre: "pop", BPM: 120,
 		MusicalKey: MusicalKey{Tonic: "A", Mode: "minor"}, DurationSec: 184,
-		Visibility: VisibilityEveryone, BackingEnabled: true, CommentsEnabled: true,
+		Visibility: VisibilityPublic, BackingEnabled: true, CommentsEnabled: true,
 		Lyrics:    Lyrics{Sections: []LyricsSection{{SectionID: "b1", Type: "verse", Lines: []string{"bir", "iki"}}}},
 		Structure: []StructureItem{{ID: "s1", Type: "verse", Bars: 8}},
 		Preparation: Preparation{MasterKey: "masters/u/p/m.wav", Stems: []PreparationStem{
@@ -28,7 +28,7 @@ func TestPostgresStore_InsertAndGetPublication(t *testing.T) {
 	store := NewPostgresStore(testPool(t))
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	ins := samplePublicationInsert(owner)
 	if err := store.InsertPublication(ctx, ins); err != nil {
 		t.Fatalf("InsertPublication: %v", err)
@@ -37,10 +37,10 @@ func TestPostgresStore_InsertAndGetPublication(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPublication: %v", err)
 	}
-	if rec.Title != "Gece" || rec.Status != StatusPreparing || !rec.IsMine || rec.Visibility != VisibilityEveryone {
+	if rec.Title != "Gece" || rec.Status != StatusPreparing || !rec.IsMine || rec.Visibility != VisibilityPublic {
 		t.Fatalf("record = %+v", rec)
 	}
-	if rec.Owner.Username != "sahip" || rec.Owner.AvatarColor != AvatarColor(owner) {
+	if rec.Owner.Username != "owner" || rec.Owner.AvatarColor != AvatarColor(owner) {
 		t.Fatalf("owner = %+v", rec.Owner)
 	}
 	if rec.MusicalKey != (MusicalKey{Tonic: "A", Mode: "minor"}) || rec.DurationSec != 184 || rec.BPM != 120 {
@@ -67,7 +67,7 @@ func TestPostgresStore_SlugConflict(t *testing.T) {
 	store := NewPostgresStore(testPool(t))
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	if err := store.InsertPublication(ctx, samplePublicationInsert(owner)); err != nil {
 		t.Fatalf("first: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestPostgresStore_VisibilitySQLMatchesGo(t *testing.T) {
 	ctx := context.Background()
 	owner, follower, stranger := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	blocker, blocked := uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	testInsertFollow(t, pool, follower, owner)
 	testInsertFollow(t, pool, blocker, owner)
 	testInsertFollow(t, pool, blocked, owner)
@@ -91,13 +91,13 @@ func TestPostgresStore_VisibilitySQLMatchesGo(t *testing.T) {
 	testBlock(t, pool, owner, blocked)
 
 	var pubs []string
-	for _, vis := range []string{VisibilityEveryone, VisibilityFollowers, VisibilityLink} {
+	for _, vis := range []string{VisibilityPublic, VisibilityFollowers, VisibilityLink} {
 		for _, status := range []string{StatusPreparing, StatusPublished, StatusFailed} {
 			for _, deleted := range []bool{false, true} {
 				for _, removed := range []bool{false, true} {
 					id := testInsertPublication(t, pool, testPublication{OwnerID: owner, Visibility: vis, Status: status, Deleted: deleted})
 					if removed {
-						if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET kaldirilma = now() WHERE id = $1`, id); err != nil {
+						if _, err := pool.Exec(ctx, `UPDATE social.publications SET removed_at = now() WHERE id = $1`, id); err != nil {
 							t.Fatalf("remove: %v", err)
 						}
 					}
@@ -109,7 +109,7 @@ func TestPostgresStore_VisibilitySQLMatchesGo(t *testing.T) {
 	// Two passes: owner active, then owner suspended.
 	for pass := 0; pass < 2; pass++ {
 		if pass == 1 {
-			testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, owner)
+			testExec(t, pool, `INSERT INTO social.suspensions (user_id) VALUES ($1)`, owner)
 		}
 		for _, viewer := range []string{owner, follower, stranger, blocker, blocked} {
 			for _, id := range pubs {
@@ -120,7 +120,7 @@ func TestPostgresStore_VisibilitySQLMatchesGo(t *testing.T) {
 				for _, detail := range []bool{true, false} {
 					var sqlDecision bool
 					if err := pool.QueryRow(ctx, fmt.Sprintf(
-						`SELECT EXISTS (SELECT 1 FROM sosyal.yayin y WHERE y.id = $2 AND %s)`,
+						`SELECT EXISTS (SELECT 1 FROM social.publications y WHERE y.id = $2 AND %s)`,
 						visibilityCondition("y", "$1", detail)), viewer, id).Scan(&sqlDecision); err != nil {
 						t.Fatalf("condition: %v", err)
 					}
@@ -140,7 +140,7 @@ func TestPostgresStore_CountersAndSource(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner, coverOwner, viewer := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	testInsertProfile(t, store, coverOwner, "coverci")
 	original := testInsertPublication(t, pool, testPublication{OwnerID: owner, Title: "Orijinal", BackingEnabled: true})
 	cover := testInsertPublication(t, pool, testPublication{OwnerID: coverOwner, SourceID: original})
@@ -148,12 +148,12 @@ func TestPostgresStore_CountersAndSource(t *testing.T) {
 	testInsertPublication(t, pool, testPublication{OwnerID: coverOwner, SourceID: original, Status: StatusFailed})
 	testInsertPublication(t, pool, testPublication{OwnerID: coverOwner, SourceID: original, Deleted: true})
 	for _, person := range []string{viewer, coverOwner} {
-		if _, err := pool.Exec(ctx, `INSERT INTO sosyal.begeni (kullanici_id, yayin_id) VALUES ($1, $2)`, person, original); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO social.likes (user_id, publication_id) VALUES ($1, $2)`, person, original); err != nil {
 			t.Fatalf("like: %v", err)
 		}
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO sosyal.yorum (id, yayin_id, yazar_id, metin, silinme)
+		INSERT INTO social.comments (id, publication_id, author_id, text, deleted_at)
 		VALUES (gen_random_uuid(), $1, $2, 'a', NULL), (gen_random_uuid(), $1, $2, 'b', now())`, original, viewer); err != nil {
 		t.Fatalf("comment: %v", err)
 	}
@@ -171,7 +171,7 @@ func TestPostgresStore_CountersAndSource(t *testing.T) {
 	if err != nil || c.Source == nil {
 		t.Fatalf("cover = %+v, %v", c, err)
 	}
-	if *c.Source != (SourceSummary{PublicationID: original, Title: "Orijinal", OwnerUsername: "sahip", Deleted: false}) {
+	if *c.Source != (SourceSummary{PublicationID: original, Title: "Orijinal", OwnerUsername: "owner", Deleted: false}) {
 		t.Fatalf("live source = %+v", *c.Source)
 	}
 	if c.SourcePublicationID != original {
@@ -188,11 +188,11 @@ func TestPostgresStore_CountersAndSource(t *testing.T) {
 	}
 	// Hard-deleted original (like account deletion): the snapshot on the cover.
 	// RemovePublication deletes only preparing rows, hence raw SQL.
-	if _, err := pool.Exec(ctx, `DELETE FROM sosyal.yayin WHERE id = $1`, original); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM social.publications WHERE id = $1`, original); err != nil {
 		t.Fatalf("permanent delete: %v", err)
 	}
 	c, _ = store.GetPublication(ctx, cover, viewer)
-	if *c.Source != (SourceSummary{PublicationID: original, Title: "Eski baslik", OwnerUsername: "eski_ad", Deleted: true}) {
+	if *c.Source != (SourceSummary{PublicationID: original, Title: "Eski title", OwnerUsername: "eski_ad", Deleted: true}) {
 		t.Fatalf("permanently deleted source = %+v", *c.Source)
 	}
 }
@@ -202,15 +202,15 @@ func TestPostgresStore_UpdateDeleteRetry(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner, another := uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	id := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusFailed, BackingEnabled: true})
 
-	description, disabled := "yeni", false
+	description, disabled := "new", false
 	if err := store.UpdatePublication(ctx, id, owner, PublicationPatch{Description: &description, BackingEnabled: &disabled}); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	rec, _ := store.GetPublication(ctx, id, owner)
-	if rec.Description != "yeni" || rec.BackingEnabled || !rec.CommentsEnabled || rec.Visibility != VisibilityEveryone {
+	if rec.Description != "new" || rec.BackingEnabled || !rec.CommentsEnabled || rec.Visibility != VisibilityPublic {
 		t.Fatalf("only the sent fields must change: %+v", rec)
 	}
 	if err := store.UpdatePublication(ctx, id, another, PublicationPatch{Description: &description}); !errors.Is(err, ErrNotFound) {
@@ -252,7 +252,7 @@ func TestPostgresStore_Preparation(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	ins := samplePublicationInsert(owner)
 	if err := store.InsertPublication(ctx, ins); err != nil {
 		t.Fatalf("InsertPublication: %v", err)
@@ -267,8 +267,8 @@ func TestPostgresStore_Preparation(t *testing.T) {
 	waveform := make([]float64, 64)
 	waveform[3] = 1
 	result := PreparationResult{
-		MasterKey: "sosyal/" + ins.ID + "/master.wav",
-		Stems:     []StemRecord{{ID: "s1", Instrument: "drums", Duration: 184, Key: "sosyal/" + ins.ID + "/stems/s1.mp3"}},
+		MasterKey: "social/" + ins.ID + "/master.wav",
+		Stems:     []StemRecord{{ID: "s1", Instrument: "drums", Duration: 184, Key: "social/" + ins.ID + "/stems/s1.mp3"}},
 		Waveform:  waveform,
 	}
 	if err := store.Publish(ctx, ins.ID, result); err != nil {
@@ -280,8 +280,8 @@ func TestPostgresStore_Preparation(t *testing.T) {
 	}
 	var stems []StemRecord
 	var preview *string
-	if err := pool.QueryRow(ctx, `SELECT stem_listesi, onizleme_anahtari FROM sosyal.yayin WHERE id = $1`, ins.ID).Scan(&stems, &preview); err != nil {
-		t.Fatalf("stem_listesi: %v", err)
+	if err := pool.QueryRow(ctx, `SELECT stem_list, preview_key FROM social.publications WHERE id = $1`, ins.ID).Scan(&stems, &preview); err != nil {
+		t.Fatalf("stem_list: %v", err)
 	}
 	if len(stems) != 1 || stems[0].Key != result.Stems[0].Key || preview != nil {
 		t.Fatalf("stems = %+v preview = %v", stems, preview)
@@ -303,7 +303,7 @@ func TestPostgresStore_MarkFailedAndDeletedNotPublished(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	failed := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPreparing})
 	if err := store.MarkFailed(ctx, failed); err != nil {
 		t.Fatalf("MarkFailed: %v", err)
@@ -326,7 +326,7 @@ func TestPostgresStore_InsertAndGetWithNilStems(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	ins := samplePublicationInsert(owner)
 	ins.Preparation.Stems = nil
 	if err := store.InsertPublication(ctx, ins); err != nil {
@@ -340,7 +340,7 @@ func TestPostgresStore_InsertAndGetWithNilStems(t *testing.T) {
 		t.Fatal("HasStems must be false when there are no stems")
 	}
 	var kind string
-	if err := pool.QueryRow(ctx, `SELECT jsonb_typeof(hazirlik->'stems') FROM sosyal.yayin WHERE id = $1`, ins.ID).Scan(&kind); err != nil || kind != "array" {
+	if err := pool.QueryRow(ctx, `SELECT jsonb_typeof(preparation->'stems') FROM social.publications WHERE id = $1`, ins.ID).Scan(&kind); err != nil || kind != "array" {
 		t.Fatalf("stems must be stored as an array: %q, %v", kind, err)
 	}
 }
@@ -351,9 +351,9 @@ func TestPostgresStore_NullStemsAndLinesKeepDetailValid(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	id := testInsertPublication(t, pool, testPublication{OwnerID: owner, Preparation: `{"masterKey":"masters/u/p/m.wav","stems":null}`})
-	if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET sozler = '{"bolumler":[{"bolumId":"b1","tur":"verse","satirlar":null}]}' WHERE id = $1`, id); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE social.publications SET lyrics = '{"sections":[{"sectionId":"b1","type":"verse","lines":null}]}' WHERE id = $1`, id); err != nil {
 		t.Fatalf("lyrics: %v", err)
 	}
 	rec, err := store.GetPublication(ctx, id, owner)
@@ -374,7 +374,7 @@ func TestPostgresStore_MarkFailedAndRemoveGuards(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 	softDeleted := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPreparing, Deleted: true})
 	if err := store.MarkFailed(ctx, softDeleted); err != nil {
 		t.Fatalf("MarkFailed: %v", err)
@@ -403,7 +403,7 @@ func TestPostgresStore_MarkStalePreparations(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 
 	oldPreparing := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPreparing})
 	freshPreparing := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPreparing})
@@ -411,7 +411,7 @@ func TestPostgresStore_MarkStalePreparations(t *testing.T) {
 	oldPublished := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: StatusPublished})
 	for _, id := range []string{oldPreparing, oldDeleted, oldPublished} {
 		if _, err := pool.Exec(ctx,
-			`UPDATE sosyal.yayin SET hazirlik_baslangic = now() - interval '2 hours' WHERE id = $1`, id); err != nil {
+			`UPDATE social.publications SET preparation_started_at = now() - interval '2 hours' WHERE id = $1`, id); err != nil {
 			t.Fatalf("backdate: %v", err)
 		}
 	}
@@ -425,7 +425,7 @@ func TestPostgresStore_MarkStalePreparations(t *testing.T) {
 	}
 	status := func(id string) string {
 		var s string
-		if err := pool.QueryRow(ctx, `SELECT durum FROM sosyal.yayin WHERE id = $1`, id).Scan(&s); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT status FROM social.publications WHERE id = $1`, id).Scan(&s); err != nil {
 			t.Fatalf("read status: %v", err)
 		}
 		return s

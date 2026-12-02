@@ -28,7 +28,7 @@ func TestExchangeCode_SendsGoogleFields(t *testing.T) {
 	defer server.Close()
 
 	y := &Upstream{Name: providerGoogle, ClientID: "ist", ClientSecret: "sir", TokenURL: server.URL, SupportsPKCE: true}
-	idToken, err := y.ExchangeCode(context.Background(), server.Client(), "kod-1", "dogrulayici-1", "https://biz/geri")
+	idToken, err := y.ExchangeCode(context.Background(), server.Client(), "kod-1", "dogrulayici-1", "https://biz/callback")
 	if err != nil {
 		t.Fatalf("exchange failed: %v", err)
 	}
@@ -38,7 +38,7 @@ func TestExchangeCode_SendsGoogleFields(t *testing.T) {
 	for field, want := range map[string]string{
 		"grant_type":    "authorization_code",
 		"code":          "kod-1",
-		"redirect_uri":  "https://biz/geri",
+		"redirect_uri":  "https://biz/callback",
 		"client_id":     "ist",
 		"client_secret": "sir",
 		"code_verifier": "dogrulayici-1",
@@ -61,7 +61,7 @@ func TestExchangeCode_NoVerifierWithoutPKCE(t *testing.T) {
 	defer server.Close()
 
 	y := &Upstream{Name: providerGoogle, ClientID: "ist", ClientSecret: "sir", TokenURL: server.URL, SupportsPKCE: false}
-	if _, err := y.ExchangeCode(context.Background(), server.Client(), "kod-1", "dogrulayici-1", "https://biz/geri"); err != nil {
+	if _, err := y.ExchangeCode(context.Background(), server.Client(), "kod-1", "dogrulayici-1", "https://biz/callback"); err != nil {
 		t.Fatalf("exchange failed: %v", err)
 	}
 	if captured.Get("code_verifier") != "" {
@@ -87,7 +87,7 @@ func TestExchangeCode_MissingIDTokenFails(t *testing.T) {
 			defer server.Close()
 
 			y := &Upstream{Name: providerGoogle, ClientID: "ist", ClientSecret: "sir", TokenURL: server.URL, SupportsPKCE: true}
-			idToken, err := y.ExchangeCode(context.Background(), server.Client(), "kod-1", "dogrulayici-1", "https://biz/geri")
+			idToken, err := y.ExchangeCode(context.Background(), server.Client(), "kod-1", "dogrulayici-1", "https://biz/callback")
 			if !errors.Is(err, ErrUpstreamResponse) {
 				t.Errorf("err = %v, want ErrUpstreamResponse", err)
 			}
@@ -108,7 +108,7 @@ func TestExchangeCode_HTTPErrorNotSwallowed(t *testing.T) {
 			defer server.Close()
 
 			y := &Upstream{Name: providerGoogle, ClientID: "ist", ClientSecret: "sir", TokenURL: server.URL, SupportsPKCE: true}
-			idToken, err := y.ExchangeCode(context.Background(), server.Client(), "kod-1", "dogrulayici-1", "https://biz/geri")
+			idToken, err := y.ExchangeCode(context.Background(), server.Client(), "kod-1", "dogrulayici-1", "https://biz/callback")
 			if err == nil {
 				t.Fatal("an error was expected, got nil")
 			}
@@ -134,7 +134,7 @@ func TestExchangeCode_AppliesTimeout(t *testing.T) {
 
 	y := &Upstream{Name: providerGoogle, ClientID: "ist", ClientSecret: "sir", TokenURL: server.URL, SupportsPKCE: true}
 	began := time.Now()
-	_, err := y.ExchangeCode(ctx, server.Client(), "kod-1", "dogrulayici-1", "https://biz/geri")
+	_, err := y.ExchangeCode(ctx, server.Client(), "kod-1", "dogrulayici-1", "https://biz/callback")
 	if err == nil {
 		t.Fatal("a timeout error was expected, got nil")
 	}

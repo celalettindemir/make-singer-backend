@@ -7,8 +7,8 @@ import (
 )
 
 // Service errors. The HTTP layer maps them to the lowercase codes of the
-// contract (handler/social.go): ErrNotFound -> 404 bulunamadi,
-// ErrNoProfile -> 404 or 409 profil_yok (depending on the endpoint), and so
+// contract (handler/social.go): ErrNotFound -> 404 NOT_FOUND,
+// ErrNoProfile -> 404 or 409 no_profile (depending on the endpoint), and so
 // on. The client-facing message comes from the localized i18n key in that
 // mapping; these texts only reach logs. They carry no values (URLs, keys).
 var (
@@ -38,7 +38,7 @@ var (
 )
 
 // ValidationError is a field-level validation failure. errors.Is matches
-// it against ErrValidation (422 dogrulama); the HTTP layer renders Key
+// it against ErrValidation (422 VALIDATION_ERROR); the HTTP layer renders Key
 // with Args in the request's language.
 type ValidationError struct {
 	Key  i18n.Key
@@ -57,8 +57,8 @@ func invalid(key i18n.Key, args ...any) error {
 }
 
 // ContentError reports offensive text in a field. Field is the wire name of
-// the field (kullaniciAdi, gorunenAd, bio, baslik, aciklama, metin). It is
-// not an ErrValidation: the HTTP layer maps it to 422 uygunsuz_icerik.
+// the field (username, displayName, bio, title, description, text). It is
+// not an ErrValidation: the HTTP layer maps it to 422 inappropriate_content.
 type ContentError struct{ Field string }
 
 func (e *ContentError) Error() string { return "offensive content in field " + e.Field }

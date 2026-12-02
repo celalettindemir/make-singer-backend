@@ -1,0 +1,326 @@
+{
+  "history": {
+    "items": [
+      {
+        "id": "mv_<n>",
+        "kind": "store_refund",
+        "operation": null,
+        "amount": -10,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "render_refund",
+        "operation": "render_focus",
+        "amount": 32,
+        "projectId": "33333333-3333-4333-8333-333333333333",
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "render",
+        "operation": "render_focus",
+        "amount": -32,
+        "projectId": "33333333-3333-4333-8333-333333333333",
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "lyrics",
+        "operation": "lyrics_generate",
+        "amount": -2,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "master",
+        "operation": "master",
+        "amount": -3,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "render",
+        "operation": "render_mix",
+        "amount": -12,
+        "projectId": "22222222-2222-4222-8222-222222222222",
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "plan_expire",
+        "operation": null,
+        "amount": -9,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "gift_expire",
+        "operation": null,
+        "amount": -7,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "admin_adjust",
+        "operation": null,
+        "amount": 15,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "plan_refill",
+        "operation": null,
+        "amount": 9,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "campaign_gift",
+        "operation": null,
+        "amount": 7,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "campaign_gift",
+        "operation": null,
+        "amount": 20,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "pack",
+        "operation": null,
+        "amount": 100,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "plan_refill",
+        "operation": null,
+        "amount": 300,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      }
+    ],
+    "nextCursor": null
+  },
+  "historyEarn": {
+    "items": [
+      {
+        "id": "mv_<n>",
+        "kind": "render_refund",
+        "operation": "render_focus",
+        "amount": 32,
+        "projectId": "33333333-3333-4333-8333-333333333333",
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "admin_adjust",
+        "operation": null,
+        "amount": 15,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "plan_refill",
+        "operation": null,
+        "amount": 9,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "campaign_gift",
+        "operation": null,
+        "amount": 7,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "campaign_gift",
+        "operation": null,
+        "amount": 20,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "pack",
+        "operation": null,
+        "amount": 100,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "plan_refill",
+        "operation": null,
+        "amount": 300,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      }
+    ],
+    "nextCursor": null
+  },
+  "historySpend": {
+    "items": [
+      {
+        "id": "mv_<n>",
+        "kind": "store_refund",
+        "operation": null,
+        "amount": -10,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "render",
+        "operation": "render_focus",
+        "amount": -32,
+        "projectId": "33333333-3333-4333-8333-333333333333",
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "lyrics",
+        "operation": "lyrics_generate",
+        "amount": -2,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "master",
+        "operation": "master",
+        "amount": -3,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "render",
+        "operation": "render_mix",
+        "amount": -12,
+        "projectId": "22222222-2222-4222-8222-222222222222",
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "plan_expire",
+        "operation": null,
+        "amount": -9,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      },
+      {
+        "id": "mv_<n>",
+        "kind": "gift_expire",
+        "operation": null,
+        "amount": -7,
+        "projectId": null,
+        "tier": null,
+        "createdAt": "<time>"
+      }
+    ],
+    "nextCursor": null
+  },
+  "summary": {
+    "balance": 408,
+    "debt": 0,
+    "lots": [
+      {
+        "source": "campaign",
+        "amount": 3,
+        "expiresAt": "2031-03-24T15:00:00+03:00"
+      },
+      {
+        "source": "plan",
+        "amount": 300,
+        "expiresAt": "2031-04-09T15:00:00+03:00"
+      },
+      {
+        "source": "admin",
+        "amount": 15,
+        "expiresAt": "2031-05-09T15:00:00+03:00"
+      },
+      {
+        "source": "pack",
+        "amount": 90,
+        "expiresAt": null
+      }
+    ],
+    "plan": {
+      "tier": "plus",
+      "period": "monthly",
+      "status": "active",
+      "periodEnd": "2031-03-30T15:00:00+03:00",
+      "autoRenew": true,
+      "pendingTier": "pro"
+    },
+    "planCredits": {
+      "plus": 300,
+      "pro": 1000
+    },
+    "costs": {
+      "render": {
+        "mix": 12,
+        "focus": 32,
+        "stems": 62
+      },
+      "lyrics": {
+        "generate": 2,
+        "rewrite": 1
+      },
+      "master": 3,
+      "import": 5
+    },
+    "gift": {
+      "amount": 20,
+      "expiresAt": "2031-03-24T15:00:00+03:00"
+    },
+    "storeAccountToken": "<token>",
+    "enforced": true
+  }
+}

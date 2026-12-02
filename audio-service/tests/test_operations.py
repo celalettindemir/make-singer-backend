@@ -11,22 +11,22 @@ from services.archiver import ArchiverService
 from services.encoder import EncoderService
 
 
-class SahteStorage:
+class FakeStorage:
     def __init__(self):
-        self.indirilen_anahtarlar = []
-        self.yuklenenler = []
+        self.downloaded_keys = []
+        self.uploads = []
 
     def download_key_to_file(self, key, path):
-        self.indirilen_anahtarlar.append(key)
+        self.downloaded_keys.append(key)
         with open(path, "wb") as f:
             f.write(b"ses")
 
     def upload_file(self, key, path, content_type):
-        self.yuklenenler.append(key)
+        self.uploads.append(key)
         return f"https://makeasinger-private.r2.cloudflarestorage.com/{key}"
 
 
-class SahteAudio:
+class FakeAudio:
     """pydub.AudioSegment yerine gecen sahte: ffmpeg'e hic dokunmaz."""
 
     frame_rate = 48000
@@ -38,7 +38,7 @@ class SahteAudio:
         return self
 
 
-def test_master_request_anahtar_alanlari():
+def test_master_request_key_fields():
     req = MasterRequest(
         stem_keys=["stems/p/s.wav"],
         mix_settings=[],
@@ -49,7 +49,7 @@ def test_master_request_anahtar_alanlari():
     assert req.vocal_takes[0].key == "vocals/p/s/t.wav"
 
 
-def test_master_request_eski_alan_reddedilir():
+def test_master_request_old_field_rejected():
     with pytest.raises(ValidationError):
         MasterRequest(
             stem_urls=["https://x/stems/p/s.wav"],
@@ -58,7 +58,7 @@ def test_master_request_eski_alan_reddedilir():
         )
 
 
-def test_mix_channel_stem_url_reddedilir():
+def test_mix_channel_stem_url_rejected():
     """Imzali URL istek govdesine girmesin: alan iki taraftan da kalkti."""
     with pytest.raises(ValidationError):
         MixChannel(
@@ -67,9 +67,9 @@ def test_mix_channel_stem_url_reddedilir():
         )
 
 
-def test_mix_channel_yalnizca_karisim_alanlari():
-    kanal = MixChannel(volume=0.5, pan=0.1, mute=True, solo=False)
-    assert kanal.model_dump() == {
+def test_mix_channel_only_mix_fields():
+    channel = MixChannel(volume=0.5, pan=0.1, mute=True, solo=False)
+    assert channel.model_dump() == {
         "volume": 0.5,
         "pan": 0.1,
         "mute": True,
@@ -77,7 +77,7 @@ def test_mix_channel_yalnizca_karisim_alanlari():
     }
 
 
-def test_master_request_mix_settings_urlsiz_kabul():
+def test_master_request_mix_settings_accepted_without_url():
     req = MasterRequest(
         stem_keys=["stems/p/s.wav"],
         mix_settings=[{"volume": 1.0}],
@@ -87,41 +87,41 @@ def test_master_request_mix_settings_urlsiz_kabul():
 
 
 @pytest.mark.asyncio
-async def test_archiver_storage_yoksa_hata():
+async def test_archiver_without_storage_error():
     """Depolama yokken sessizce bos ZIP uretip 'basarili' demek yerine hata."""
-    servis = ArchiverService(None)
+    service = ArchiverService(None)
     with pytest.raises(RuntimeError):
-        await servis.process(
+        await service.process(
             files=[{"key": "stems/p/s.wav", "filename": "s.wav"}],
             output_key="exports/a.zip",
         )
 
 
 @pytest.mark.asyncio
-async def test_archiver_eksik_anahtar_hata():
+async def test_archiver_missing_key_error():
     """key'i olmayan girdi atlanirsa file_count yalan soyluyordu."""
-    servis = ArchiverService(SahteStorage())
+    service = ArchiverService(FakeStorage())
     with pytest.raises(ValueError):
-        await servis.process(
+        await service.process(
             files=[{"filename": "s.wav"}],
             output_key="exports/a.zip",
         )
 
 
 @pytest.mark.asyncio
-async def test_archiver_dosya_sayisi_gercek():
-    storage = SahteStorage()
-    servis = ArchiverService(storage)
-    sonuc = await servis.process(
+async def test_archiver_real_file_count():
+    storage = FakeStorage()
+    service = ArchiverService(storage)
+    result = await service.process(
         files=[
             {"key": "stems/p/s1.wav", "filename": "s1.wav"},
             {"key": "stems/p/s2.wav", "filename": "s2.wav"},
         ],
         output_key="exports/a.zip",
     )
-    assert sonuc["file_count"] == 2
-    assert storage.indirilen_anahtarlar == ["stems/p/s1.wav", "stems/p/s2.wav"]
-    assert storage.yuklenenler == ["exports/a.zip"]
+    assert result["file_count"] == 2
+    assert storage.downloaded_keys == ["stems/p/s1.wav", "stems/p/s2.wav"]
+    assert storage.uploads == ["exports/a.zip"]
 
 
 def test_encode_request_input_key():
@@ -137,28 +137,28 @@ def test_zip_file_entry_key():
 
 
 @pytest.mark.asyncio
-async def test_encoder_anahtarla_indirir(monkeypatch, tmp_path):
-    storage = SahteStorage()
-    servis = EncoderService(storage)
+async def test_encoder_downloads_by_key(monkeypatch, tmp_path):
+    storage = FakeStorage()
+    service = EncoderService(storage)
 
     # Girdi kod cozme adimi (AudioSegment.from_file) ffmpeg'e gider: sahteye alinir.
     monkeypatch.setattr(
         encoder_module.AudioSegment,
         "from_file",
-        staticmethod(lambda path: SahteAudio()),
+        staticmethod(lambda path: FakeAudio()),
     )
 
     # mp3 disari yazma (audio.export) da ffmpeg'e gider: bunu saran gercek
     # yardimci _encode_mp3'u sahteye aliyoruz ki ffmpeg hic cagrilmasin.
-    def sahte_encode_mp3(self, audio, tmpdir, quality, metadata):
+    def fake_encode_mp3(self, audio, tmpdir, quality, metadata):
         output_path = os.path.join(tmpdir, "output.mp3")
         with open(output_path, "wb") as f:
             f.write(b"cikti")
         return output_path, "audio/mpeg"
 
-    monkeypatch.setattr(EncoderService, "_encode_mp3", sahte_encode_mp3)
+    monkeypatch.setattr(EncoderService, "_encode_mp3", fake_encode_mp3)
 
-    await servis.encode(
+    await service.encode(
         input_key="masters/p/m.wav",
         output_key="exports/e.mp3",
         format="mp3",
@@ -168,5 +168,5 @@ async def test_encoder_anahtarla_indirir(monkeypatch, tmp_path):
         metadata={},
     )
 
-    assert storage.indirilen_anahtarlar == ["masters/p/m.wav"]
-    assert storage.yuklenenler == ["exports/e.mp3"]
+    assert storage.downloaded_keys == ["masters/p/m.wav"]
+    assert storage.uploads == ["exports/e.mp3"]

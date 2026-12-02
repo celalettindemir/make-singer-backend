@@ -110,7 +110,7 @@ func (m *Moderation) CleanProfile(ctx context.Context, admin, userID string, res
 		return m.store.CleanProfile(ctx, admin, id, nil, note)
 	}
 	for i := 0; i < usernameResetTries; i++ {
-		name := "kullanici_" + m.randHex()
+		name := "user_" + m.randHex()
 		err := m.store.CleanProfile(ctx, admin, id, &name, note)
 		if !errors.Is(err, ErrUsernameTaken) {
 			return err

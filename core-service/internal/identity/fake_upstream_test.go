@@ -92,7 +92,7 @@ type fakeOP struct {
 // autoFormMarker marks the form on the fake provider's form_post page.
 // fedBrowser submits ONLY the form that carries this marker by itself: in a
 // real browser too, what auto-submits is the script on the provider's page;
-// forms that ask for a PASSWORD such as /baglama are not submitted by
+// forms that ask for a PASSWORD such as /link are not submitted by
 // themselves.
 const autoFormMarker = `data-oto="1"`
 
@@ -816,16 +816,16 @@ func (b *fedBrowser) ExchangeCodeFull(t *testing.T, requestID string) (int, map[
 	return status, body, nil
 }
 
-var pendingIDPattern = regexp.MustCompile(`name="beklemeID" value="([^"]*)"`)
+var pendingIDPattern = regexp.MustCompile(`name="pendingID" value="([^"]*)"`)
 
-// SubmitLink reads the /baglama form from the GIVEN body and submits it:
+// SubmitLink reads the /link form from the GIVEN body and submits it:
 // pendingID and the CSRF token come from the form itself, not from values
 // the test built by hand.
 func (b *fedBrowser) SubmitLink(t *testing.T, body, password string) *responseRecord {
 	t.Helper()
 	pendingMatch := pendingIDPattern.FindStringSubmatch(body)
 	if pendingMatch == nil {
-		t.Fatalf("no beklemeID in the link form; body: %s", body)
+		t.Fatalf("no pendingID in the link form; body: %s", body)
 	}
 	csrfMatch := flowCSRFPattern.FindStringSubmatch(body)
 	if csrfMatch == nil {
@@ -834,7 +834,7 @@ func (b *fedBrowser) SubmitLink(t *testing.T, body, password string) *responseRe
 	return b.do(t, http.MethodPost, b.env.issuer+pathLink, url.Values{
 		fieldPendingID: {pendingMatch[1]},
 		fieldCSRF:      {csrfMatch[1]},
-		"sifre":        {password},
+		"password":     {password},
 	}, ctxSameSite)
 }
 
@@ -929,7 +929,7 @@ func (o *flowEnv) Upstream(t *testing.T, provider string) *fakeOP {
 }
 
 // SignUp opens an account with a password through the REAL signup flow:
-// /authorize -> GET /kayit -> POST /kayit. Going through the flow instead of
+// /authorize -> GET /signup -> POST /signup. Going through the flow instead of
 // writing to the store directly is mandatory: it proves the precondition was
 // set up through the production path.
 func (o *flowEnv) SignUp(t *testing.T, email, name, password string) {
@@ -939,18 +939,18 @@ func (o *flowEnv) SignUp(t *testing.T, email, name, password string) {
 	form := b.do(t, http.MethodGet,
 		o.issuer+pathSignup+"?"+url.Values{"authRequestID": {id}}.Encode(), nil, ctxSameSite)
 	if form.Status != http.StatusOK {
-		t.Fatalf("GET /kayit status = %d, want 200", form.Status)
+		t.Fatalf("GET /signup status = %d, want 200", form.Status)
 	}
 	csrfMatch := flowCSRFPattern.FindStringSubmatch(form.Body())
 	if csrfMatch == nil {
 		t.Fatal("no CSRF token in the signup form")
 	}
 	resp := b.do(t, http.MethodPost, o.issuer+pathSignup, url.Values{
-		"eposta": {email}, "ad": {name}, "sifre": {password},
+		"email": {email}, "name": {name}, "password": {password},
 		"authRequestID": {id}, fieldCSRF: {csrfMatch[1]},
 	}, ctxSameSite)
 	if resp.Status != http.StatusFound {
-		t.Fatalf("POST /kayit status = %d, want 302. body: %s", resp.Status, resp.Body())
+		t.Fatalf("POST /signup status = %d, want 302. body: %s", resp.Status, resp.Body())
 	}
 }
 
@@ -975,7 +975,7 @@ func (o *flowEnv) LoginWithPassword(t *testing.T, email, password string) string
 		return ""
 	}
 	resp := b.do(t, http.MethodPost, o.issuer+pathLogin, url.Values{
-		"eposta": {email}, "sifre": {password},
+		"email": {email}, "password": {password},
 		"authRequestID": {id}, fieldCSRF: {csrfMatch[1]},
 	}, ctxSameSite)
 	if resp.Status != http.StatusFound {
@@ -1087,7 +1087,7 @@ func (o *flowEnv) refresh(t *testing.T, refresh string) (int, map[string]any) {
 	resp, err := http.PostForm(o.issuer+"/oauth/token", url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {refresh},
-		"client_id":     {"makesinger-mobil"},
+		"client_id":     {"makesinger-mobile"},
 	})
 	if err != nil {
 		t.Fatalf("POST /oauth/token (refresh): %v", err)

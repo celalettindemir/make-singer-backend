@@ -19,13 +19,13 @@ type CoverStore interface {
 }
 
 func (s *PostgresStore) ListCovers(ctx context.Context, sourceID, viewerID string, cursor *TimeCursor, limit int) ([]PublicationSummary, error) {
-	condition := `y.kaynak_yayin_id = $2 AND y.durum = 'yayinda' AND ` + visibilityCondition("y", "$1", false)
+	condition := `y.source_publication_id = $2 AND y.status = 'published' AND ` + visibilityCondition("y", "$1", false)
 	return s.timePage(ctx, condition, cursor, limit, viewerID, sourceID)
 }
 
 func (s *PostgresStore) ListStems(ctx context.Context, pubID string) ([]StemRecord, error) {
 	var stems []StemRecord
-	err := s.pool.QueryRow(ctx, `SELECT stem_listesi FROM sosyal.yayin WHERE id = $1`, pubID).Scan(&stems)
+	err := s.pool.QueryRow(ctx, `SELECT stem_list FROM social.publications WHERE id = $1`, pubID).Scan(&stems)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

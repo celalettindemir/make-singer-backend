@@ -5,18 +5,18 @@ import "time"
 // Comment is contract §4.1. TimeMs is VISIBLE as null on an untimed comment.
 type Comment struct {
 	ID        string         `json:"id"`
-	Author    ProfileSummary `json:"yazar"`
-	Text      string         `json:"metin"`
-	TimeMs    *int           `json:"zamanMs"`
-	CreatedAt time.Time      `json:"olusturma"`
-	CanDelete bool           `json:"silebilirMiyim"`
-	Removed   bool           `json:"kaldirildi,omitempty"`
+	Author    ProfileSummary `json:"author"`
+	Text      string         `json:"text"`
+	TimeMs    *int           `json:"timeMs"`
+	CreatedAt time.Time      `json:"createdAt"`
+	CanDelete bool           `json:"canDelete"`
+	Removed   bool           `json:"removed,omitempty"`
 }
 
-// CommentInput is the POST /yayinlar/{id}/yorumlar body.
+// CommentInput is the POST /publications/{id}/comments body.
 type CommentInput struct {
-	Text   string `json:"metin"`
-	TimeMs *int   `json:"zamanMs"`
+	Text   string `json:"text"`
+	TimeMs *int   `json:"timeMs"`
 }
 
 // CommentInsert is a validated comment to be written to the store.

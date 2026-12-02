@@ -15,8 +15,8 @@ import (
 // Paths of the login and signup pages. Both the client's LoginURL and the
 // page handlers read from here.
 const (
-	pathLogin  = "/giris"
-	pathSignup = "/kayit"
+	pathLogin  = "/login"
+	pathSignup = "/signup"
 )
 
 // fieldCSRF is the field name of the CSRF token in the form.
@@ -24,9 +24,9 @@ const fieldCSRF = "csrf"
 
 // paramProviderHint is the /authorize query parameter with which the native
 // app names the upstream provider the user already chose on its own login
-// screen (R-AUTH-03: "saglayici=apple" / "saglayici=google"). See
+// screen (R-AUTH-03: "provider=apple" / "provider=google"). See
 // Pages.providerHint for when it is honored.
-const paramProviderHint = "saglayici"
+const paramProviderHint = "provider"
 
 // RequestCompleter binds the pending auth request to the user once login or
 // signup succeeds. It is an interface so tests can measure the happy path
@@ -35,10 +35,10 @@ type RequestCompleter interface {
 	MarkDone(ctx context.Context, id string, userID string, amr []string) error
 }
 
-//go:embed sablonlar/*.html
+//go:embed templates/*.html
 var templateFS embed.FS
 
-var templates = template.Must(template.ParseFS(templateFS, "sablonlar/*.html"))
+var templates = template.Must(template.ParseFS(templateFS, "templates/*.html"))
 
 // msgLoginFailed is shown for both "no such account" and "wrong password".
 // Separating the two would turn the form into an email-counting tool (user
@@ -70,7 +70,7 @@ const msgSessionInvalid = "Oturum dogrulanamadi, lutfen giris sayfasini yeniden 
 // RequestStore.MarkDone); the user must restart the flow.
 const msgRequestAlreadyUsed = "Bu giris istegi zaten kullanildi, lutfen uygulamadan tekrar deneyin."
 
-// loginData is the data given to the giris.html template.
+// loginData is the data given to the login.html template.
 type loginData struct {
 	AuthRequestID string
 	CSRF          string
@@ -88,10 +88,10 @@ type loginData struct {
 type ProviderButton struct {
 	Name  string // "google" | "apple"
 	Label string // "Google ile giris yap" (UI text)
-	Path  string // /federasyon/google/baslat?authRequestID=...
+	Path  string // /federation/google/start?authRequestID=...
 }
 
-// signupData is the data given to the kayit.html template.
+// signupData is the data given to the signup.html template.
 type signupData struct {
 	AuthRequestID string
 	CSRF          string
@@ -107,8 +107,8 @@ type signupData struct {
 //
 // SECURITY: authRequestID alone is NOT an authorization input. The cookie ->
 // {authRequestID, CSRF} binding is set up ONLY at /authorize, for the
-// browser that STARTED the request (see WrapAuthorize). GET /giris,
-// GET /kayit, the POSTs and /authorize/callback REQUIRE this binding and
+// browser that STARTED the request (see WrapAuthorize). GET /login,
+// GET /signup, the POSTs and /authorize/callback REQUIRE this binding and
 // NONE of them mints a new one. So the browser that starts the auth
 // request, sees the form, completes the login and collects the code MUST be
 // the SAME. Also, when /authorize is called FROM A CROSS-SITE ORIGIN, no
@@ -220,8 +220,8 @@ func (s *Pages) Mount(mux *http.ServeMux, interceptor *op.IssuerInterceptor, lim
 		// request returns without doing any extra work, including issuer resolution.
 		loginPost = limiter.WrapLogin(loginPost)
 		signupPost = limiter.WrapSignup(signupPost)
-		loginGet = limiter.WrapPageGet("giris", loginGet)
-		signupGet = limiter.WrapPageGet("kayit", signupGet)
+		loginGet = limiter.WrapPageGet("login", loginGet)
+		signupGet = limiter.WrapPageGet("signup", signupGet)
 	}
 	mux.Handle("GET "+pathLogin, loginGet)
 	mux.Handle("POST "+pathLogin, loginPost)
@@ -235,8 +235,8 @@ func (s *Pages) Mount(mux *http.ServeMux, interceptor *op.IssuerInterceptor, lim
 // generates a request-specific CSRF token, writes the binding to the store
 // and puts the cookie on the response.
 //
-// Called ONLY from the /authorize leg (WrapAuthorize). GET /giris and
-// GET /kayit do NOT CALL it: if they did, a binding could be minted for
+// Called ONLY from the /authorize leg (WrapAuthorize). GET /login and
+// GET /signup do NOT CALL it: if they did, a binding could be minted for
 // anyone, for any id (see the cookieNameSession note in session.go).
 //
 // The session value, CSRF token and authRequestID are NOT LOGGED.
@@ -319,7 +319,7 @@ func (s *Pages) BindSession(w http.ResponseWriter, r *http.Request, id string) e
 // would only lead to a 403 anyway). The session cookie written on this 302
 // is SameSite=Lax and the next hop is a same-origin redirect of the user's
 // own navigation, so the browser sends it to the start leg exactly as it
-// does to /giris today.
+// does to /login today.
 func (s *Pages) WrapAuthorize(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		interceptor := &bindingInterceptor{ResponseWriter: w}
@@ -337,7 +337,7 @@ func (s *Pages) WrapAuthorize(next http.Handler) http.Handler {
 				// refreshed, the set is not cleared): otherwise this check would turn into
 				// a DoS that drops the victim's open tabs. The library's redirect IS
 				// WRITTEN; the auth request is created but no browser is bound to it, so
-				// GET /giris returns 403 and the request CANNOT BE COMPLETED.
+				// GET /login returns 403 and the request CANNOT BE COMPLETED.
 				//
 				// authRequestID, the cookie value and the CSRF token are NOT LOGGED.
 				log.Print("authorize: cross-site navigation, session binding was not set up")
@@ -586,8 +586,8 @@ func (s *Pages) loginPost(w http.ResponseWriter, r *http.Request) {
 	// the signup side trimmed while the login side passed the raw form value; a
 	// user who signed up with an email containing spaces could not log in with
 	// the SAME input (see the normalizeEmail note in user_store.go).
-	email := normalizeEmail(r.FormValue("eposta"))
-	password := r.FormValue("sifre")
+	email := normalizeEmail(r.FormValue("email"))
+	password := r.FormValue("password")
 
 	user, err := s.users.ByEmail(r.Context(), email)
 	if err != nil && !errors.Is(err, ErrUserNotFound) {
@@ -635,7 +635,7 @@ func (s *Pages) renderLogin(w http.ResponseWriter, status int, id, csrf, email, 
 		Providers:     s.federationButtons(id),
 	}
 	w.WriteHeader(status)
-	if err := templates.ExecuteTemplate(w, "giris.html", data); err != nil {
+	if err := templates.ExecuteTemplate(w, "login.html", data); err != nil {
 		log.Printf("could not write the login template: %v", err)
 	}
 }
@@ -683,9 +683,9 @@ func (s *Pages) signupPost(w http.ResponseWriter, r *http.Request) {
 	}
 	csrf := r.FormValue(fieldCSRF)
 	// The SAME normalization as login (see the note in loginPost).
-	email := normalizeEmail(r.FormValue("eposta"))
-	name := r.FormValue("ad")
-	password := r.FormValue("sifre")
+	email := normalizeEmail(r.FormValue("email"))
+	name := r.FormValue("name")
+	password := r.FormValue("password")
 
 	user, err := s.users.Create(r.Context(), email, name, password)
 	if err != nil {
@@ -728,7 +728,7 @@ func (s *Pages) renderSignup(w http.ResponseWriter, status int, id, csrf, email,
 		SignupPath:    pathSignup,
 	}
 	w.WriteHeader(status)
-	if err := templates.ExecuteTemplate(w, "kayit.html", data); err != nil {
+	if err := templates.ExecuteTemplate(w, "signup.html", data); err != nil {
 		log.Printf("could not write the signup template: %v", err)
 	}
 }
@@ -743,7 +743,7 @@ func (s *Pages) renderSignup(w http.ResponseWriter, status int, id, csrf, email,
 // the "id" parameter matches EXACTLY the authRequestID bound to the cookie.
 //
 // The CSRF token is NOT LOOKED FOR here: this leg is not a form POST but a
-// GET that the /giris POST redirects to with a 302; if the token were put in
+// GET that the /login POST redirects to with a 302; if the token were put in
 // the URL it would leak via Referer/browser history. What protects is the
 // cookie binding, and on this leg the cookie binding alone is sufficient:
 // CSRF is against the threat of "triggering an unwanted POST in the

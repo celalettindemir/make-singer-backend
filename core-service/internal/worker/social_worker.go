@@ -22,7 +22,7 @@ const (
 	previewSeconds    = 30
 )
 
-// SocialWorker handles the sosyal:hazirla and sosyal:dosya-sil tasks.
+// SocialWorker handles the social:prepare and social:delete-files tasks.
 type SocialWorker struct {
 	store           social.PreparationStore
 	copier          client.Copier        // nil: no R2, copying is skipped
@@ -45,14 +45,14 @@ func NewSocialWorker(store social.PreparationStore, copier client.Copier, analyz
 	}
 }
 
-// WithStaleSweep enables the sosyal:bayat-tara handler: publications that
+// WithStaleSweep enables the social:sweep-stale handler: publications that
 // stayed in the preparing status for longer than staleAfter are failed.
 func (w *SocialWorker) WithStaleSweep(sweeper social.StaleSweeper, staleAfter time.Duration) *SocialWorker {
 	w.sweeper, w.staleAfter = sweeper, staleAfter
 	return w
 }
 
-// WithModerationSweep enables the sosyal:moderasyon-tara handler.
+// WithModerationSweep enables the social:sweep-moderation handler.
 func (w *SocialWorker) WithModerationSweep(store social.ModerationSweepStore) *SocialWorker {
 	w.moderation = NewModerationSweepWorker(store, w.prefixDeleter)
 	return w
@@ -102,7 +102,7 @@ func decodeSocialTaskPayload(t *asynq.Task) (string, error) {
 	return id.String(), nil
 }
 
-// Prepare copies the publication's files under sosyal/{id}/, analyzes them
+// Prepare copies the publication's files under social/{id}/, analyzes them
 // and publishes. Copy errors are retried; on the last attempt the publication
 // is marked failed. An analysis error does not block publishing: the waveform
 // stays empty.
@@ -237,7 +237,7 @@ func (w *SocialWorker) analyze(ctx context.Context, id string, result *social.Pr
 	result.PreviewKey = previewKey
 }
 
-// DeleteFiles cleans the sosyal/{id}/ prefix of a deleted publication. If the
+// DeleteFiles cleans the social/{id}/ prefix of a deleted publication. If the
 // row is still live (not deleted) nothing is removed.
 func (w *SocialWorker) DeleteFiles(ctx context.Context, t *asynq.Task) error {
 	id, err := decodeSocialTaskPayload(t)

@@ -14,8 +14,8 @@ import (
 	"github.com/makeasinger/api/internal/model"
 )
 
-// PostgresStore keeps jobs and their event log in uretim.isler and
-// uretim.is_olaylari.
+// PostgresStore keeps jobs and their event log in jobs.jobs and
+// jobs.job_events.
 type PostgresStore struct {
 	pool       *pgxpool.Pool
 	pub        Publisher
@@ -35,8 +35,8 @@ func (s *PostgresStore) OnFinished(fn func(ctx context.Context, job model.Job)) 
 	s.onFinished = append(s.onFinished, fn)
 }
 
-const jobColumns = `id, sahip, tur, durum, ilerleme, adim, proje_id, proje_adi, girdi, sonuc,
-	hata, hata_kodu, deneme, son_seq, olusturma, baslama, bitis`
+const jobColumns = `id, owner, kind, status, progress, step, project_id, project_name, input, result,
+	error, error_code, attempt, last_seq, created_at, started_at, finished_at`
 
 func scanJob(row pgx.Row) (*model.Job, error) {
 	var (
@@ -93,9 +93,9 @@ func (s *PostgresStore) Create(ctx context.Context, job *model.Job) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	_, err = tx.Exec(ctx, `INSERT INTO uretim.isler
-		(id, sahip, tur, durum, ilerleme, adim, proje_id, proje_adi, girdi, sonuc, hata, hata_kodu,
-		 deneme, son_seq, olusturma, baslama, bitis, son_kullanma)
+	_, err = tx.Exec(ctx, `INSERT INTO jobs.jobs
+		(id, owner, kind, status, progress, step, project_id, project_name, input, result, error, error_code,
+		 attempt, last_seq, created_at, started_at, finished_at, expires_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,$14,$15,$16,$17)`,
 		id, job.OwnerID, job.Type, string(job.Status), job.Progress, nilIfEmpty(job.CurrentStep),
 		job.ProjectID, job.ProjectName, job.Payload, job.Result, job.Error, nilIfEmpty(job.ErrorCode),
@@ -103,11 +103,11 @@ func (s *PostgresStore) Create(ctx context.Context, job *model.Job) error {
 		job.CreatedAt.Add(ResultRetention))
 	if err != nil {
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "isler_sozler_aktif" {
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "jobs_active_lyrics" {
 			_ = tx.Rollback(ctx)
 			var existing uuid.UUID
-			if qerr := s.pool.QueryRow(ctx, `SELECT id FROM uretim.isler
-				WHERE sahip=$1 AND proje_id=$2 AND tur='lyrics' AND durum IN ('queued','running')`,
+			if qerr := s.pool.QueryRow(ctx, `SELECT id FROM jobs.jobs
+				WHERE owner=$1 AND project_id=$2 AND kind='lyrics' AND status IN ('queued','running')`,
 				job.OwnerID, job.ProjectID).Scan(&existing); qerr == nil {
 				return &activeJobError{jobID: existing.String()}
 			}
@@ -127,7 +127,7 @@ func (s *PostgresStore) Create(ctx context.Context, job *model.Job) error {
 	return nil
 }
 
-// insertEvents appends events after seq `last` and stores the new son_seq.
+// insertEvents appends events after seq `last` and stores the new last_seq.
 func insertEvents(ctx context.Context, tx pgx.Tx, id uuid.UUID, owner string, last int64, ds []Derived) ([]Event, error) {
 	events := make([]Event, 0, len(ds))
 	now := time.Now().UTC()
@@ -138,7 +138,7 @@ func insertEvents(ctx context.Context, tx pgx.Tx, id uuid.UUID, owner string, la
 			return nil, err
 		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO uretim.is_olaylari (is_id, seq, tur, veri, zaman) VALUES ($1,$2,$3,$4,$5)`,
+			`INSERT INTO jobs.job_events (job_id, seq, kind, data, created_at) VALUES ($1,$2,$3,$4,$5)`,
 			id, last, d.Kind, data, now); err != nil {
 			return nil, err
 		}
@@ -147,7 +147,7 @@ func insertEvents(ctx context.Context, tx pgx.Tx, id uuid.UUID, owner string, la
 	if len(ds) == 0 {
 		return events, nil
 	}
-	if _, err := tx.Exec(ctx, `UPDATE uretim.isler SET son_seq=$2 WHERE id=$1`, id, last); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE jobs.jobs SET last_seq=$2 WHERE id=$1`, id, last); err != nil {
 		return nil, err
 	}
 	return events, nil
@@ -164,7 +164,7 @@ func (s *PostgresStore) Get(ctx context.Context, id string) (*model.Job, error) 
 	if !ok {
 		return nil, ErrJobNotFound
 	}
-	j, err := scanJob(s.pool.QueryRow(ctx, `SELECT `+jobColumns+` FROM uretim.isler WHERE id=$1`, u))
+	j, err := scanJob(s.pool.QueryRow(ctx, `SELECT `+jobColumns+` FROM jobs.jobs WHERE id=$1`, u))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrJobNotFound
 	}
@@ -200,7 +200,7 @@ func (s *PostgresStore) UpdateWith(ctx context.Context, id string, fn func(*mode
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	job, err := scanJob(tx.QueryRow(ctx, `SELECT `+jobColumns+` FROM uretim.isler WHERE id=$1 FOR UPDATE`, u))
+	job, err := scanJob(tx.QueryRow(ctx, `SELECT `+jobColumns+` FROM jobs.jobs WHERE id=$1 FOR UPDATE`, u))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrJobNotFound
 	}
@@ -213,8 +213,8 @@ func (s *PostgresStore) UpdateWith(ctx context.Context, id string, fn func(*mode
 		return err
 	}
 	finishDefaults(&before, job)
-	_, err = tx.Exec(ctx, `UPDATE uretim.isler SET durum=$2, ilerleme=$3, adim=$4, proje_id=$5,
-		proje_adi=$6, girdi=$7, sonuc=$8, hata=$9, hata_kodu=$10, deneme=$11, baslama=$12, bitis=$13
+	_, err = tx.Exec(ctx, `UPDATE jobs.jobs SET status=$2, progress=$3, step=$4, project_id=$5,
+		project_name=$6, input=$7, result=$8, error=$9, error_code=$10, attempt=$11, started_at=$12, finished_at=$13
 		WHERE id=$1`,
 		u, string(job.Status), job.Progress, nilIfEmpty(job.CurrentStep), job.ProjectID, job.ProjectName,
 		job.Payload, job.Result, job.Error, nilIfEmpty(job.ErrorCode), job.RetryCount,
@@ -242,7 +242,7 @@ func (s *PostgresStore) UpdateWith(ctx context.Context, id string, fn func(*mode
 	return nil
 }
 
-// finishDefaults sets bitis when a job reaches a terminal state.
+// finishDefaults sets finished_at when a job reaches a terminal state.
 func finishDefaults(before, after *model.Job) {
 	if isTerminal(after.Status) && !isTerminal(before.Status) && after.CompletedAt == nil {
 		now := time.Now().UTC()
@@ -256,9 +256,9 @@ func finishedNow(before, after model.Job) bool {
 }
 
 func (s *PostgresStore) List(ctx context.Context, userID string, since time.Time, limit int) ([]model.Job, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+jobColumns+` FROM uretim.isler
-		WHERE sahip=$1 AND (durum IN ('queued','running') OR bitis >= $2)
-		ORDER BY olusturma DESC LIMIT $3`, userID, since, limit)
+	rows, err := s.pool.Query(ctx, `SELECT `+jobColumns+` FROM jobs.jobs
+		WHERE owner=$1 AND (status IN ('queued','running') OR finished_at >= $2)
+		ORDER BY created_at DESC LIMIT $3`, userID, since, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -283,9 +283,9 @@ func (s *PostgresStore) StaleImportJobs(ctx context.Context, before time.Time) (
 }
 
 func (s *PostgresStore) staleJobs(ctx context.Context, jobType string, before time.Time) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT j.id FROM uretim.isler j
-		WHERE j.tur=$2 AND j.durum IN ('queued','running')
-		AND COALESCE((SELECT max(e.zaman) FROM uretim.is_olaylari e WHERE e.is_id=j.id), j.olusturma) < $1`, before, jobType)
+	rows, err := s.pool.Query(ctx, `SELECT j.id FROM jobs.jobs j
+		WHERE j.kind=$2 AND j.status IN ('queued','running')
+		AND COALESCE((SELECT max(e.created_at) FROM jobs.job_events e WHERE e.job_id=j.id), j.created_at) < $1`, before, jobType)
 	if err != nil {
 		return nil, err
 	}
@@ -305,8 +305,8 @@ func (s *PostgresStore) EventsAfter(ctx context.Context, userID, id string, afte
 	if _, err := s.GetOwned(ctx, userID, id); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT seq, tur, veri, zaman FROM uretim.is_olaylari
-		WHERE is_id=$1 AND seq > $2 ORDER BY seq LIMIT $3`, id, afterSeq, limit)
+	rows, err := s.pool.Query(ctx, `SELECT seq, kind, data, created_at FROM jobs.job_events
+		WHERE job_id=$1 AND seq > $2 ORDER BY seq LIMIT $3`, id, afterSeq, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -323,13 +323,13 @@ func (s *PostgresStore) EventsAfter(ctx context.Context, userID, id string, afte
 }
 
 func (s *PostgresStore) Sweep(ctx context.Context, now time.Time) (int64, int64, error) {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM uretim.is_olaylari WHERE is_id IN
-		(SELECT id FROM uretim.isler WHERE bitis IS NOT NULL AND bitis < $1)`, now.Add(-EventRetention))
+	tag, err := s.pool.Exec(ctx, `DELETE FROM jobs.job_events WHERE job_id IN
+		(SELECT id FROM jobs.jobs WHERE finished_at IS NOT NULL AND finished_at < $1)`, now.Add(-EventRetention))
 	if err != nil {
 		return 0, 0, err
 	}
 	events := tag.RowsAffected()
-	tag, err = s.pool.Exec(ctx, `DELETE FROM uretim.isler WHERE son_kullanma < $1`, now)
+	tag, err = s.pool.Exec(ctx, `DELETE FROM jobs.jobs WHERE expires_at < $1`, now)
 	if err != nil {
 		return 0, events, err
 	}
@@ -343,9 +343,9 @@ func (s *PostgresStore) DeleteOwner(ctx context.Context, userID string) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	for _, q := range []string{
-		`DELETE FROM uretim.isler WHERE sahip=$1`, // events cascade
-		`DELETE FROM uretim.cihazlar WHERE sahip=$1`,
-		`DELETE FROM uretim.ses_araliklari WHERE sahip=$1`,
+		`DELETE FROM jobs.jobs WHERE owner=$1`, // events cascade
+		`DELETE FROM jobs.devices WHERE owner=$1`,
+		`DELETE FROM jobs.vocal_ranges WHERE owner=$1`,
 	} {
 		if _, err := tx.Exec(ctx, q, userID); err != nil {
 			return err
@@ -357,24 +357,24 @@ func (s *PostgresStore) DeleteOwner(ctx context.Context, userID string) error {
 // UpsertDevice stores a push token for userID. A token already stored for
 // another user moves to userID: the same install signed in as someone else.
 func (s *PostgresStore) UpsertDevice(ctx context.Context, userID string, d model.Device) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO uretim.cihazlar (token, sahip, platform, dil, surum, guncelleme)
+	_, err := s.pool.Exec(ctx, `INSERT INTO jobs.devices (token, owner, platform, language, version, updated_at)
 		VALUES ($1,$2,$3,$4,$5,now())
-		ON CONFLICT (token) DO UPDATE SET sahip=EXCLUDED.sahip, platform=EXCLUDED.platform,
-			dil=EXCLUDED.dil, surum=EXCLUDED.surum, guncelleme=EXCLUDED.guncelleme`,
+		ON CONFLICT (token) DO UPDATE SET owner=EXCLUDED.owner, platform=EXCLUDED.platform,
+			language=EXCLUDED.language, version=EXCLUDED.version, updated_at=EXCLUDED.updated_at`,
 		d.Token, userID, d.Platform, d.Language, d.AppVersion)
 	return err
 }
 
 // DeleteDevice removes userID's token; another user's or an unknown token is a no-op.
 func (s *PostgresStore) DeleteDevice(ctx context.Context, userID, token string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM uretim.cihazlar WHERE token=$1 AND sahip=$2`, token, userID)
+	_, err := s.pool.Exec(ctx, `DELETE FROM jobs.devices WHERE token=$1 AND owner=$2`, token, userID)
 	return err
 }
 
 // Devices returns the user's push tokens, newest first.
 func (s *PostgresStore) Devices(ctx context.Context, userID string) ([]model.Device, error) {
-	rows, err := s.pool.Query(ctx, `SELECT token, platform, dil, surum, guncelleme
-		FROM uretim.cihazlar WHERE sahip=$1 ORDER BY guncelleme DESC, token`, userID)
+	rows, err := s.pool.Query(ctx, `SELECT token, platform, language, version, updated_at
+		FROM jobs.devices WHERE owner=$1 ORDER BY updated_at DESC, token`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -392,7 +392,7 @@ func (s *PostgresStore) Devices(ctx context.Context, userID string) ([]model.Dev
 
 // DeleteToken removes a token whoever owns it (FCM said it is unregistered).
 func (s *PostgresStore) DeleteToken(ctx context.Context, token string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM uretim.cihazlar WHERE token=$1`, token)
+	_, err := s.pool.Exec(ctx, `DELETE FROM jobs.devices WHERE token=$1`, token)
 	return err
 }
 
@@ -400,8 +400,8 @@ func (s *PostgresStore) DeleteToken(ctx context.Context, token string) error {
 // none was saved.
 func (s *PostgresStore) GetVocalRange(ctx context.Context, userID string) (*model.VocalRangeRecord, error) {
 	var r model.VocalRangeRecord
-	err := s.pool.QueryRow(ctx, `SELECT alt, ust, merkez, kaynak, olcum
-		FROM uretim.ses_araliklari WHERE sahip=$1`, userID).
+	err := s.pool.QueryRow(ctx, `SELECT low, high, center, source, measured_at
+		FROM jobs.vocal_ranges WHERE owner=$1`, userID).
 		Scan(&r.Low, &r.High, &r.ComfortCenter, &r.Source, &r.MeasuredAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -415,10 +415,10 @@ func (s *PostgresStore) GetVocalRange(ctx context.Context, userID string) (*mode
 
 // SaveVocalRange upserts the vocal range of userID.
 func (s *PostgresStore) SaveVocalRange(ctx context.Context, userID string, r model.VocalRangeRecord) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO uretim.ses_araliklari (sahip, alt, ust, merkez, kaynak, olcum, guncelleme)
+	_, err := s.pool.Exec(ctx, `INSERT INTO jobs.vocal_ranges (owner, low, high, center, source, measured_at, updated_at)
 		VALUES ($1,$2,$3,$4,$5,$6,now())
-		ON CONFLICT (sahip) DO UPDATE SET alt=EXCLUDED.alt, ust=EXCLUDED.ust, merkez=EXCLUDED.merkez,
-			kaynak=EXCLUDED.kaynak, olcum=EXCLUDED.olcum, guncelleme=now()`,
+		ON CONFLICT (owner) DO UPDATE SET low=EXCLUDED.low, high=EXCLUDED.high, center=EXCLUDED.center,
+			source=EXCLUDED.source, measured_at=EXCLUDED.measured_at, updated_at=now()`,
 		userID, r.Low, r.High, r.ComfortCenter, r.Source, r.MeasuredAt)
 	return err
 }

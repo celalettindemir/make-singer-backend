@@ -19,7 +19,7 @@ const (
 	fcmScope   = "https://www.googleapis.com/auth/firebase.messaging"
 	fcmBaseURL = "https://fcm.googleapis.com"
 	// androidChannel is the notification channel the app creates for job results.
-	androidChannel = "uretim"
+	androidChannel = "jobs"
 )
 
 // ErrUnregistered: FCM no longer knows the token; the device row should go.

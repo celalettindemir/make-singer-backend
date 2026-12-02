@@ -74,10 +74,10 @@ const tid = "3f2c8a10-5b7e-4c1d-9a2f-6e8b0c4d2a71"
 
 func TestAdminModeration_ActionsHappyPath(t *testing.T) {
 	cases := []struct{ path, body, want string }{
-		{"/reports/yayin/" + tid + "/remove", `{"note":"n"}`, `remove celal258@gmail.com yayin ` + tid + ` "n"`},
-		{"/reports/yorum/" + tid + "/dismiss", `{}`, `dismiss celal258@gmail.com yorum ` + tid + ` ""`},
-		{"/reports/yayin/" + tid + "/close", ``, `close celal258@gmail.com yayin ` + tid + ` ""`},
-		{"/reports/profil/" + tid + "/profile-clean", `{"resetUsername":true,"note":"x"}`, `clean celal258@gmail.com ` + tid + ` true "x"`},
+		{"/reports/publication/" + tid + "/remove", `{"note":"n"}`, `remove celal258@gmail.com publication ` + tid + ` "n"`},
+		{"/reports/comment/" + tid + "/dismiss", `{}`, `dismiss celal258@gmail.com comment ` + tid + ` ""`},
+		{"/reports/publication/" + tid + "/close", ``, `close celal258@gmail.com publication ` + tid + ` ""`},
+		{"/reports/profile/" + tid + "/profile-clean", `{"resetUsername":true,"note":"x"}`, `clean celal258@gmail.com ` + tid + ` true "x"`},
 		{"/users/" + tid + "/suspend", `{"note":"s"}`, `suspend celal258@gmail.com ` + tid + ` "s"`},
 		{"/users/" + tid + "/unsuspend", `{}`, `unsuspend celal258@gmail.com ` + tid + ` ""`},
 	}
@@ -107,7 +107,7 @@ func TestAdminModeration_ErrorMapping(t *testing.T) {
 		{errors.New("boom"), 500, `SERVICE_ERROR`},
 	}
 	for _, tc := range cases {
-		code, body := adminDo(t, newModerationApp(&fakeModeration{err: tc.err}), "POST", "/api/admin/reports/yayin/"+tid+"/dismiss", `{}`)
+		code, body := adminDo(t, newModerationApp(&fakeModeration{err: tc.err}), "POST", "/api/admin/reports/publication/"+tid+"/dismiss", `{}`)
 		if code != tc.code || !strings.Contains(body, tc.want) {
 			t.Errorf("%v: %d %s", tc.err, code, body)
 		}
@@ -121,16 +121,16 @@ func TestAdminModeration_BadInputs(t *testing.T) {
 	f := &fakeModeration{}
 	app := newModerationApp(f)
 	for path, want := range map[string]int{
-		"/api/admin/reports/video/" + tid + "/dismiss":       404,
-		"/api/admin/reports/profil/" + tid + "/remove":       400,
-		"/api/admin/reports/yayin/" + tid + "/profile-clean": 400,
-		"/api/admin/reports/video/" + tid + "/profile-clean": 404,
+		"/api/admin/reports/video/" + tid + "/dismiss":             404,
+		"/api/admin/reports/profile/" + tid + "/remove":            400,
+		"/api/admin/reports/publication/" + tid + "/profile-clean": 400,
+		"/api/admin/reports/video/" + tid + "/profile-clean":       404,
 	} {
 		if code, body := adminDo(t, app, "POST", path, `{"resetUsername":false}`); code != want {
 			t.Errorf("%s: %d %s", path, code, body)
 		}
 	}
-	if code, _ := adminDo(t, app, "POST", "/api/admin/reports/profil/"+tid+"/profile-clean", `{}`); code != 400 {
+	if code, _ := adminDo(t, app, "POST", "/api/admin/reports/profile/"+tid+"/profile-clean", `{}`); code != 400 {
 		t.Errorf("missing resetUsername: %d", code)
 	}
 	if code, _ := adminDo(t, app, "POST", "/api/admin/users/"+tid+"/suspend", `{"bogus":1}`); code != 400 {
@@ -158,14 +158,14 @@ func TestAdminModeration_ListAndDetail(t *testing.T) {
 	if code, body := adminDo(t, bad, "GET", "/api/admin/reports?cursor=zz", ""); code != 400 || !strings.Contains(body, `"cursor":"invalid"`) {
 		t.Errorf("bad cursor: %d %s", code, body)
 	}
-	if code, _ := adminDo(t, app, "GET", "/api/admin/reports/yayin/"+tid, ""); code != 200 {
+	if code, _ := adminDo(t, app, "GET", "/api/admin/reports/publication/"+tid, ""); code != 200 {
 		t.Errorf("detail: %d", code)
 	}
 	if code, _ := adminDo(t, app, "GET", "/api/admin/reports/video/"+tid, ""); code != 404 {
 		t.Errorf("detail bad type: %d", code)
 	}
 	nf := newModerationApp(&fakeModeration{err: social.ErrNotFound})
-	if code, _ := adminDo(t, nf, "GET", "/api/admin/reports/yayin/"+tid, ""); code != 404 {
+	if code, _ := adminDo(t, nf, "GET", "/api/admin/reports/publication/"+tid, ""); code != 404 {
 		t.Errorf("detail not found: %d", code)
 	}
 }

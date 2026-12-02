@@ -15,7 +15,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
-from services.analiz import AnalizService
+from services.analysis import AnalysisService
 from services.archiver import ArchiverService
 from services.encoder import EncoderService
 from services.guide import GuideService
@@ -48,7 +48,7 @@ class MixChannel(BaseModel):
     model_config = {"extra": "forbid"}
 
     # Kanallar stem_keys ile ayni sirada gelir; adres alani yoktur.
-    # stem_url kaldirildi: imzali URL istek govdesine ve loglara dusmesin.
+    # stem_url was removed: imzali URL istek govdesine ve loglara dusmesin.
     volume: float = 1.0
     pan: float = 0.0
     mute: bool = False
@@ -127,7 +127,7 @@ class ZipResponse(BaseModel):
     file_count: int
 
 
-class AnalizRequest(BaseModel):
+class AnalysisRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
     # Anahtarlar R2 nesne anahtaridir; imzali adres tasinmaz.
@@ -137,7 +137,7 @@ class AnalizRequest(BaseModel):
     preview_seconds: int = Field(default=30, ge=1, le=120)
 
 
-class AnalizResponse(BaseModel):
+class AnalysisResponse(BaseModel):
     peaks: list[float]
     duration: float
     preview_url: str
@@ -288,7 +288,7 @@ storage_service: StorageService | None = None
 master_service: MasterService | None = None
 encoder_service: EncoderService | None = None
 archiver_service: ArchiverService | None = None
-analiz_service: AnalizService | None = None
+analysis_service: AnalysisService | None = None
 tempo_service: TempoService | None = None
 guide_service: GuideService | None = None
 pitch_service: PitchService | None = None
@@ -300,7 +300,7 @@ import_service: ImportAudioService | None = None
 async def lifespan(app: FastAPI):
     """Initialize services on startup."""
     global storage_service, master_service, encoder_service, archiver_service
-    global analiz_service, tempo_service, guide_service, pitch_service
+    global analysis_service, tempo_service, guide_service, pitch_service
     global hum_service, import_service
 
     # Initialize storage service
@@ -318,7 +318,7 @@ async def lifespan(app: FastAPI):
     master_service = MasterService(storage_service)
     encoder_service = EncoderService(storage_service)
     archiver_service = ArchiverService(storage_service)
-    analiz_service = AnalizService(storage_service)
+    analysis_service = AnalysisService(storage_service)
     tempo_service = TempoService(storage_service)
     guide_service = GuideService(storage_service)
     pitch_service = PitchService(storage_service)
@@ -418,30 +418,30 @@ async def create_zip(request: ZipRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/analiz", response_model=AnalizResponse)
-async def analiz_audio(request: AnalizRequest):
+@app.post("/analyze", response_model=AnalysisResponse)
+async def analyze_audio(request: AnalysisRequest):
     """
     Kesfet yayini icin dalga formu (peak_count tepe) ve en yuksek RMS'li
     preview_seconds'lik mp3 onizleme uretir. Onizleme preview_key'e yazilir.
     """
-    if analiz_service is None:
-        raise HTTPException(status_code=503, detail="Analiz service not initialized")
+    if analysis_service is None:
+        raise HTTPException(status_code=503, detail="Analysis service not initialized")
 
     try:
-        result = await analiz_service.analiz(
+        result = await analysis_service.analyze(
             input_key=request.input_key,
             preview_key=request.preview_key,
             peak_count=request.peak_count,
             preview_seconds=request.preview_seconds,
         )
-        return AnalizResponse(**result)
+        return AnalysisResponse(**result)
     # Genis yakalama BILINCLI: FastAPI ucunda son siginak, her hata 500
     # olarak donsun. BLE001 bu yuzden susturuldu.
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/rehber-analiz", response_model=GuideAnalyzeResponse)
+@app.post("/guide-analyze", response_model=GuideAnalyzeResponse)
 async def guide_analyze(request: GuideAnalyzeRequest):
     """Aligns the guide singer to the instrumental and writes its note strip."""
     if guide_service is None:
@@ -465,7 +465,7 @@ async def guide_analyze(request: GuideAnalyzeRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/perde-kaydir", response_model=PitchShiftResponse)
+@app.post("/pitch-shift", response_model=PitchShiftResponse)
 async def pitch_shift(request: PitchShiftRequest):
     """Shifts every item by the same semitones; outputs in item order."""
     if pitch_service is None:
@@ -493,7 +493,7 @@ async def tempo_audio(request: TempoRequest):
         raise HTTPException(status_code=503, detail="Tempo service not initialized")
 
     try:
-        result = await tempo_service.olc(input_key=request.input_key)
+        result = await tempo_service.measure(input_key=request.input_key)
         return TempoResponse(**result)
     # Genis yakalama BILINCLI: FastAPI ucunda son siginak, her hata 500
     # olarak donsun. BLE001 bu yuzden susturuldu.
@@ -501,7 +501,7 @@ async def tempo_audio(request: TempoRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/mirilti-hazirla", response_model=HumPrepareResponse)
+@app.post("/hum-prepare", response_model=HumPrepareResponse)
 async def hum_prepare(request: HumPrepareRequest):
     """Mirilti kaydini cozer, suresini olcer, mp3 olarak output_key'e yazar."""
     if hum_service is None:
@@ -519,7 +519,7 @@ async def hum_prepare(request: HumPrepareRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/ice-aktar-olc", response_model=ImportMeasureResponse)
+@app.post("/import-measure", response_model=ImportMeasureResponse)
 async def import_measure(request: ImportMeasureRequest):
     """BPM and key of an uploaded source song; either may be None."""
     if import_service is None:
@@ -535,7 +535,7 @@ async def import_measure(request: ImportMeasureRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/ice-aktar-hazirla", response_model=ImportPrepareResponse)
+@app.post("/import-prepare", response_model=ImportPrepareResponse)
 async def import_prepare(request: ImportPrepareRequest):
     """Decodes the whole upload and returns its duration."""
     if import_service is None:
@@ -550,7 +550,7 @@ async def import_prepare(request: ImportPrepareRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/ice-aktar-notalar", response_model=ImportNotesResponse)
+@app.post("/import-notes", response_model=ImportNotesResponse)
 async def import_notes(request: ImportNotesRequest):
     """Guide notes from the separated vocal stem (offset 0)."""
     if import_service is None:

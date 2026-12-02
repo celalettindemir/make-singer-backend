@@ -17,8 +17,8 @@ const (
 // Page is the contract's list envelope. NextCursor is VISIBLE as null on the
 // last page; Items is never null.
 type Page[T any] struct {
-	Items      []T     `json:"ogeler"`
-	NextCursor *string `json:"sonrakiImlec"`
+	Items      []T     `json:"items"`
+	NextCursor *string `json:"nextCursor"`
 }
 
 // PageSize interprets ?limit=: 20 when empty or invalid, at most 50. Mobile

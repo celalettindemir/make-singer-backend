@@ -21,9 +21,9 @@ import (
 
 const (
 	// TaskTypeLyrics is the asynq task that writes a lyrics job.
-	TaskTypeLyrics = "soz:yaz"
+	TaskTypeLyrics = "lyrics:generate"
 	// LyricsQueue is the asynq queue of lyrics jobs.
-	LyricsQueue = "soz"
+	LyricsQueue = "lyrics"
 	// LyricsSectionTimeout is the budget of one section attempt.
 	LyricsSectionTimeout = 90 * time.Second
 	// lyricsJobTimeoutCap caps the asynq timeout of a whole job.

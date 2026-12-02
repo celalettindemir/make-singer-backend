@@ -37,7 +37,7 @@ func TestAppleClientSecret_Claims(t *testing.T) {
 	p8, publicKey := generateTestP8(t)
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 
-	clientSecret, err := appleClientSecret("EKIP123", "ANAHTAR9", "tr.makesinger.giris", p8, now)
+	clientSecret, err := appleClientSecret("EKIP123", "ANAHTAR9", "tr.makesinger.login", p8, now)
 	if err != nil {
 		t.Fatalf("could not generate client_secret: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestAppleClientSecret_Claims(t *testing.T) {
 	if c["iss"] != "EKIP123" {
 		t.Errorf("iss = %v", c["iss"])
 	}
-	if c["sub"] != "tr.makesinger.giris" {
+	if c["sub"] != "tr.makesinger.login" {
 		t.Errorf("sub = %v", c["sub"])
 	}
 	if c["aud"] != "https://appleid.apple.com" {
@@ -77,7 +77,7 @@ func TestAppleClientSecret_Lifetime(t *testing.T) {
 	p8, publicKey := generateTestP8(t)
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 
-	clientSecret, err := appleClientSecret("EKIP123", "ANAHTAR9", "tr.makesinger.giris", p8, now)
+	clientSecret, err := appleClientSecret("EKIP123", "ANAHTAR9", "tr.makesinger.login", p8, now)
 	if err != nil {
 		t.Fatalf("could not generate client_secret: %v", err)
 	}
@@ -115,14 +115,14 @@ func TestAppleClientSecret_RejectsWrongKeyType(t *testing.T) {
 	}
 	p8 := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: derBytes}))
 
-	_, err = appleClientSecret("EKIP123", "ANAHTAR9", "tr.makesinger.giris", p8, time.Now())
+	_, err = appleClientSecret("EKIP123", "ANAHTAR9", "tr.makesinger.login", p8, time.Now())
 	if err == nil {
 		t.Fatal("ES256 signing with an rsa key succeeded, an error was expected")
 	}
 }
 
 func TestAppleClientSecret_RejectsBadPEM(t *testing.T) {
-	_, err := appleClientSecret("EKIP123", "ANAHTAR9", "tr.makesinger.giris", "bu-pem-degil", time.Now())
+	_, err := appleClientSecret("EKIP123", "ANAHTAR9", "tr.makesinger.login", "bu-pem-degil", time.Now())
 	if err == nil {
 		t.Fatal("an error was expected with a corrupt PEM, got nil")
 	}

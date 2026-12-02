@@ -7,8 +7,8 @@ import (
 	"github.com/makeasinger/api/pkg/response"
 )
 
-// CreatePublication handles POST /api/social/yayinlar (202). Without a profile
-// it returns 409 profil_yok.
+// CreatePublication handles POST /api/social/publications (202). Without a profile
+// it returns 409 no_profile.
 func (h *SocialHandler) CreatePublication(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
@@ -25,7 +25,7 @@ func (h *SocialHandler) CreatePublication(c *fiber.Ctx) error {
 	return response.Accepted(c, publication)
 }
 
-// Publication handles GET /api/social/yayinlar/:id
+// Publication handles GET /api/social/publications/:id
 func (h *SocialHandler) Publication(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
@@ -51,7 +51,7 @@ func (h *SocialHandler) PublicationBySlug(c *fiber.Ctx) error {
 	return response.OK(c, publication)
 }
 
-// UpdatePublication handles PATCH /api/social/yayinlar/:id
+// UpdatePublication handles PATCH /api/social/publications/:id
 func (h *SocialHandler) UpdatePublication(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
@@ -68,7 +68,7 @@ func (h *SocialHandler) UpdatePublication(c *fiber.Ctx) error {
 	return response.OK(c, publication)
 }
 
-// DeletePublication handles DELETE /api/social/yayinlar/:id (204). The body is ignored.
+// DeletePublication handles DELETE /api/social/publications/:id (204). The body is ignored.
 func (h *SocialHandler) DeletePublication(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
@@ -80,7 +80,7 @@ func (h *SocialHandler) DeletePublication(c *fiber.Ctx) error {
 	return response.NoContent(c)
 }
 
-// Retry handles POST /api/social/yayinlar/:id/tekrar-dene (202).
+// Retry handles POST /api/social/publications/:id/retry (202).
 func (h *SocialHandler) Retry(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {
@@ -93,7 +93,7 @@ func (h *SocialHandler) Retry(c *fiber.Ctx) error {
 	return response.Accepted(c, publication)
 }
 
-// Files handles POST /api/social/yayinlar/:id/dosyalar
+// Files handles POST /api/social/publications/:id/files
 func (h *SocialHandler) Files(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)
 	if !ok {

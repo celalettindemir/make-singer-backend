@@ -15,9 +15,9 @@ func TestMigrations_Embedded(t *testing.T) {
 	if len(inputs) == 0 {
 		t.Fatal("migrations directory is empty, go:embed did not work")
 	}
-	content, err := migrationFS.ReadFile("migrations/001_kullanici.sql")
+	content, err := migrationFS.ReadFile("migrations/001_users.sql")
 	if err != nil {
-		t.Fatalf("could not read 001_kullanici.sql: %v", err)
+		t.Fatalf("could not read 001_users.sql: %v", err)
 	}
 	for _, want := range []string{
 		"CREATE TABLE IF NOT EXISTS users",
@@ -31,9 +31,9 @@ func TestMigrations_Embedded(t *testing.T) {
 	}
 	// 002 must be embedded too: the (user_id, client_id) lookup of RevokeUser
 	// relies on this index.
-	second, err := migrationFS.ReadFile("migrations/002_refresh_indeks.sql")
+	second, err := migrationFS.ReadFile("migrations/002_refresh_index.sql")
 	if err != nil {
-		t.Fatalf("could not read 002_refresh_indeks.sql: %v", err)
+		t.Fatalf("could not read 002_refresh_index.sql: %v", err)
 	}
 	for _, want := range []string{
 		"CREATE INDEX IF NOT EXISTS refresh_tokens_user_client_idx",

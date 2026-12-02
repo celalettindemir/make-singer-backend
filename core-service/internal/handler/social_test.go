@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -219,8 +220,8 @@ func errorCode(body map[string]any) string {
 
 func TestSocialHandler_MyProfileMissing404NoProfile(t *testing.T) {
 	s := &fakeSocialService{err: social.ErrNoProfile}
-	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodGet, "/api/social/profil/ben", "")
-	if status != http.StatusNotFound || errorCode(body) != "profil_yok" {
+	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodGet, "/api/social/profile/me", "")
+	if status != http.StatusNotFound || errorCode(body) != "no_profile" {
 		t.Fatalf("status=%d body=%v", status, body)
 	}
 	if s.lastUser != socialTestUser {
@@ -233,19 +234,19 @@ func TestSocialHandler_MyProfileContractFields(t *testing.T) {
 		ProfileSummary: social.ProfileSummary{Username: "ali", DisplayName: "Ali", AvatarColor: 3},
 		Bio:            "b", IsMe: true,
 	}}
-	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodGet, "/api/social/profil/ben", "")
+	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodGet, "/api/social/profile/me", "")
 	if status != http.StatusOK {
 		t.Fatalf("status=%d", status)
 	}
-	for _, field := range []string{"kullaniciAdi", "gorunenAd", "avatarRengi", "bio", "istatistik", "takipEdiyorMuyum", "benMiyim"} {
+	for _, field := range []string{"username", "displayName", "avatarColor", "bio", "stats", "isFollowing", "isMe"} {
 		if _, ok := body[field]; !ok {
 			t.Errorf("field %s is missing: %v", field, body)
 		}
 	}
-	stats := body["istatistik"].(map[string]any)
-	for _, field := range []string{"sarki", "takipci", "takip", "cover"} {
+	stats := body["stats"].(map[string]any)
+	for _, field := range []string{"songs", "followers", "following", "cover"} {
 		if _, ok := stats[field]; !ok {
-			t.Errorf("istatistik.%s is missing", field)
+			t.Errorf("stats.%s is missing", field)
 		}
 	}
 }
@@ -256,15 +257,15 @@ func TestSocialHandler_SaveProfileErrorCodes(t *testing.T) {
 		status int
 		code   string
 	}{
-		{social.ErrUsernameTaken, http.StatusConflict, "kullanici_adi_alinmis"},
-		{social.ErrInvalidUsername, http.StatusUnprocessableEntity, "gecersiz_kullanici_adi"},
-		{wrapValidation("gorunenAd"), http.StatusUnprocessableEntity, "dogrulama"},
-		{errors.New("pg is down"), http.StatusInternalServerError, "sunucu_hatasi"},
+		{social.ErrUsernameTaken, http.StatusConflict, "username_taken"},
+		{social.ErrInvalidUsername, http.StatusUnprocessableEntity, "invalid_username"},
+		{wrapValidation("displayName"), http.StatusUnprocessableEntity, "VALIDATION_ERROR"},
+		{errors.New("pg is down"), http.StatusInternalServerError, "SERVICE_ERROR"},
 	}
 	for _, tc := range cases {
 		s := &fakeSocialService{err: tc.err}
-		status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodPut, "/api/social/profil/ben",
-			`{"kullaniciAdi":"ali","gorunenAd":"Ali","bio":""}`)
+		status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodPut, "/api/social/profile/me",
+			`{"username":"ali","displayName":"Ali","bio":""}`)
 		if status != tc.status || errorCode(body) != tc.code {
 			t.Errorf("%v: status=%d body=%v", tc.err, status, body)
 		}
@@ -275,41 +276,41 @@ func wrapValidation(field string) error { return errors.Join(social.ErrValidatio
 
 func TestSocialHandler_SaveProfileForwardsBody(t *testing.T) {
 	s := &fakeSocialService{profile: &social.Profile{}}
-	status, _ := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodPut, "/api/social/profil/ben",
-		`{"kullaniciAdi":"ali","gorunenAd":"Ali","bio":"selam"}`)
+	status, _ := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodPut, "/api/social/profile/me",
+		`{"username":"ali","displayName":"Ali","bio":"selam"}`)
 	if status != http.StatusOK || s.lastProfile != (social.ProfileInput{Username: "ali", DisplayName: "Ali", Bio: "selam"}) {
 		t.Fatalf("status=%d input=%+v", status, s.lastProfile)
 	}
 }
 
 func TestSocialHandler_MalformedBody422(t *testing.T) {
-	status, body := doSocialRequest(t, newSocialApp(&fakeSocialService{}, socialTestUser), http.MethodPut, "/api/social/profil/ben", `{"kullaniciAdi":`)
-	if status != http.StatusUnprocessableEntity || errorCode(body) != "dogrulama" {
+	status, body := doSocialRequest(t, newSocialApp(&fakeSocialService{}, socialTestUser), http.MethodPut, "/api/social/profile/me", `{"username":`)
+	if status != http.StatusUnprocessableEntity || errorCode(body) != "VALIDATION_ERROR" {
 		t.Fatalf("status=%d body=%v", status, body)
 	}
 }
 
 func TestSocialHandler_CheckUsernameSuggestionNullOrSet(t *testing.T) {
 	s := &fakeSocialService{availability: &social.UsernameAvailability{Available: true}}
-	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodGet, "/api/social/profil/kullanici-adi/uygun?ad=ali", "")
-	if status != http.StatusOK || body["uygun"] != true || s.lastUsername != "ali" {
+	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodGet, "/api/social/profile/username-availability?username=ali", "")
+	if status != http.StatusOK || body["available"] != true || s.lastUsername != "ali" {
 		t.Fatalf("status=%d body=%v name=%q", status, body, s.lastUsername)
 	}
-	if suggestion, present := body["oneri"]; !present || suggestion != nil {
+	if suggestion, present := body["suggestion"]; !present || suggestion != nil {
 		t.Fatalf("the oneri field must be present as null: %v", body)
 	}
 }
 
 func TestSocialHandler_ProfileMissing404NotFound(t *testing.T) {
 	s := &fakeSocialService{err: social.ErrNotFound}
-	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodGet, "/api/social/profiller/yok", "")
-	if status != http.StatusNotFound || errorCode(body) != "bulunamadi" || s.lastUsername != "yok" {
+	status, body := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodGet, "/api/social/profiles/yok", "")
+	if status != http.StatusNotFound || errorCode(body) != "NOT_FOUND" || s.lastUsername != "yok" {
 		t.Fatalf("status=%d body=%v", status, body)
 	}
 }
 
 func TestSocialHandler_Unauthenticated401(t *testing.T) {
-	status, _ := doSocialRequest(t, newSocialApp(&fakeSocialService{}, ""), http.MethodGet, "/api/social/profil/ben", "")
+	status, _ := doSocialRequest(t, newSocialApp(&fakeSocialService{}, ""), http.MethodGet, "/api/social/profile/me", "")
 	if status != http.StatusUnauthorized {
 		t.Fatalf("status=%d", status)
 	}
@@ -333,4 +334,60 @@ func (s *fakeSocialService) Status(_ context.Context, userID string) (*social.So
 func (s *fakeSocialService) AcceptTerms(_ context.Context, userID, version string) error {
 	s.lastUser, s.lastTerms = userID, version
 	return s.err
+}
+
+// legacyNamesFile is the shared list of the removed Turkish names (native 16).
+const legacyNamesFile = "../../../../make-singer-doc-16/native/tools/legacy-names.txt"
+
+// TestSocialRoutes_AllEnglish walks every route under /api/social and
+// /api/admin and fails when a path segment or parameter name is a removed
+// Turkish name. Plain entries match a whole segment, `name*` a prefix and
+// `~name` (short, ambiguous tokens) a whole segment as well, the same as the
+// route rule of check-legacy-names.mjs. Skipped when the list is absent.
+func TestSocialRoutes_AllEnglish(t *testing.T) {
+	raw, err := os.ReadFile(legacyNamesFile)
+	if err != nil {
+		t.Skipf("legacy names list not available: %v", err)
+	}
+	var exact, prefixes []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "~")
+		if strings.HasSuffix(line, "*") {
+			prefixes = append(prefixes, strings.TrimSuffix(line, "*"))
+		} else {
+			exact = append(exact, line)
+		}
+	}
+
+	app := newSocialApp(&fakeSocialService{}, socialTestUser)
+	NewSocialHandler(&fakeSocialService{}).PublicRoutes(app.Group("/api/public"), passThrough)
+	NewAdminHandler(&fakeCampaigns{}, &fakeAdmin{}).WithModeration(&fakeModeration{}).Routes(app.Group("/api/admin"))
+
+	checked := 0
+	for _, route := range app.GetRoutes() {
+		if !strings.HasPrefix(route.Path, "/api/social") && !strings.HasPrefix(route.Path, "/api/admin") && !strings.HasPrefix(route.Path, "/api/public") {
+			continue
+		}
+		checked++
+		for _, segment := range strings.Split(route.Path, "/") {
+			name := strings.TrimPrefix(segment, ":")
+			for _, legacy := range exact {
+				if name == legacy {
+					t.Errorf("%s %s: segment %q is a legacy name", route.Method, route.Path, segment)
+				}
+			}
+			for _, legacy := range prefixes {
+				if strings.HasPrefix(name, legacy) {
+					t.Errorf("%s %s: segment %q starts with legacy prefix %q", route.Method, route.Path, segment, legacy)
+				}
+			}
+		}
+	}
+	if checked < 20 {
+		t.Fatalf("only %d routes checked; the walk is broken", checked)
+	}
 }

@@ -20,7 +20,7 @@ import (
 // lets exactly one win. When the cancel wins the claim returns false and the
 // job is refunded once; when the claim wins the charge is kept.
 func TestRenderService_PostgresClaimCancelRace(t *testing.T) {
-	dsn := os.Getenv("KIMLIK_TEST_DB_URL")
+	dsn := os.Getenv("AUTH_TEST_DB_URL")
 	if dsn == "" {
 		dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
 	}
@@ -34,7 +34,7 @@ func TestRenderService_PostgresClaimCancelRace(t *testing.T) {
 	if err := jobs.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), `TRUNCATE uretim.isler, uretim.is_olaylari, uretim.cihazlar`); err != nil {
+	if _, err := pool.Exec(context.Background(), `TRUNCATE jobs.jobs, jobs.job_events, jobs.devices`); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()

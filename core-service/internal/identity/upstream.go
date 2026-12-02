@@ -95,8 +95,8 @@ func generateCodeVerifier() (verifier, challenge string, err error) {
 }
 
 // FederationState carries the whole context moved through the "state"
-// parameter between /federasyon/{saglayici}/baslat and
-// /federasyon/{saglayici}/geri.
+// parameter between /federation/{provider}/start and
+// /federation/{provider}/callback.
 //
 // It is DELIBERATELY comparable (==): there is NO slice/map field. This lets
 // the test compare directly with read != wanted and at the same time
@@ -110,15 +110,15 @@ type FederationState struct {
 	Nonce string
 	// Provider: "google" | "apple". The return handler uses it to verify that
 	// the callback belongs to the expected provider.
-	Provider string `json:"Saglayici"`
+	Provider string `json:"provider"`
 	// Cookie: the cookie value of the browser that started this flow (same
 	// rationale as the pattern in session.go: authRequestID alone is not an
 	// authorization input, the starting browser and the completing browser must
 	// be the same).
-	Cookie string `json:"Cerez"`
+	Cookie string `json:"cookie"`
 	// CodeVerifier: the PKCE code_verifier. It is sent to the provider at the
 	// token exchange; it MUST NOT BE LOGGED (it is secret in nature).
-	CodeVerifier string `json:"KodDogrulayici"`
+	CodeVerifier string `json:"codeVerifier"`
 }
 
 // ErrStateNotFound: there is no FederationState recorded for the state
@@ -140,7 +140,7 @@ var _ StateStore = (*RequestStore)(nil)
 // approval.
 const federationStateTTL = 10 * time.Minute
 
-func stateKey(state string) string { return "kimlik:fed:" + state }
+func stateKey(state string) string { return "auth:fed:" + state }
 
 // WriteState writes the context at the start of the federation flow to
 // Redis under the state key.

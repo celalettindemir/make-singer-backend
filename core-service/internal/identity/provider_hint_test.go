@@ -7,7 +7,7 @@ import (
 )
 
 // This file measures the provider hint on /authorize (R-AUTH-03): the native
-// app's Apple/Google buttons add saglayici=<name> and, if that provider is
+// app's Apple/Google buttons add provider=<name> and, if that provider is
 // CONFIGURED, the OP skips its own login page and goes straight to the
 // provider's federation start. Every other value is ignored.
 //
@@ -15,7 +15,7 @@ import (
 // result (the Location, the cookie, the code, the token), never on a single
 // layer's call.
 
-// authorizeWithHint opens /authorize with the given saglayici value in the
+// authorizeWithHint opens /authorize with the given provider value in the
 // given browser context and returns ONLY the first response (not followed),
 // so the test can measure exactly where /authorize points.
 func (b *fedBrowser) authorizeWithHint(t *testing.T, hint string, ctx cookieContext) *responseRecord {
@@ -56,7 +56,7 @@ func redirectTarget(t *testing.T, resp *responseRecord) *url.URL {
 
 // A configured provider hint: /authorize goes STRAIGHT to the federation
 // start, and the whole flow completes to a code and a token without ever
-// rendering /giris.
+// rendering /login.
 func TestProviderHint_ConfiguredGoesStraightToFederation(t *testing.T) {
 	const email = "ipucu-kullanici@ornek.com"
 	env := setupFlowEnv(t, fakeOPConfig{

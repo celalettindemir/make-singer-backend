@@ -27,7 +27,7 @@ import (
 
 const (
 	testUserID   = "test-user-123"
-	testIssuer   = "https://kimlik.e2e.test"
+	testIssuer   = "https://identity.e2e.test"
 	testClientID = "e2e-istemci"
 )
 

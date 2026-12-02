@@ -224,8 +224,8 @@ func TestRenderFullPipeline_RealSuno(t *testing.T) {
 	// It runs only with explicit consent, so a broad pattern like -run Render
 	// cannot trigger it by accident. The check happens before .env is loaded:
 	// the consent must be given on the command line, not in the file.
-	if os.Getenv("SUNO_E2E_ONAY") != "1" {
-		t.Skip("paid Suno test skipped; set SUNO_E2E_ONAY=1 to run it")
+	if os.Getenv("SUNO_E2E_CONFIRM") != "1" {
+		t.Skip("paid Suno test skipped; set SUNO_E2E_CONFIRM=1 to run it")
 	}
 
 	app, cleanup := setupRealApp(t)

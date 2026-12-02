@@ -10,13 +10,13 @@ import (
 
 const (
 	// TaskTypeJobsSweep deletes expired jobs and old events.
-	TaskTypeJobsSweep = "uretim:temizle"
+	TaskTypeJobsSweep = "jobs:cleanup"
 	// TaskTypeLyricsStale fails idle lyrics jobs.
-	TaskTypeLyricsStale = "soz:bayat-tara"
+	TaskTypeLyricsStale = "lyrics:sweep-stale"
 	// TaskTypeImportStale fails idle import jobs.
-	TaskTypeImportStale = "ice-aktar:bayat-tara"
+	TaskTypeImportStale = "import:sweep-stale"
 	// QueueMaintenance is the queue of the periodic sweeps.
-	QueueMaintenance = "bakim"
+	QueueMaintenance = "maintenance"
 )
 
 // JobSweeper is the retention part of the job store.
@@ -41,7 +41,7 @@ type JobsWorker struct {
 	imports StaleImportFailer
 }
 
-// WithImportStale enables the ice-aktar:bayat-tara handler.
+// WithImportStale enables the import:sweep-stale handler.
 func (w *JobsWorker) WithImportStale(f StaleImportFailer) *JobsWorker {
 	w.imports = f
 	return w

@@ -17,8 +17,8 @@ func testInsertComment(t *testing.T, pool *pgxpool.Pool, id, pub, author string,
 		id = uuid.NewString()
 	}
 	if _, err := pool.Exec(context.Background(), `
-		INSERT INTO sosyal.yorum (id, yayin_id, yazar_id, metin, zaman_ms, olusturma)
-		VALUES ($1, $2, $3, 'metin', $4, $5)`, id, pub, author, timeMs, createdAt); err != nil {
+		INSERT INTO social.comments (id, publication_id, author_id, text, time_ms, created_at)
+		VALUES ($1, $2, $3, 'text', $4, $5)`, id, pub, author, timeMs, createdAt); err != nil {
 		t.Fatalf("could not add the comment: %v", err)
 	}
 	return id
@@ -54,8 +54,8 @@ func TestPostgresStore_CommentOrderAndPaging(t *testing.T) {
 	pool := testPool(t)
 	store := NewPostgresStore(pool)
 	owner, author, viewer := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
-	testInsertProfile(t, store, author, "yazar")
+	testInsertProfile(t, store, owner, "owner")
+	testInsertProfile(t, store, author, "author")
 	pub := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 	otherPub := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 	t0 := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
@@ -103,7 +103,7 @@ func TestPostgresStore_CommentOrderAndPaging(t *testing.T) {
 	// commentCount does not count deleted ones.
 	rec, err := store.GetPublication(context.Background(), pub, viewer)
 	if err != nil || rec.CommentCount != 9 {
-		t.Fatalf("yorumSayisi = %d, %v; want 9", rec.CommentCount, err)
+		t.Fatalf("commentCount = %d, %v; want 9", rec.CommentCount, err)
 	}
 }
 
@@ -112,8 +112,8 @@ func TestPostgresStore_InsertGetDeleteComment(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner, author := uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
-	testInsertProfile(t, store, author, "yazar")
+	testInsertProfile(t, store, owner, "owner")
+	testInsertProfile(t, store, author, "author")
 	pub := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 
 	id := uuid.NewString()
@@ -121,7 +121,7 @@ func TestPostgresStore_InsertGetDeleteComment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InsertComment: %v", err)
 	}
-	if ins.ID != id || ins.Text != "selam" || *ins.TimeMs != 1200 || ins.Author.Username != "yazar" ||
+	if ins.ID != id || ins.Text != "selam" || *ins.TimeMs != 1200 || ins.Author.Username != "author" ||
 		ins.Author.AvatarColor != AvatarColor(author) || ins.CreatedAt.IsZero() || ins.CreatedAt.Location() != time.UTC {
 		t.Fatalf("comment = %+v", ins)
 	}
@@ -147,7 +147,7 @@ func TestPostgresStore_InsertGetDeleteComment(t *testing.T) {
 		t.Fatalf("missing comment: %v", err)
 	}
 	if _, err := store.InsertComment(ctx, CommentInsert{ID: uuid.NewString(), PublicationID: pub, AuthorID: author, Text: "x", TimeMs: intp(-1)}); err == nil {
-		t.Fatal("a negative zaman_ms must hit the CHECK constraint")
+		t.Fatal("a negative time_ms must hit the CHECK constraint")
 	}
 }
 
@@ -156,8 +156,8 @@ func TestPostgresStore_ListCommentsHidesAuthorWithoutProfile(t *testing.T) {
 	pool := testPool(t)
 	store := NewPostgresStore(pool)
 	owner, author, noProfile := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
-	testInsertProfile(t, store, author, "yazar")
+	testInsertProfile(t, store, owner, "owner")
+	testInsertProfile(t, store, author, "author")
 	pub := testInsertPublication(t, pool, testPublication{OwnerID: owner})
 	t0 := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
 	visible := testInsertComment(t, pool, "", pub, author, nil, t0)

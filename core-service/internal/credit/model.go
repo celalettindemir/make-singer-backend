@@ -55,15 +55,15 @@ const (
 	TierPro  Tier = "pro"
 )
 
-// LotSource is where a credit lot came from (kredi.dilim.kaynak).
+// LotSource is where a credit lot came from (credit.lots.source).
 type LotSource string
 
 // Lot sources (DB values).
 const (
 	LotPlan     LotSource = "plan"
-	LotCampaign LotSource = "kampanya"
-	LotPack     LotSource = "paket"
-	LotAdmin    LotSource = "yonetici"
+	LotCampaign LotSource = "campaign"
+	LotPack     LotSource = "pack"
+	LotAdmin    LotSource = "admin"
 )
 
 func (s LotSource) valid() bool {
@@ -74,44 +74,32 @@ func (s LotSource) valid() bool {
 	return false
 }
 
-// JSONSource is the API name of the source.
-func (s LotSource) JSONSource() string {
-	switch s {
-	case LotPlan:
-		return "plan"
-	case LotCampaign:
-		return "campaign"
-	case LotPack:
-		return "pack"
-	case LotAdmin:
-		return "admin"
-	}
-	return string(s)
-}
-
+// movementKinds maps a ledger movement kind (credit.movements.kind) to its
+// API name. The API names are a wire contract and differ from the stored
+// kinds for the plan, campaign and admin kinds.
 var movementKinds = map[string]string{
-	"render":        "render",
-	"render_iade":   "render_refund",
-	"soz":           "lyrics",
-	"soz_iade":      "lyrics_refund",
-	"master":        "master",
-	"master_iade":   "master_refund",
-	"kampanya":      "campaign_gift",
-	"paket":         "pack",
-	"plan_dolum":    "plan_refill",
-	"plan_bitis":    "plan_end",
-	"plan_sure":     "plan_expire",
-	"kampanya_sure": "gift_expire",
-	"yonetici":      "admin_adjust",
-	"yonetici_sure": "admin_expire",
-	"magaza_iade":   "store_refund",
+	"render":          "render",
+	"render_refund":   "render_refund",
+	"lyrics":          "lyrics",
+	"lyrics_refund":   "lyrics_refund",
+	"master":          "master",
+	"master_refund":   "master_refund",
+	"campaign":        "campaign_gift",
+	"pack":            "pack",
+	"plan_refill":     "plan_refill",
+	"plan_expiry":     "plan_end",
+	"plan_lapse":      "plan_expire",
+	"campaign_expiry": "gift_expire",
+	"admin":           "admin_adjust",
+	"admin_expiry":    "admin_expire",
+	"store_refund":    "store_refund",
 }
 
-// MovementKind maps a ledger movement kind (kredi.hareket.tur) to its API
+// MovementKind maps a ledger movement kind (credit.movements.kind) to its API
 // name. An unknown kind is returned unchanged.
-func MovementKind(tur string) string {
-	if k, ok := movementKinds[tur]; ok {
+func MovementKind(kind string) string {
+	if k, ok := movementKinds[kind]; ok {
 		return k
 	}
-	return tur
+	return kind
 }

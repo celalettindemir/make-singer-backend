@@ -22,7 +22,7 @@ import (
 //
 // The OP listener is a second net/http server and is COMPLETELY SEPARATE
 // from the main API's Fiber middleware chain (and therefore from
-// internal/middleware/ratelimit.go). So POST /giris and POST /kayit were
+// internal/middleware/ratelimit.go). So POST /login and POST /signup were
 // endpoints that REQUIRED NO authentication and had NO rate limit AT ALL.
 // Three impacts measured live during the review:
 //
@@ -43,7 +43,7 @@ import (
 // "ratelimit:" prefix on the API side: the counters there are tied to user
 // identity, these are tied to an unauthenticated endpoint (IP / email
 // digest), and the two key spaces must not mix.
-const rateLimitPrefix = "kimlik:hizlimit"
+const rateLimitPrefix = "auth:ratelimit"
 
 // rateLimitRedisTimeout is the upper bound for counter operations. If Redis
 // is slow the login endpoint must not hang; when it elapses FAIL-CLOSED
@@ -69,15 +69,15 @@ const msgRateLimitUnavailable = "Istek su an denetlenemiyor, lutfen biraz sonra 
 // RateLimitConfig holds the rate-limit values on the OP listener. The values
 // come from config (AuthConfig); only the windows are fixed here.
 type RateLimitConfig struct {
-	// LoginIPPerMin is the per-minute upper bound per IP for POST /giris.
+	// LoginIPPerMin is the per-minute upper bound per IP for POST /login.
 	LoginIPPerMin int
 
-	// LoginEmailPerHour is the per-hour upper bound per email for POST /giris.
+	// LoginEmailPerHour is the per-hour upper bound per email for POST /login.
 	// The IP counter does not stop a distributed brute-force (a different IP
 	// per request); this counter limits attempts aimed at a single account.
 	LoginEmailPerHour int
 
-	// SignupIPPerHour is the per-hour upper bound per IP for POST /kayit.
+	// SignupIPPerHour is the per-hour upper bound per IP for POST /signup.
 	SignupIPPerHour int
 
 	// TrustedProxies is the number of TRUSTED reverse proxies a request passes
@@ -138,14 +138,14 @@ type counter struct {
 	window time.Duration
 }
 
-// WrapLogin wraps the POST /giris handler with the rate limit: first the IP
+// WrapLogin wraps the POST /login handler with the rate limit: first the IP
 // counter, then the email counter. The order matters: the IP counter runs
 // before the form body is read, so it rejects on the cheapest path without
 // parsing the body at all.
 func (h *RateLimiter) WrapLogin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.allow(w, r, counter{
-			key:    h.ipKey("giris", r),
+			key:    h.ipKey("login", r),
 			limit:  h.cfg.LoginIPPerMin,
 			window: time.Minute,
 		}) {
@@ -159,7 +159,7 @@ func (h *RateLimiter) WrapLogin(next http.Handler) http.Handler {
 			return
 		}
 		// emailCounterInput: LOWERCASING IS REQUIRED, see the function note.
-		email := emailCounterInput(r.PostFormValue("eposta"))
+		email := emailCounterInput(r.PostFormValue("email"))
 		if email == "" {
 			// A POST without an email cannot be a login anyway; the IP counter already
 			// counted it, there is no need to pollute the email counter.
@@ -167,7 +167,7 @@ func (h *RateLimiter) WrapLogin(next http.Handler) http.Handler {
 			return
 		}
 		if !h.allow(w, r, counter{
-			key:    h.emailKey("giris", email),
+			key:    h.emailKey("login", email),
 			limit:  h.cfg.LoginEmailPerHour,
 			window: time.Hour,
 		}) {
@@ -177,8 +177,8 @@ func (h *RateLimiter) WrapLogin(next http.Handler) http.Handler {
 	})
 }
 
-// WrapPageGet wraps GET /giris and GET /kayit with a per-minute counter per
-// IP. name is the endpoint name in the counter key ("giris" / "kayit").
+// WrapPageGet wraps GET /login and GET /signup with a per-minute counter per
+// IP. name is the endpoint name in the counter key ("login" / "signup").
 //
 // WHY A SEPARATE KEY FROM THE POST COUNTER: if GET and POST shared the same
 // key, opening the form would consume the password-guessing budget and a
@@ -204,10 +204,10 @@ func (h *RateLimiter) WrapPageGet(name string, next http.Handler) http.Handler {
 	})
 }
 
-// WrapLink wraps the POST /baglama handler with a per-minute counter per IP.
+// WrapLink wraps the POST /link handler with a per-minute counter per IP.
 //
-// WHY A SEPARATE COUNTER: /baglama is the SECOND password-guessing surface
-// in this system (the first is POST /giris). If it shared the login counter,
+// WHY A SEPARATE COUNTER: /link is the SECOND password-guessing surface
+// in this system (the first is POST /login). If it shared the login counter,
 // a federated user would consume their own login budget with link attempts;
 // worse, an attacker could choose which endpoint to try from and use a
 // single budget twice as efficiently. The limit value is THE SAME as login
@@ -222,7 +222,7 @@ func (h *RateLimiter) WrapPageGet(name string, next http.Handler) http.Handler {
 func (h *RateLimiter) WrapLink(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.allow(w, r, counter{
-			key:    h.ipKey("baglama", r),
+			key:    h.ipKey("link", r),
 			limit:  h.cfg.LoginIPPerMin,
 			window: time.Minute,
 		}) {
@@ -237,8 +237,8 @@ func (h *RateLimiter) WrapLink(next http.Handler) http.Handler {
 // response HAS ALREADY BEEN written (429 or 503).
 //
 // WHY IT IS NEEDED: the per-IP counter does not stop a distributed attempt
-// that makes every request from a different IP -- which is why POST /giris
-// has a second counter per email (see WrapLogin). /baglama is open to the
+// that makes every request from a different IP -- which is why POST /login
+// has a second counter per email (see WrapLogin). /link is open to the
 // same threat and has one more path there: even though the pending record
 // is single-use, a NEW record can be requested as many times as desired by
 // repeating the federation round. So the record's uniqueness does not limit
@@ -258,13 +258,13 @@ func (h *RateLimiter) AllowAccount(w http.ResponseWriter, r *http.Request, accou
 		return true
 	}
 	return h.allow(w, r, counter{
-		key:    h.emailKey("baglama-hesap", accountID),
+		key:    h.emailKey("link-account", accountID),
 		limit:  h.cfg.LoginEmailPerHour,
 		window: time.Hour,
 	})
 }
 
-// WrapFederationStart wraps the GET /federasyon/{saglayici}/baslat endpoint
+// WrapFederationStart wraps the GET /federation/{provider}/start endpoint
 // with a per-minute counter per IP.
 //
 // WHY A SEPARATE COUNTER: the endpoint is unauthenticated and every
@@ -286,7 +286,7 @@ func (h *RateLimiter) AllowAccount(w http.ResponseWriter, r *http.Request, accou
 func (h *RateLimiter) WrapFederationStart(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.allow(w, r, counter{
-			key:    h.ipKey("federasyon-baslat", r),
+			key:    h.ipKey("federation-start", r),
 			limit:  h.cfg.LoginIPPerMin,
 			window: time.Minute,
 		}) {
@@ -308,7 +308,7 @@ func (h *RateLimiter) WrapFederationStart(next http.Handler) http.Handler {
 func (h *RateLimiter) WrapFederationCallback(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.allow(w, r, counter{
-			key:    h.ipKey("federasyon-geri", r),
+			key:    h.ipKey("federation-callback", r),
 			limit:  h.cfg.LoginIPPerMin,
 			window: time.Minute,
 		}) {
@@ -318,7 +318,7 @@ func (h *RateLimiter) WrapFederationCallback(next http.Handler) http.Handler {
 	})
 }
 
-// WrapSignup wraps the POST /kayit handler with a per-hour counter per IP.
+// WrapSignup wraps the POST /signup handler with a per-hour counter per IP.
 // There is NO per-email counter here: at signup the email does not yet
 // belong to an account, the counter would only measure "retrying the same
 // email" and the 409 already reports that. What limits abuse is the RATE of
@@ -326,7 +326,7 @@ func (h *RateLimiter) WrapFederationCallback(next http.Handler) http.Handler {
 func (h *RateLimiter) WrapSignup(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.allow(w, r, counter{
-			key:    h.ipKey("kayit", r),
+			key:    h.ipKey("signup", r),
 			limit:  h.cfg.SignupIPPerHour,
 			window: time.Hour,
 		}) {
@@ -399,7 +399,7 @@ func (h *RateLimiter) ipKey(name string, r *http.Request) string {
 // emailCounterInput produces the HMAC input of the rate-limit counter.
 //
 // WHY LOWERCASING: the account identity is CASE-INSENSITIVE in Postgres
-// (migrations/001_kullanici.sql: UNIQUE (lower(email)) and ByEmail
+// (migrations/001_users.sql: UNIQUE (lower(email)) and ByEmail
 // "WHERE lower(email) = lower($1)"). The counter key, however, used to be
 // derived from normalizeEmail (TrimSpace only, see user_store.go), so
 // "Kurban@x.com" meant the SAME account but a DIFFERENT key: a distributed
@@ -423,7 +423,7 @@ func emailCounterInput(email string) string {
 func (h *RateLimiter) emailKey(name, email string) string {
 	mac := hmac.New(sha256.New, h.emailHMACKey)
 	mac.Write([]byte(email))
-	return fmt.Sprintf("%s:%s:eposta:%s", rateLimitPrefix, name, hex.EncodeToString(mac.Sum(nil)[:16]))
+	return fmt.Sprintf("%s:%s:email:%s", rateLimitPrefix, name, hex.EncodeToString(mac.Sum(nil)[:16]))
 }
 
 // clientIP resolves the "real" client address that the rate-limit counter

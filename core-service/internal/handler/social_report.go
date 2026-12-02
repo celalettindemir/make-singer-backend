@@ -7,7 +7,7 @@ import (
 	"github.com/makeasinger/api/pkg/response"
 )
 
-// Report handles POST /api/social/sikayetler. 201 with no body; a repeat
+// Report handles POST /api/social/reports. 201 with no body; a repeat
 // report is also 201 (no new record is opened).
 func (h *SocialHandler) Report(c *fiber.Ctx) error {
 	userID, ok := requestOwner(c)

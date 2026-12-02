@@ -37,7 +37,7 @@ func TestSunoWebhook_PublishesWakeForTaskID(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rdb := liveRedis(t)
 			id := "t-" + name
-			sub := rdb.Subscribe(context.Background(), "suno:uyan:"+id)
+			sub := rdb.Subscribe(context.Background(), "suno:wake:"+id)
 			defer sub.Close()
 			if _, err := sub.Receive(context.Background()); err != nil {
 				t.Fatal(err)

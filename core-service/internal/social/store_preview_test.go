@@ -13,14 +13,14 @@ func TestPostgresStore_GetPreviewOnlyEveryoneAndLink(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner := uuid.NewString()
-	testInsertProfile(t, store, owner, "sahip")
+	testInsertProfile(t, store, owner, "owner")
 
 	cases := []struct {
 		row     testPublication
 		visible bool
 		preview bool
 	}{
-		{testPublication{Slug: "Herkes01", Visibility: VisibilityEveryone}, true, true},
+		{testPublication{Slug: "Herkes01", Visibility: VisibilityPublic}, true, true},
 		{testPublication{Slug: "Linkli01", Visibility: VisibilityLink}, true, false},
 		{testPublication{Slug: "Takipci1", Visibility: VisibilityFollowers}, false, false},
 		{testPublication{Slug: "Hazirla1", Status: StatusPreparing}, false, false},
@@ -31,8 +31,8 @@ func TestPostgresStore_GetPreviewOnlyEveryoneAndLink(t *testing.T) {
 		c.row.OwnerID = owner
 		id := testInsertPublication(t, pool, c.row)
 		if c.preview {
-			if _, err := pool.Exec(ctx, `UPDATE sosyal.yayin SET onizleme_anahtari = $2, dalga_formu = '[0.25, 1]' WHERE id = $1`,
-				id, "sosyal/"+id+"/onizleme.mp3"); err != nil {
+			if _, err := pool.Exec(ctx, `UPDATE social.publications SET preview_key = $2, waveform = '[0.25, 1]' WHERE id = $1`,
+				id, "social/"+id+"/preview.mp3"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -47,10 +47,10 @@ func TestPostgresStore_GetPreviewOnlyEveryoneAndLink(t *testing.T) {
 			t.Fatalf("%s: %v", c.row.Slug, err)
 		}
 		if rec.Title != "Baslik" || rec.DurationSec != 180 || rec.Genre != "pop" || rec.OwnerID != owner ||
-			rec.Owner != (ProfileSummary{Username: "sahip", DisplayName: "sahip", AvatarColor: AvatarColor(owner)}) {
+			rec.Owner != (ProfileSummary{Username: "owner", DisplayName: "owner", AvatarColor: AvatarColor(owner)}) {
 			t.Errorf("%s: record = %+v", c.row.Slug, rec)
 		}
-		if c.preview && (rec.PreviewKey != "sosyal/"+id+"/onizleme.mp3" || len(rec.Waveform) != 2) {
+		if c.preview && (rec.PreviewKey != "social/"+id+"/preview.mp3" || len(rec.Waveform) != 2) {
 			t.Errorf("%s: preview = %q waveform %v", c.row.Slug, rec.PreviewKey, rec.Waveform)
 		}
 		if !c.preview && (rec.PreviewKey != "" || rec.Waveform == nil || len(rec.Waveform) != 0) {

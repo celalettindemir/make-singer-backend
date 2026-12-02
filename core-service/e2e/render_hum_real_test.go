@@ -26,8 +26,8 @@ func TestRenderHum_RealSuno(t *testing.T) {
 		t.Skip("skipping real Suno API test in short mode")
 	}
 	humFile := os.Getenv("HUM_E2E_FILE")
-	if os.Getenv("SUNO_E2E_ONAY") != "1" || humFile == "" {
-		t.Skip("paid Suno test skipped; set SUNO_E2E_ONAY=1 and HUM_E2E_FILE=<m4a or wav> to run it")
+	if os.Getenv("SUNO_E2E_CONFIRM") != "1" || humFile == "" {
+		t.Skip("paid Suno test skipped; set SUNO_E2E_CONFIRM=1 and HUM_E2E_FILE=<m4a or wav> to run it")
 	}
 
 	app, cleanup := setupRealApp(t)

@@ -29,7 +29,7 @@ type federatedSetupFactory struct {
 
 // federatedStoreSetups always adds the fake factory; the Postgres factory
 // connects with EXACTLY THE SAME pattern as testPostgresUserStore: the
-// KIMLIK_TEST_DB_URL environment variable, else the default local DSN,
+// AUTH_TEST_DB_URL environment variable, else the default local DSN,
 // Connect + Migrate, t.Skip if it cannot connect, t.Cleanup(pool.Close).
 // Postgres is persistent, so the federated identities and users are
 // cleaned on every run. The connection attempt is NOT MADE until the
@@ -52,7 +52,7 @@ func federatedStoreSetups() []federatedSetupFactory {
 			name: "postgres",
 			build: func(t *testing.T) federatedSetup {
 				t.Helper()
-				dsn := os.Getenv("KIMLIK_TEST_DB_URL")
+				dsn := os.Getenv("AUTH_TEST_DB_URL")
 				if dsn == "" {
 					dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
 				}
@@ -67,7 +67,7 @@ func federatedStoreSetups() []federatedSetupFactory {
 					t.Fatalf("Migrate: %v", err)
 				}
 				t.Cleanup(pool.Close)
-				if _, err := pool.Exec(ctx, `TRUNCATE federe_kimlikler, users CASCADE`); err != nil {
+				if _, err := pool.Exec(ctx, `TRUNCATE federated_identities, users CASCADE`); err != nil {
 					t.Fatalf("could not clean tables: %v", err)
 				}
 				return federatedSetup{

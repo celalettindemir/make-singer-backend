@@ -21,7 +21,7 @@ import (
 )
 
 // This file measures the WHOLE OP end to end over a real TCP listener:
-// /authorize -> /giris -> /authorize/callback -> /oauth/token. It needs only
+// /authorize -> /login -> /authorize/callback -> /oauth/token. It needs only
 // Redis (the user and token stores are fakes), so it also runs without
 // Postgres; if there is no Redis it is skipped with the SAME pattern as
 // testRedis (request_test.go).
@@ -223,7 +223,7 @@ func (o *flowEnv) authorizeURL(challenge, method string) string {
 // well (the id_token and userinfo claims are measured).
 func (o *flowEnv) authorizeURLWithScope(challenge, method, scope string) string {
 	q := url.Values{
-		"client_id":     {"makesinger-mobil"},
+		"client_id":     {"makesinger-mobile"},
 		"redirect_uri":  {testRedirectURI},
 		"response_type": {"code"},
 		"scope":         {scope},
@@ -286,7 +286,7 @@ var flowCSRFPattern = regexp.MustCompile(`name="csrf" value="([^"]*)"`)
 // the status code of the GET form).
 //
 // WHY "TRY": since the binding is now set up ONLY at /authorize, a browser
-// that did not start the flow gets 403 on GET /giris and never reaches the
+// that did not start the flow gets 403 on GET /login and never reaches the
 // POST. The attack tests have to be able to measure both cases: in the
 // fixed code the form is never shown, in the mutated code (if GET mints
 // again) it is shown and the flow completes.
@@ -301,12 +301,12 @@ func (o *flowEnv) tryLogin(t *testing.T, c *http.Client, id, email, password str
 		t.Fatal("no CSRF token in the login form")
 	}
 	form := url.Values{
-		"eposta": {email}, "sifre": {password},
+		"email": {email}, "password": {password},
 		"authRequestID": {id}, fieldCSRF: {matches[1]},
 	}
 	resp, err := c.PostForm(o.issuer+pathLogin, form)
 	if err != nil {
-		t.Fatalf("POST /giris: %v", err)
+		t.Fatalf("POST /login: %v", err)
 	}
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	return resp, http.StatusOK
@@ -327,17 +327,17 @@ func (o *flowEnv) openLoginForm(t *testing.T, c *http.Client, id string) string 
 	return matches[1]
 }
 
-// submitLogin does POST /giris from an OPEN form. It does NOT reopen the
+// submitLogin does POST /login from an OPEN form. It does NOT reopen the
 // form: a real browser does not reload the form after a failed attempt, it
 // shows the page that came back with the body.
 func (o *flowEnv) submitLogin(t *testing.T, c *http.Client, id, csrf, email, password string) *http.Response {
 	t.Helper()
 	resp, err := c.PostForm(o.issuer+pathLogin, url.Values{
-		"eposta": {email}, "sifre": {password},
+		"email": {email}, "password": {password},
 		"authRequestID": {id}, fieldCSRF: {csrf},
 	})
 	if err != nil {
-		t.Fatalf("POST /giris: %v", err)
+		t.Fatalf("POST /login: %v", err)
 	}
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	return resp
@@ -375,7 +375,7 @@ func (o *flowEnv) exchangeToken(t *testing.T, code, verifier string) (int, map[s
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
 		"redirect_uri":  {testRedirectURI},
-		"client_id":     {"makesinger-mobil"},
+		"client_id":     {"makesinger-mobile"},
 		"code_verifier": {verifier},
 	}
 	resp, err := http.PostForm(o.issuer+"/oauth/token", form)
@@ -400,7 +400,7 @@ func (o *flowEnv) createTestUser(t *testing.T, email, password string) *User {
 
 // ---- Happy path ----
 
-// End-to-end S256 PKCE flow: /authorize -> /giris -> callback -> token.
+// End-to-end S256 PKCE flow: /authorize -> /login -> callback -> token.
 // This test is the lock that the C1 and C2 fixes did not break the flow.
 func TestFlow_S256EndToEnd(t *testing.T) {
 	o := newTestServer(t)
@@ -412,7 +412,7 @@ func TestFlow_S256EndToEnd(t *testing.T) {
 
 	loginResp := o.login(t, c, id, "kurban@ornek.com", "dogruSifre12")
 	if loginResp.StatusCode != http.StatusFound {
-		t.Fatalf("POST /giris status = %d, want 302. body: %s",
+		t.Fatalf("POST /login status = %d, want 302. body: %s",
 			loginResp.StatusCode, readBody(t, loginResp))
 	}
 	callbackURL := loginResp.Header.Get("Location")
@@ -455,7 +455,7 @@ func TestFlow_S256EndToEnd(t *testing.T) {
 // The re-review showed that the previous single attack test (the attacker did
 // NOT OPEN the login form AT ALL) modeled only ONE variant of the exploit.
 // The real exploit was the attacker minting a binding for THEMSELVES with
-// GET /giris; both timing variants obtained a live token. The two tests
+// GET /login; both timing variants obtained a live token. The two tests
 // below measure those two variants SEPARATELY.
 //
 // assertNoTakeover verifies the same result in both variants: the attacker
@@ -482,12 +482,12 @@ func assertNoTakeover(t *testing.T, o *flowEnv, id string, cbResp *http.Response
 }
 
 // EXPLOIT 1 (pre-binding). The attacker calls /authorize with their own S256
-// pair, THEN opens GET /giris in their own browser (does NOT log in, only
+// pair, THEN opens GET /login in their own browser (does NOT log in, only
 // tries to get a binding), sends the link to the victim; the victim tries to
 // log in in a SEPARATE cookie jar; the attacker calls the callback.
 //
 // Expectation: the victim's GET is 403 (no binding, the form is not shown),
-// the attacker gets NO code. If GET /giris mints a binding again this test
+// the attacker gets NO code. If GET /login mints a binding again this test
 // FAILS (mutation proof in the report).
 func TestExploit1_PreBindingCannotTakeOver(t *testing.T) {
 	o := newTestServer(t)
@@ -510,7 +510,7 @@ func TestExploit1_PreBindingCannotTakeOver(t *testing.T) {
 	// 3) The victim opens the same link in a SEPARATE browser and tries to log in.
 	victimResp, formStatus := o.tryLogin(t, victim, id, "kurban@ornek.com", "dogruSifre12")
 	if formStatus != http.StatusForbidden {
-		t.Errorf("victim's GET /giris status = %d, want 403 (no binding, the form must not be shown)", formStatus)
+		t.Errorf("victim's GET /login status = %d, want 403 (no binding, the form must not be shown)", formStatus)
 	}
 	if victimResp.StatusCode == http.StatusFound {
 		t.Error("the victim's sign-in completed the attacker's request")
@@ -539,7 +539,7 @@ func TestExploit2_PostLoginBindingCannotTakeOver(t *testing.T) {
 	// yet).
 	victimResp, formStatus := o.tryLogin(t, victim, id, "kurban@ornek.com", "dogruSifre12")
 	if formStatus != http.StatusForbidden {
-		t.Errorf("victim's GET /giris status = %d, want 403", formStatus)
+		t.Errorf("victim's GET /login status = %d, want 403", formStatus)
 	}
 	if victimResp.StatusCode == http.StatusFound {
 		t.Error("the victim's sign-in completed the attacker's request")
@@ -551,7 +551,7 @@ func TestExploit2_PostLoginBindingCannotTakeOver(t *testing.T) {
 	assertNoTakeover(t, o, id, mustGet(t, attacker, o.issuer+"/authorize/callback?id="+url.QueryEscape(id)))
 }
 
-// In a browser that did NOT START the flow GET /giris does not even show the
+// In a browser that did NOT START the flow GET /login does not even show the
 // form. (Its unit counterpart is page_test.go
 // TestFormGet_WithoutBindingRejected; this one runs over the production mux.)
 func TestBuildMux_LoginGetWithoutBindingRejected(t *testing.T) {
@@ -564,7 +564,7 @@ func TestBuildMux_LoginGetWithoutBindingRejected(t *testing.T) {
 
 	resp := mustGet(t, foreign, o.issuer+pathLogin+"?authRequestID="+url.QueryEscape(id))
 	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("foreign browser GET /giris status = %d, want 403", resp.StatusCode)
+		t.Fatalf("foreign browser GET /login status = %d, want 403", resp.StatusCode)
 	}
 	if strings.Contains(readBody(t, resp), `name="csrf"`) {
 		t.Error("the rejected GET showed the form")
@@ -574,7 +574,7 @@ func TestBuildMux_LoginGetWithoutBindingRejected(t *testing.T) {
 	// returns 200, i.e. the 403 is because of the binding (the endpoint is not
 	// fully closed).
 	if own := mustGet(t, starter, o.issuer+pathLogin+"?authRequestID="+url.QueryEscape(id)); own.StatusCode != http.StatusOK {
-		t.Errorf("GET /giris status in the initiating browser = %d, want 200", own.StatusCode)
+		t.Errorf("GET /login status in the initiating browser = %d, want 200", own.StatusCode)
 	}
 }
 
@@ -610,7 +610,7 @@ func TestFlow_TwoParallelFlowsSameBrowser(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			loginResp := o.login(t, c, d.id, "kurban@ornek.com", "dogruSifre12")
 			if loginResp.StatusCode != http.StatusFound {
-				t.Fatalf("POST /giris status = %d, want 302. body: %s",
+				t.Fatalf("POST /login status = %d, want 302. body: %s",
 					loginResp.StatusCode, readBody(t, loginResp))
 			}
 			cbResp := mustGet(t, c, loginResp.Header.Get("Location"))
@@ -758,7 +758,7 @@ func TestToken_PlainChallengeRejected(t *testing.T) {
 	// Write a request with a plain challenge BY BYPASSING /authorize.
 	verifier, _ := pkceS256(t)
 	req, err := o.requests.Create(ctx, &oidc.AuthRequest{
-		ClientID:            "makesinger-mobil",
+		ClientID:            "makesinger-mobile",
 		RedirectURI:         testRedirectURI,
 		Scopes:              oidc.SpaceDelimitedArray{oidc.ScopeOpenID},
 		ResponseType:        oidc.ResponseTypeCode,
@@ -914,7 +914,7 @@ func TestLoginCSRF_CrossSiteInjectionCannotComplete(t *testing.T) {
 	// set up -> 403.
 	_, formStatus := o.tryLogin(t, victim, injectedID, "kurban@ornek.com", "dogruSifre12")
 	if formStatus != http.StatusForbidden {
-		t.Fatalf("LOGIN-CSRF IS OPEN: GET /giris status for the injected id = %d, want 403", formStatus)
+		t.Fatalf("LOGIN-CSRF IS OPEN: GET /login status for the injected id = %d, want 403", formStatus)
 	}
 
 	// 4) So NO CODE IS PRODUCED for the attacker's request and the request is
@@ -927,7 +927,7 @@ func TestLoginCSRF_CrossSiteInjectionCannotComplete(t *testing.T) {
 	csrf := o.openLoginForm(t, victim, legitID)
 	loginResp := o.submitLogin(t, victim, legitID, csrf, "kurban@ornek.com", "dogruSifre12")
 	if loginResp.StatusCode != http.StatusFound {
-		t.Fatalf("victim's legitimate POST /giris status = %d, want 302", loginResp.StatusCode)
+		t.Fatalf("victim's legitimate POST /login status = %d, want 302", loginResp.StatusCode)
 	}
 	code := extractCode(t, mustGet(t, victim, loginResp.Header.Get("Location")))
 	if code == "" {
@@ -960,7 +960,7 @@ func TestAuthorize_CrossSiteKeepsExistingBindings(t *testing.T) {
 	_, attackerChallenge := pkceS256(t)
 	injectedID := extractAuthRequestID(t, getWithFetchSite(t, victim, o.authorizeURL(attackerChallenge, "S256"), fetchSiteCrossSite))
 	if g := mustGet(t, victim, o.issuer+pathLogin+"?authRequestID="+url.QueryEscape(injectedID)); g.StatusCode != http.StatusForbidden {
-		t.Fatalf("GET /giris status for the injected id = %d, want 403", g.StatusCode)
+		t.Fatalf("GET /login status for the injected id = %d, want 403", g.StatusCode)
 	}
 
 	// Both legitimate tabs must still be able to open their form and complete the login.
@@ -968,7 +968,7 @@ func TestAuthorize_CrossSiteKeepsExistingBindings(t *testing.T) {
 		csrf := o.openLoginForm(t, victim, id)
 		resp := o.submitLogin(t, victim, id, csrf, "kurban@ornek.com", "dogruSifre12")
 		if resp.StatusCode != http.StatusFound {
-			t.Fatalf("legitimate tab POST /giris status = %d, want 302", resp.StatusCode)
+			t.Fatalf("legitimate tab POST /login status = %d, want 302", resp.StatusCode)
 		}
 		if code := extractCode(t, mustGet(t, victim, resp.Header.Get("Location"))); code == "" {
 			t.Fatal("legitimate tab produced no code: the cross-site request broke the binding")
@@ -989,10 +989,10 @@ func TestBuildMux_NoFederationMountsNoEndpoints(t *testing.T) {
 	c := newBrowser(t)
 
 	for _, path := range []string{
-		"/federasyon/google/baslat?authRequestID=x",
-		"/federasyon/apple/baslat?authRequestID=x",
-		"/federasyon/google/geri?state=x&code=y",
-		"/baglama?beklemeID=x",
+		"/federation/google/start?authRequestID=x",
+		"/federation/apple/start?authRequestID=x",
+		"/federation/google/callback?state=x&code=y",
+		"/link?pendingID=x",
 	} {
 		resp := mustGet(t, c, o.issuer+path)
 		if resp.StatusCode != http.StatusNotFound {
@@ -1008,10 +1008,10 @@ func TestBuildMux_NoFederationMountsNoEndpoints(t *testing.T) {
 		t.Fatalf("login form status = %d, want 200", formResp.StatusCode)
 	}
 	bodyText := readBody(t, formResp)
-	if !strings.Contains(bodyText, `name="sifre"`) {
+	if !strings.Contains(bodyText, `name="password"`) {
 		t.Errorf("login form is broken:\n%s", bodyText)
 	}
-	if strings.Contains(bodyText, "/federasyon/") {
+	if strings.Contains(bodyText, "/federation/") {
 		t.Errorf("a button appeared in a setup without federation:\n%s", bodyText)
 	}
 }
@@ -1019,7 +1019,7 @@ func TestBuildMux_NoFederationMountsNoEndpoints(t *testing.T) {
 // ---- Federation wiring (through buildMux) ----
 
 // fedButtonPattern takes the href of the federation button on the login page.
-var fedButtonPattern = regexp.MustCompile(`href="(/federasyon/[^"]*)"`)
+var fedButtonPattern = regexp.MustCompile(`href="(/federation/[^"]*)"`)
 
 // It measures that the federation endpoints are REALLY wired in the
 // PRODUCTION WIRING, i.e. inside buildMux, and that they are rate limited.

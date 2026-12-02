@@ -24,7 +24,7 @@ func liveRedis(t *testing.T) *redis.Client {
 }
 
 func TestKey_FormatUnchanged(t *testing.T) {
-	if got := Key("u1"); got != "kimlik:silindi:u1" {
+	if got := Key("u1"); got != "auth:deleted:u1" {
 		t.Fatalf("key = %q", got)
 	}
 }

@@ -14,7 +14,7 @@ func TestUploadCover_ProviderContract(t *testing.T) {
 		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/generate/upload-cover" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
-		if r.Header.Get("Authorization") != "Bearer anahtar" {
+		if r.Header.Get("Authorization") != "Bearer key" {
 			t.Errorf("Authorization = %q", r.Header.Get("Authorization"))
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -33,7 +33,7 @@ func TestUploadCover_ProviderContract(t *testing.T) {
 	}
 	want := map[string]any{
 		"uploadUrl": "https://imzali/h.mp3", "customMode": true, "instrumental": false, "model": "V6",
-		"callBackUrl": "https://ornek.test/geri", "style": "pop, dreamy", "title": "Sabah",
+		"callBackUrl": "https://ornek.test/callback", "style": "pop, dreamy", "title": "Sabah",
 		"lyrics": "[Chorus]\nla", "vocalGender": "m", "audioWeight": 0.9, "styleWeight": 0.5,
 	}
 	for k, v := range want {

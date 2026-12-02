@@ -12,8 +12,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const testIssuer = "https://kimlik.ornek.dev"
-const testClientID = "makesinger-mobil"
+const testIssuer = "https://identity.example.dev"
+const testClientID = "makesinger-mobile"
 
 func testKey(t *testing.T) *rsa.PrivateKey {
 	t.Helper()
@@ -389,5 +389,23 @@ func TestAuthenticate_ZeroValueMiddlewareRejectsAll(t *testing.T) {
 	})
 	if status, body := doRequest(t, newAppWithMiddleware(t, &AuthMiddleware{}), "Bearer "+token); status != 401 {
 		t.Errorf("status = %d (body %q), want 401", status, body)
+	}
+}
+
+// The OIDC client id is makesinger-mobile; the old makesinger-mobil audience is rejected. // legacy-names:ignore
+func TestAuth_AudMakesingerMobile(t *testing.T) {
+	privKey := testKey(t)
+	claims := func(aud string) jwt.MapClaims {
+		return jwt.MapClaims{
+			"iss": testIssuer, "sub": "k1", "aud": []string{aud}, "jti": "jeton-1",
+			"exp": time.Now().Add(time.Hour).Unix(),
+		}
+	}
+	app := newAppWithMiddleware(t, NewOPAuthMiddleware(testIssuer, "makesinger-mobile", &privKey.PublicKey))
+	if status, _ := doRequest(t, app, "Bearer "+signTestToken(t, privKey, claims("makesinger-mobile"))); status != 200 {
+		t.Errorf("makesinger-mobile status = %d, want 200", status)
+	}
+	if status, _ := doRequest(t, app, "Bearer "+signTestToken(t, privKey, claims("makesinger-mobil"))); status != 401 { // legacy-names:ignore
+		t.Errorf("makesinger-mobil status = %d, want 401", status) // legacy-names:ignore
 	}
 }

@@ -33,7 +33,7 @@ func previewStore() *fakeStore {
 		"Ab3dEf9h": {
 			Preview: Preview{Title: "Sarki", Owner: ProfileSummary{Username: "ali"}, DurationSec: 180,
 				Waveform: []float64{0.5}, Genre: "pop"},
-			OwnerID: userA, PreviewKey: "sosyal/" + pubX + "/onizleme.mp3",
+			OwnerID: userA, PreviewKey: "social/" + pubX + "/preview.mp3",
 		},
 		"Zz99Zz99": {Preview: Preview{Title: "Onizlemesiz", Waveform: []float64{}}},
 	}
@@ -47,8 +47,8 @@ func TestService_PreviewSignedForOneHour(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Preview: %v", err)
 	}
-	if preview.PreviewURL == nil || *preview.PreviewURL != "https://imzali.example/sosyal/"+pubX+"/onizleme.mp3?sure" {
-		t.Fatalf("onizlemeUrl = %v", preview.PreviewURL)
+	if preview.PreviewURL == nil || *preview.PreviewURL != "https://imzali.example/social/"+pubX+"/preview.mp3?sure" {
+		t.Fatalf("previewUrl = %v", preview.PreviewURL)
 	}
 	if recorder.ttl != time.Hour {
 		t.Fatalf("signature lifetime = %v, want 1 hour", recorder.ttl)
@@ -71,7 +71,7 @@ func TestService_PreviewSignedForOneHour(t *testing.T) {
 func TestService_PreviewWithoutR2(t *testing.T) {
 	s, _ := newTestService(previewStore())
 	preview, err := s.Preview(context.Background(), "Ab3dEf9h")
-	if err != nil || preview.PreviewURL == nil || !strings.HasSuffix(*preview.PreviewURL, "/sosyal/"+pubX+"/onizleme.mp3") {
+	if err != nil || preview.PreviewURL == nil || !strings.HasSuffix(*preview.PreviewURL, "/social/"+pubX+"/preview.mp3") {
 		t.Fatalf("URL without R2 = %+v, %v", preview, err)
 	}
 }

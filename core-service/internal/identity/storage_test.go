@@ -32,7 +32,7 @@ func TestStorage_UnknownClientRejected(t *testing.T) {
 	if _, err := d.GetClientByClientID(ctx, "baska-uygulama"); err == nil {
 		t.Error("an undefined client was accepted")
 	}
-	if _, err := d.GetClientByClientID(ctx, "makesinger-mobil"); err != nil {
+	if _, err := d.GetClientByClientID(ctx, "makesinger-mobile"); err != nil {
 		t.Errorf("a defined client was rejected: %v", err)
 	}
 }
@@ -43,7 +43,7 @@ func TestStorage_ClientSecretAlwaysRejected(t *testing.T) {
 	d := newTestStorage(t)
 	ctx := context.Background()
 	for _, secret := range []string{"", "herhangi"} {
-		if err := d.AuthorizeClientIDSecret(ctx, "makesinger-mobil", secret); err == nil {
+		if err := d.AuthorizeClientIDSecret(ctx, "makesinger-mobile", secret); err == nil {
 			t.Errorf("secret %q was accepted", secret)
 		}
 	}
@@ -78,7 +78,7 @@ func TestStorage_JWTProfileUnsupported(t *testing.T) {
 // misinterprets it.
 func TestStorage_GetRefreshTokenInfoInvalidReturnsInvalidRefresh(t *testing.T) {
 	d := newTestStorage(t)
-	if _, _, err := d.GetRefreshTokenInfo(context.Background(), "makesinger-mobil", "uydurma"); !errors.Is(err, op.ErrInvalidRefreshToken) {
+	if _, _, err := d.GetRefreshTokenInfo(context.Background(), "makesinger-mobile", "uydurma"); !errors.Is(err, op.ErrInvalidRefreshToken) {
 		t.Errorf("error = %v, want op.ErrInvalidRefreshToken", err)
 	}
 }
@@ -92,7 +92,7 @@ func TestStorage_GetRefreshTokenInfoValid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRefresh: %v", err)
 	}
-	userID, tokenID, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobil", token)
+	userID, tokenID, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobile", token)
 	if err != nil {
 		t.Fatalf("GetRefreshTokenInfo: %v", err)
 	}
@@ -125,12 +125,12 @@ func TestStorage_RevokeTokenRefreshRevokesFamily(t *testing.T) {
 		t.Fatalf("RotateRefresh: %v", err)
 	}
 	// As the library really does: learn the ID first.
-	_, tokenID, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobil", second)
+	_, tokenID, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobile", second)
 	if err != nil {
 		t.Fatalf("GetRefreshTokenInfo: %v", err)
 	}
 	// Then call RevokeToken with this ID, NOT WITH THE RAW TOKEN.
-	if oidcErr := d.RevokeToken(ctx, tokenID, "", "makesinger-mobil"); oidcErr != nil {
+	if oidcErr := d.RevokeToken(ctx, tokenID, "", "makesinger-mobile"); oidcErr != nil {
 		t.Fatalf("RevokeToken: %v", oidcErr)
 	}
 	// The targeted token must be dead...
@@ -155,10 +155,10 @@ func TestStorage_RevokeTokenRefreshRevokesFamily(t *testing.T) {
 func TestStorage_RevokeTokenDeletesAccessRecord(t *testing.T) {
 	d := newTestStorage(t)
 	ctx := context.Background()
-	if err := d.tokens.SaveAccess(ctx, "at1", "k1", "makesinger-mobil", []string{"openid"}, time.Now().UTC().Add(15*time.Minute)); err != nil {
+	if err := d.tokens.SaveAccess(ctx, "at1", "k1", "makesinger-mobile", []string{"openid"}, time.Now().UTC().Add(15*time.Minute)); err != nil {
 		t.Fatalf("SaveAccess: %v", err)
 	}
-	if oidcErr := d.RevokeToken(ctx, "at1", "k1", "makesinger-mobil"); oidcErr != nil {
+	if oidcErr := d.RevokeToken(ctx, "at1", "k1", "makesinger-mobile"); oidcErr != nil {
 		t.Fatalf("RevokeToken: %v", oidcErr)
 	}
 	if _, err := d.tokens.GetAccess(ctx, "at1"); !errors.Is(err, ErrTokenNotFound) {
@@ -170,7 +170,7 @@ func TestStorage_RevokeTokenDeletesAccessRecord(t *testing.T) {
 // (neither refresh nor access): RFC 7009 makes revocation idempotent.
 func TestStorage_RevokeTokenUnknownSucceedsSilently(t *testing.T) {
 	d := newTestStorage(t)
-	if oidcErr := d.RevokeToken(context.Background(), "uydurma", "", "makesinger-mobil"); oidcErr != nil {
+	if oidcErr := d.RevokeToken(context.Background(), "uydurma", "", "makesinger-mobile"); oidcErr != nil {
 		t.Errorf("RevokeToken returned an error: %v", oidcErr)
 	}
 }
@@ -179,7 +179,7 @@ func TestStorage_RevokeTokenUnknownSucceedsSilently(t *testing.T) {
 // it must not return an error.
 func TestStorage_SetUserinfoFromScopesEmpty(t *testing.T) {
 	d := newTestStorage(t)
-	if err := d.SetUserinfoFromScopes(context.Background(), nil, "k1", "makesinger-mobil", []string{"profile"}); err != nil {
+	if err := d.SetUserinfoFromScopes(context.Background(), nil, "k1", "makesinger-mobile", []string{"profile"}); err != nil {
 		t.Errorf("SetUserinfoFromScopes returned an error: %v", err)
 	}
 }
@@ -219,9 +219,9 @@ type fakeIDTokenRequest struct {
 }
 
 func (fakeIDTokenRequest) GetAMR() []string       { return []string{"pwd"} }
-func (fakeIDTokenRequest) GetAudience() []string  { return []string{"makesinger-mobil"} }
+func (fakeIDTokenRequest) GetAudience() []string  { return []string{"makesinger-mobile"} }
 func (fakeIDTokenRequest) GetAuthTime() time.Time { return time.Now() }
-func (fakeIDTokenRequest) GetClientID() string    { return "makesinger-mobil" }
+func (fakeIDTokenRequest) GetClientID() string    { return "makesinger-mobile" }
 func (fakeIDTokenRequest) GetScopes() []string    { return []string{oidc.ScopeOpenID, oidc.ScopeProfile} }
 func (s fakeIDTokenRequest) GetSubject() string   { return s.sub }
 
@@ -302,7 +302,7 @@ func TestStorage_GetRefreshTokenInfoOtherClientRejected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRefresh: %v", err)
 	}
-	if _, _, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobil", token); !errors.Is(err, op.ErrInvalidRefreshToken) {
+	if _, _, err := d.GetRefreshTokenInfo(ctx, "makesinger-mobile", token); !errors.Is(err, op.ErrInvalidRefreshToken) {
 		t.Errorf("error = %v, want op.ErrInvalidRefreshToken", err)
 	}
 }
@@ -315,7 +315,7 @@ func TestStorage_CreateAccessAndRefreshTokensStartsFamily(t *testing.T) {
 	ctx := context.Background()
 	req := &AuthRequest{
 		ID:       "istek1",
-		ClientID: "makesinger-mobil",
+		ClientID: "makesinger-mobile",
 		Subject:  "k1",
 		Scopes:   []string{"openid", "offline_access"},
 		AuthTime: time.Now().UTC(),
@@ -335,7 +335,7 @@ func TestStorage_CreateAccessAndRefreshTokensStartsFamily(t *testing.T) {
 	}
 	if record, err := d.tokens.GetRefresh(ctx, refreshToken); err != nil {
 		t.Errorf("could not read the refresh token: %v", err)
-	} else if record.UserID != "k1" || record.ClientID != "makesinger-mobil" {
+	} else if record.UserID != "k1" || record.ClientID != "makesinger-mobile" {
 		t.Errorf("refresh record was filled wrong: %+v", record)
 	}
 }
@@ -352,7 +352,7 @@ func TestStorage_CreateAccessAndRefreshTokensRotates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateRefresh: %v", err)
 	}
-	req := &refreshRequest{userID: "k1", clientID: "makesinger-mobil", scopes: []string{"openid"}}
+	req := &refreshRequest{userID: "k1", clientID: "makesinger-mobile", scopes: []string{"openid"}}
 	accessID, newToken, _, err := d.CreateAccessAndRefreshTokens(ctx, req, old)
 	if err != nil {
 		t.Fatalf("CreateAccessAndRefreshTokens: %v", err)
@@ -472,8 +472,8 @@ func newAdminStorage(t *testing.T, secret string) *Storage {
 func TestStorage_ResolvesBothClients(t *testing.T) {
 	s := newAdminStorage(t, testAdminSecret)
 	ctx := context.Background()
-	m, err := s.GetClientByClientID(ctx, "makesinger-mobil")
-	if err != nil || m.AuthMethod() != oidc.AuthMethodNone || m.GetID() != "makesinger-mobil" {
+	m, err := s.GetClientByClientID(ctx, "makesinger-mobile")
+	if err != nil || m.AuthMethod() != oidc.AuthMethodNone || m.GetID() != "makesinger-mobile" {
 		t.Fatalf("mobile client: %v %v", m, err)
 	}
 	a, err := s.GetClientByClientID(ctx, "admin-web")
@@ -513,10 +513,10 @@ func TestStorage_AdminSecretCheckedConstantTime(t *testing.T) {
 		}
 	}
 	// The mobile client stays secretless: not even the admin secret works.
-	if err := s.AuthorizeClientIDSecret(ctx, "makesinger-mobil", testAdminSecret); err == nil {
+	if err := s.AuthorizeClientIDSecret(ctx, "makesinger-mobile", testAdminSecret); err == nil {
 		t.Error("mobile client authorized with a secret")
 	}
-	if err := s.AuthorizeClientIDSecret(ctx, "makesinger-mobil", ""); err == nil {
+	if err := s.AuthorizeClientIDSecret(ctx, "makesinger-mobile", ""); err == nil {
 		t.Error("mobile client authorized with an empty secret")
 	}
 }

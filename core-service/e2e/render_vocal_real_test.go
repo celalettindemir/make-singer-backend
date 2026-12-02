@@ -19,8 +19,8 @@ func TestRenderVocal_RealSuno(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping real Suno API test in short mode")
 	}
-	if os.Getenv("SUNO_E2E_ONAY") != "1" {
-		t.Skip("paid Suno test skipped; set SUNO_E2E_ONAY=1 to run it")
+	if os.Getenv("SUNO_E2E_CONFIRM") != "1" {
+		t.Skip("paid Suno test skipped; set SUNO_E2E_CONFIRM=1 to run it")
 	}
 
 	app, cleanup := setupRealApp(t)

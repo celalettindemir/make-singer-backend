@@ -13,7 +13,7 @@ func TestPostgresStore_DuplicateReportCreatesNoRow(t *testing.T) {
 	store := NewPostgresStore(pool)
 	ctx := context.Background()
 	owner, reporter := uuid.NewString(), uuid.NewString()
-	pub := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: "hazirlaniyor"})
+	pub := testInsertPublication(t, pool, testPublication{OwnerID: owner, Status: "preparing"})
 	comment := testInsertComment(t, pool, "", pub, owner, nil, time.Now())
 
 	newReport := func(kind, target, reason string) ReportInsert {
@@ -21,8 +21,8 @@ func TestPostgresStore_DuplicateReportCreatesNoRow(t *testing.T) {
 	}
 	for _, s := range []ReportInsert{
 		newReport(TargetPublication, pub, "spam"),
-		newReport(TargetPublication, pub, "telif"), // duplicate: the first record stays
-		newReport(TargetComment, comment, "taciz"),
+		newReport(TargetPublication, pub, "copyright"), // duplicate: the first record stays
+		newReport(TargetComment, comment, "harassment"),
 	} {
 		if err := store.InsertReport(ctx, s); err != nil {
 			t.Fatalf("InsertReport: %v", err)
@@ -30,8 +30,8 @@ func TestPostgresStore_DuplicateReportCreatesNoRow(t *testing.T) {
 	}
 	var n int
 	var reason string
-	if err := pool.QueryRow(ctx, `SELECT count(*), min(neden) FILTER (WHERE hedef_turu = 'yayin')
-		FROM sosyal.sikayet WHERE bildiren_id = $1 AND yayin_id = $2`, reporter, pub).Scan(&n, &reason); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*), min(reason) FILTER (WHERE target_type = 'publication')
+		FROM social.reports WHERE reporter_id = $1 AND publication_id = $2`, reporter, pub).Scan(&n, &reason); err != nil {
 		t.Fatal(err)
 	}
 	if n != 2 || reason != "spam" {
@@ -42,7 +42,7 @@ func TestPostgresStore_DuplicateReportCreatesNoRow(t *testing.T) {
 	if err := store.RemovePublication(ctx, pub); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sosyal.sikayet WHERE bildiren_id = $1`, reporter).Scan(&n); err != nil || n != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM social.reports WHERE reporter_id = $1`, reporter).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("%d reports after cascade, %v", n, err)
 	}
 }

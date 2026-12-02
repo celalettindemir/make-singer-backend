@@ -172,9 +172,9 @@ func TestValidateConfig_AppleMissingFieldsFails(t *testing.T) {
 		name      string
 		federated config.FederationClient
 	}{
-		{"team id missing", config.FederationClient{Name: "apple", ClientID: "tr.makesinger.giris", AppleKeyID: "AB12", AppleKeyP8: "pem-verisi"}},
-		{"key id missing", config.FederationClient{Name: "apple", ClientID: "tr.makesinger.giris", AppleTeamID: "TEAM1", AppleKeyP8: "pem-verisi"}},
-		{"key p8 missing", config.FederationClient{Name: "apple", ClientID: "tr.makesinger.giris", AppleTeamID: "TEAM1", AppleKeyID: "AB12"}},
+		{"team id missing", config.FederationClient{Name: "apple", ClientID: "tr.makesinger.login", AppleKeyID: "AB12", AppleKeyP8: "pem-verisi"}},
+		{"key id missing", config.FederationClient{Name: "apple", ClientID: "tr.makesinger.login", AppleTeamID: "TEAM1", AppleKeyP8: "pem-verisi"}},
+		{"key p8 missing", config.FederationClient{Name: "apple", ClientID: "tr.makesinger.login", AppleTeamID: "TEAM1", AppleKeyID: "AB12"}},
 	}
 	for _, d := range statuses {
 		t.Run(d.name, func(t *testing.T) {
@@ -197,7 +197,7 @@ func TestValidateConfig_AppleCompletePasses(t *testing.T) {
 	p8, _ := generateTestP8(t)
 	cfg := testAuthCfg()
 	cfg.Federation = []config.FederationClient{{
-		Name: "apple", ClientID: "tr.makesinger.giris",
+		Name: "apple", ClientID: "tr.makesinger.login",
 		AppleTeamID: "TEAM1", AppleKeyID: "AB12", AppleKeyP8: p8,
 	}}
 	if err := validateConfig(cfg); err != nil {
@@ -230,7 +230,7 @@ func TestValidateConfig_AppleP8ParsedAtStartup(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			cfg := testAuthCfg()
 			cfg.Federation = []config.FederationClient{{
-				Name: "apple", ClientID: "tr.makesinger.giris",
+				Name: "apple", ClientID: "tr.makesinger.login",
 				AppleTeamID: "TEAM1", AppleKeyID: "AB12", AppleKeyP8: d.p8,
 			}}
 			err := validateConfig(cfg)
@@ -325,7 +325,7 @@ func TestServer_ReadyReflectsListener(t *testing.T) {
 // are absent the test is skipped (see testRedis, testPostgres).
 func TestStart_FailsWhenRateLimiterInvalid(t *testing.T) {
 	rdb := testRedis(t)
-	dsn := os.Getenv("KIMLIK_TEST_DB_URL")
+	dsn := os.Getenv("AUTH_TEST_DB_URL")
 	if dsn == "" {
 		dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
 	}

@@ -40,7 +40,7 @@ func (creditsLedger) History(_ context.Context, _, cursor string, filter credit.
 	if filter == credit.FilterSpend {
 		return credit.Page{}, nil
 	}
-	return credit.Page{Items: []credit.Movement{{ID: 3, Tur: "paket", Amount: 100, CreatedAt: time.Unix(0, 0).UTC()}}}, nil
+	return credit.Page{Items: []credit.Movement{{ID: 3, Kind: "pack", Amount: 100, CreatedAt: time.Unix(0, 0).UTC()}}}, nil
 }
 
 func newCreditsApp(userID string) *fiber.App {

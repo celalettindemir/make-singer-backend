@@ -1,5 +1,5 @@
 // Package jobs holds the durable background-job store: jobs and their event
-// log live in Postgres (schema uretim) with their own migration table.
+// log live in Postgres (schema jobs) with their own migration table.
 package jobs
 
 import (
@@ -18,7 +18,7 @@ var migrationFS embed.FS
 // migrationLockKey is the advisory lock key that lets only one pod in the
 // cluster run the jobs migrations. It differs from the identity, social and credit
 // modules' keys, so the modules never wait for each other.
-const migrationLockKey int64 = 0x75726574696D31 // "uretim1"
+const migrationLockKey int64 = 0x6A6F627331 // "jobs1"
 
 func migrationNames() ([]string, error) {
 	entries, err := migrationFS.ReadDir("migrations")
@@ -62,15 +62,15 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		}
 	}()
 
-	if _, err := conn.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS uretim`); err != nil {
+	if _, err := conn.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS jobs`); err != nil {
 		return fmt.Errorf("could not create the jobs schema: %w", err)
 	}
 	if _, err := conn.Exec(ctx, `
-		CREATE TABLE IF NOT EXISTS uretim.schema_migrations (
+		CREATE TABLE IF NOT EXISTS jobs.schema_migrations (
 			version    text PRIMARY KEY,
 			applied_at timestamptz NOT NULL DEFAULT now()
 		)`); err != nil {
-		return fmt.Errorf("could not create uretim.schema_migrations: %w", err)
+		return fmt.Errorf("could not create jobs.schema_migrations: %w", err)
 	}
 
 	names, err := migrationNames()
@@ -80,7 +80,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	for _, name := range names {
 		var exists bool
 		if err := conn.QueryRow(ctx,
-			`SELECT EXISTS(SELECT 1 FROM uretim.schema_migrations WHERE version = $1)`, name,
+			`SELECT EXISTS(SELECT 1 FROM jobs.schema_migrations WHERE version = $1)`, name,
 		).Scan(&exists); err != nil {
 			return fmt.Errorf("could not check %s: %w", name, err)
 		}
@@ -100,7 +100,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 			return fmt.Errorf("could not apply %s: %w", name, err)
 		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO uretim.schema_migrations (version) VALUES ($1)`, name); err != nil {
+			`INSERT INTO jobs.schema_migrations (version) VALUES ($1)`, name); err != nil {
 			_ = tx.Rollback(ctx)
 			return fmt.Errorf("could not record %s: %w", name, err)
 		}

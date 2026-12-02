@@ -8,11 +8,11 @@ import (
 )
 
 // socialRoot is the root of publication copies. It belongs to a publication,
-// not to a user: ownership lives in the sosyal.yayin row, not in the key. That
+// not to a user: ownership lives in the social.publications row, not in the key. That
 // is why it is NOT in ownedKinds and /api/files/sign does not sign these keys;
 // signed URLs come only from the social endpoints that apply the visibility
 // rule.
-const socialRoot = "sosyal"
+const socialRoot = "social"
 
 // validPublicationID verifies that a publication id can be a single key
 // segment. It cannot contain a dot: it is an identifier, not a file name.
@@ -20,13 +20,13 @@ func validPublicationID(pubID string) bool {
 	return segmentPattern.MatchString(pubID) && !strings.Contains(pubID, ".")
 }
 
-// SocialKey builds the "sosyal/<pubId>/<parts...>" key. Every part goes
+// SocialKey builds the "social/<pubId>/<parts...>" key. Every part goes
 // through the same segment rule as UserKey; a part carrying "/" or ".." is
 // rejected. Layout:
 //
-//	sosyal/{pubId}/master.{ext}
-//	sosyal/{pubId}/onizleme.mp3
-//	sosyal/{pubId}/stems/{stemId}.{ext}
+//	social/{pubId}/master.{ext}
+//	social/{pubId}/preview.mp3
+//	social/{pubId}/stems/{stemId}.{ext}
 func SocialKey(pubID string, parts ...string) (string, error) {
 	if !validPublicationID(pubID) {
 		return "", ErrInvalidSegment
@@ -42,7 +42,7 @@ func SocialKey(pubID string, parts ...string) (string, error) {
 	return socialRoot + "/" + pubID + "/" + strings.Join(parts, "/"), nil
 }
 
-// SocialPrefix is the "sosyal/<pubId>/" prefix covering all files of a
+// SocialPrefix is the "social/<pubId>/" prefix covering all files of a
 // publication. It satisfies DeletePrefix's three-segment rule.
 func SocialPrefix(pubID string) (string, error) {
 	if !validPublicationID(pubID) {

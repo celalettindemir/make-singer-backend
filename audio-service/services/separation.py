@@ -36,17 +36,17 @@ class SeparationUnreadable(Exception):
     """The file could not be decoded as audio, or it is empty."""
 
 
-def _demucs_uygula(model, girdi: np.ndarray, **kwargs) -> np.ndarray:
+def _demucs_apply(model, input: np.ndarray, **kwargs) -> np.ndarray:
     """Runs demucs apply_model on a (1, C, N) numpy array, returns (1, S, C, N)."""
     import torch
     from demucs.apply import apply_model
 
     with torch.no_grad():
-        cikti = apply_model(model, torch.from_numpy(girdi), **kwargs)
-    return cikti.cpu().numpy()
+        output = apply_model(model, torch.from_numpy(input), **kwargs)
+    return output.cpu().numpy()
 
 
-def demucs_yukle():
+def load_demucs():
     """Loads htdemucs once; torch thread count comes from TORCH_THREADS."""
     import torch
     from demucs.pretrained import get_model
@@ -57,22 +57,22 @@ def demucs_yukle():
     return model
 
 
-def ayir(
-    dalga: np.ndarray, model, uygula: Callable[..., Any] | None = None
+def separate_waveform(
+    waveform: np.ndarray, model, apply_fn: Callable[..., Any] | None = None
 ) -> dict[str, np.ndarray]:
     """Separates a (C, N) float32 waveform into stems named by instrument."""
-    dalga = np.asarray(dalga, dtype=np.float32)
-    if dalga.shape[0] == 1:
-        dalga = np.repeat(dalga, 2, axis=0)
-    ref = dalga.mean(0)
-    ort, std = float(ref.mean()), float(ref.std())
+    waveform = np.asarray(waveform, dtype=np.float32)
+    if waveform.shape[0] == 1:
+        waveform = np.repeat(waveform, 2, axis=0)
+    ref = waveform.mean(0)
+    mean, std = float(ref.mean()), float(ref.std())
     if std < 1e-8:
         std = 1.0
-    normal = ((dalga - ort) / std).astype(np.float32)
+    normal = ((waveform - mean) / std).astype(np.float32)
 
-    if uygula is None:
-        uygula = _demucs_uygula
-    cikti = uygula(
+    if apply_fn is None:
+        apply_fn = _demucs_apply
+    output = apply_fn(
         model,
         normal[None],
         device="cpu",
@@ -82,87 +82,87 @@ def ayir(
         progress=False,
     )[0]
     # In place: two stem-sized temporaries less on a long track.
-    cikti *= std
-    cikti += ort
-    sonuc = {
-        STEM_MAP[ad]: np.asarray(cikti[i], dtype=np.float32)
-        for i, ad in enumerate(model.sources)
+    output *= std
+    output += mean
+    result = {
+        STEM_MAP[name]: np.asarray(output[i], dtype=np.float32)
+        for i, name in enumerate(model.sources)
     }
-    return {ad: sonuc[ad] for ad in STEM_ORDER}
+    return {name: result[name] for name in STEM_ORDER}
 
 
-def _coz(yol: str) -> np.ndarray:
+def _decode(path: str) -> np.ndarray:
     """Decodes any audio file to (2, N) float32 at 44.1 kHz."""
     try:
-        ses = AudioSegment.from_file(yol)
+        audio = AudioSegment.from_file(path)
     except (CouldntDecodeError, IndexError) as e:
         raise SeparationUnreadable(str(e)) from e
-    ses = ses.set_frame_rate(SAMPLE_RATE).set_channels(2).set_sample_width(2)
-    if len(ses) <= 0:
+    audio = audio.set_frame_rate(SAMPLE_RATE).set_channels(2).set_sample_width(2)
+    if len(audio) <= 0:
         raise SeparationUnreadable("empty audio")
-    ornekler = np.array(ses.get_array_of_samples(), dtype=np.float32) / 32768.0
-    return ornekler.reshape(-1, 2).T.copy()
+    samples = np.array(audio.get_array_of_samples(), dtype=np.float32) / 32768.0
+    return samples.reshape(-1, 2).T.copy()
 
 
-def _mp3_yaz(dalga: np.ndarray, mp3_yolu: str) -> None:
+def _write_mp3(waveform: np.ndarray, mp3_path: str) -> None:
     """Writes a temporary wav, then encodes it to 256k stereo mp3 with ffmpeg."""
-    wav_yolu = mp3_yolu + ".wav"
-    wavfile.write(wav_yolu, SAMPLE_RATE, np.clip(dalga.T, -1.0, 1.0))
+    wav_path = mp3_path + ".wav"
+    wavfile.write(wav_path, SAMPLE_RATE, np.clip(waveform.T, -1.0, 1.0))
     subprocess.run(
         [
-            "ffmpeg", "-y", "-loglevel", "error", "-i", wav_yolu,
-            "-ar", str(SAMPLE_RATE), "-ac", "2", "-b:a", MP3_BITRATE, mp3_yolu,
+            "ffmpeg", "-y", "-loglevel", "error", "-i", wav_path,
+            "-ar", str(SAMPLE_RATE), "-ac", "2", "-b:a", MP3_BITRATE, mp3_path,
         ],
         check=True,
     )  # fmt: skip
-    os.remove(wav_yolu)
+    os.remove(wav_path)
 
 
 class SeparationService:
     def __init__(
         self,
         storage: StorageService | None,
-        model_yukle: Callable[[], Any] | None = None,
+        load_model: Callable[[], Any] | None = None,
         threads: int = 2,
-        uygula: Callable[..., Any] | None = None,
+        apply_fn: Callable[..., Any] | None = None,
     ):
         self.storage = storage
-        self._model_yukle = model_yukle or demucs_yukle
+        self._load_model = load_model or load_demucs
         self.threads = threads
-        self._uygula = uygula
+        self._apply_fn = apply_fn
         self._model = None
-        self._model_kilit = threading.Lock()
+        self._model_lock = threading.Lock()
         # One job at a time: demucs is CPU bound and memory hungry.
-        self._sira = asyncio.Semaphore(1)
+        self._order = asyncio.Semaphore(1)
 
     def load(self):
         """Loads the model once (thread safe); later calls return it."""
-        with self._model_kilit:
+        with self._model_lock:
             if self._model is None:
-                self._model = self._model_yukle()
+                self._model = self._load_model()
             return self._model
 
     async def separate(self, input_key: str, output_prefix: str) -> dict:
         if not self.storage:
             raise RuntimeError("Storage service not configured")
-        async with self._sira:
+        async with self._order:
             return await asyncio.to_thread(self._separate, input_key, output_prefix)
 
     def _separate(self, input_key: str, output_prefix: str) -> dict:
         model = self.load()
-        uzanti = os.path.splitext(input_key)[1] or ".wav"
+        ext = os.path.splitext(input_key)[1] or ".wav"
         with tempfile.TemporaryDirectory() as tmpdir:
-            giris = os.path.join(tmpdir, "giris" + uzanti)
-            self.storage.download_key_to_file(input_key, giris)
-            dalga = _coz(giris)
-            sure_ms = round(dalga.shape[1] * 1000 / SAMPLE_RATE)
-            stemler = ayir(dalga, model, self._uygula)
-            sonuc = []
-            for ad in STEM_ORDER:
-                mp3 = os.path.join(tmpdir, ad + ".mp3")
-                _mp3_yaz(stemler[ad], mp3)
-                anahtar = f"{output_prefix}{ad}.mp3"
-                self.storage.upload_file(anahtar, mp3, "audio/mpeg")
-                sonuc.append({"instrument": ad, "key": anahtar})
+            input = os.path.join(tmpdir, "input" + ext)
+            self.storage.download_key_to_file(input_key, input)
+            waveform = _decode(input)
+            sure_ms = round(waveform.shape[1] * 1000 / SAMPLE_RATE)
+            stems = separate_waveform(waveform, model, self._apply_fn)
+            result = []
+            for name in STEM_ORDER:
+                mp3 = os.path.join(tmpdir, name + ".mp3")
+                _write_mp3(stems[name], mp3)
+                key = f"{output_prefix}{name}.mp3"
+                self.storage.upload_file(key, mp3, "audio/mpeg")
+                result.append({"instrument": name, "key": key})
         logger.info("separated %s: duration_ms=%d", input_key, sure_ms)
-        return {"duration_ms": sure_ms, "stems": sonuc}
+        return {"duration_ms": sure_ms, "stems": result}

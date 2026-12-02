@@ -17,7 +17,7 @@ import (
 
 // TaskTypeAccountCleanup is the task that cleans the deleted account's R2
 // prefixes one more time, after a delay.
-const TaskTypeAccountCleanup = "hesap:temizle"
+const TaskTypeAccountCleanup = "account:cleanup"
 
 // ErrAccountNotFound: the account to delete was not found (or the id is invalid).
 var ErrAccountNotFound = errors.New("account not found")
@@ -121,7 +121,7 @@ func (s *AccountService) Delete(ctx context.Context, userID string) error {
 		return nil
 	}
 	if _, err := s.queue.Enqueue(asynq.NewTask(TaskTypeAccountCleanup, payload),
-		asynq.Queue("bakim"),
+		asynq.Queue("maintenance"),
 		asynq.ProcessIn(delayedCleanupDelay),
 		asynq.MaxRetry(10),
 	); err != nil {

@@ -1,6 +1,6 @@
 // Package social holds the data layer and business rules of Discover
 // (publications, profiles, likes, feeds). It runs in its own Postgres schema
-// (sosyal) and its own migration table; it does not share the identity
+// (social) and its own migration table; it does not share the identity
 // module's pool.
 package social
 
@@ -21,7 +21,7 @@ var migrationFS embed.FS
 // cluster run the social migrations. It differs from the identity module's
 // key (0x6B696D6C696B31, "kimlik1"), so the two modules never wait for each
 // other.
-const migrationLockKey int64 = 0x736F7379616C31 // "sosyal1"
+const migrationLockKey int64 = 0x736F6369616C31 // "social1"
 
 func migrationNames() ([]string, error) {
 	entries, err := migrationFS.ReadDir("migrations")
@@ -65,15 +65,15 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		}
 	}()
 
-	if _, err := conn.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS sosyal`); err != nil {
+	if _, err := conn.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS social`); err != nil {
 		return fmt.Errorf("could not create the social schema: %w", err)
 	}
 	if _, err := conn.Exec(ctx, `
-		CREATE TABLE IF NOT EXISTS sosyal.schema_migrations (
+		CREATE TABLE IF NOT EXISTS social.schema_migrations (
 			version    text PRIMARY KEY,
 			applied_at timestamptz NOT NULL DEFAULT now()
 		)`); err != nil {
-		return fmt.Errorf("could not create sosyal.schema_migrations: %w", err)
+		return fmt.Errorf("could not create social.schema_migrations: %w", err)
 	}
 
 	usernames, err := migrationNames()
@@ -83,7 +83,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	for _, name := range usernames {
 		var exists bool
 		if err := conn.QueryRow(ctx,
-			`SELECT EXISTS(SELECT 1 FROM sosyal.schema_migrations WHERE version = $1)`, name,
+			`SELECT EXISTS(SELECT 1 FROM social.schema_migrations WHERE version = $1)`, name,
 		).Scan(&exists); err != nil {
 			return fmt.Errorf("could not check %s: %w", name, err)
 		}
@@ -103,7 +103,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 			return fmt.Errorf("could not apply %s: %w", name, err)
 		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO sosyal.schema_migrations (version) VALUES ($1)`, name); err != nil {
+			`INSERT INTO social.schema_migrations (version) VALUES ($1)`, name); err != nil {
 			_ = tx.Rollback(ctx)
 			return fmt.Errorf("could not record %s: %w", name, err)
 		}

@@ -12,7 +12,7 @@ import (
 func testAuthCfg() *config.AuthConfig {
 	return &config.AuthConfig{
 		Issuer:   "https://makesinger-auth.ornek.dev",
-		ClientID: "makesinger-mobil",
+		ClientID: "makesinger-mobile",
 		RedirectURIs: []string{
 			"com.makesinger.app:/oauth2redirect",
 			"https://makesinger.ornek.dev/oauth2redirect",
@@ -41,7 +41,7 @@ func TestMobileClient_PublicAndNative(t *testing.T) {
 	if c.ApplicationType() != op.ApplicationTypeNative {
 		t.Errorf("ApplicationType = %v, want native", c.ApplicationType())
 	}
-	if c.GetID() != "makesinger-mobil" {
+	if c.GetID() != "makesinger-mobile" {
 		t.Errorf("GetID = %q", c.GetID())
 	}
 }

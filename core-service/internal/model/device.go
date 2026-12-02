@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// Device is one push-capable install of a user (uretim.cihazlar).
+// Device is one push-capable install of a user (jobs.devices).
 type Device struct {
 	Token      string
 	Platform   string // ios | android

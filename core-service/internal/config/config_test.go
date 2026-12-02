@@ -346,7 +346,7 @@ func TestLoad_SunoModelFromEnv(t *testing.T) {
 }
 
 func TestLoad_SocialPublicationLimit(t *testing.T) {
-	os.Unsetenv("RATELIMIT_SOSYAL_YAYIN_PER_HOUR")
+	os.Unsetenv("RATELIMIT_SOCIAL_PUBLISH_PER_HOUR")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
@@ -355,7 +355,7 @@ func TestLoad_SocialPublicationLimit(t *testing.T) {
 		t.Errorf("default SocialPublicationPerHour = %d, want 30", cfg.RateLimit.SocialPublicationPerHour)
 	}
 
-	t.Setenv("RATELIMIT_SOSYAL_YAYIN_PER_HOUR", "7")
+	t.Setenv("RATELIMIT_SOCIAL_PUBLISH_PER_HOUR", "7")
 	cfg, err = Load()
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
@@ -367,9 +367,9 @@ func TestLoad_SocialPublicationLimit(t *testing.T) {
 
 func TestLoad_SocialLimitsDefault(t *testing.T) {
 	for _, name := range []string{
-		"RATELIMIT_SOSYAL_YORUM_PER_MIN", "RATELIMIT_SOSYAL_COVER_PER_HOUR",
+		"RATELIMIT_SOCIAL_COMMENT_PER_MIN", "RATELIMIT_SOCIAL_COVER_PER_HOUR",
 		"RATELIMIT_PUBLIC_PER_MIN", "RATELIMIT_PUBLIC_WEB_PER_MIN", "RATELIMIT_PUBLIC_WEB_VISITOR_PER_MIN",
-		"SOSYAL_WEB_ANAHTARI", "SOSYAL_WEB_ANAHTARI_FILE",
+		"SOCIAL_WEB_KEY", "SOCIAL_WEB_KEY_FILE",
 	} {
 		os.Unsetenv(name)
 	}
@@ -391,12 +391,12 @@ func TestLoad_SocialLimitsDefault(t *testing.T) {
 }
 
 func TestLoad_SocialLimitsFromEnv(t *testing.T) {
-	t.Setenv("RATELIMIT_SOSYAL_YORUM_PER_MIN", "3")
-	t.Setenv("RATELIMIT_SOSYAL_COVER_PER_HOUR", "4")
+	t.Setenv("RATELIMIT_SOCIAL_COMMENT_PER_MIN", "3")
+	t.Setenv("RATELIMIT_SOCIAL_COVER_PER_HOUR", "4")
 	t.Setenv("RATELIMIT_PUBLIC_PER_MIN", "5")
 	t.Setenv("RATELIMIT_PUBLIC_WEB_PER_MIN", "6")
 	t.Setenv("RATELIMIT_PUBLIC_WEB_VISITOR_PER_MIN", "7")
-	t.Setenv("SOSYAL_WEB_ANAHTARI", "dogrudan-deger")
+	t.Setenv("SOCIAL_WEB_KEY", "dogrudan-deger")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
@@ -410,14 +410,14 @@ func TestLoad_SocialLimitsFromEnv(t *testing.T) {
 	}
 }
 
-// Docker secret path: SOSYAL_WEB_ANAHTARI is empty, _FILE is set.
+// Docker secret path: SOCIAL_WEB_KEY is empty, _FILE is set.
 func TestLoad_WebKeyFromFile(t *testing.T) {
 	secretFile := t.TempDir() + "/web_anahtari"
 	if err := os.WriteFile(secretFile, []byte("  dosyadaki-sir\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("SOSYAL_WEB_ANAHTARI", "")
-	t.Setenv("SOSYAL_WEB_ANAHTARI_FILE", secretFile)
+	t.Setenv("SOCIAL_WEB_KEY", "")
+	t.Setenv("SOCIAL_WEB_KEY_FILE", secretFile)
 	// readSecret writes the value to the environment; t.Setenv's cleanup undoes it.
 	cfg, err := Load()
 	if err != nil {

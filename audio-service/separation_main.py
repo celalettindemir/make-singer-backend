@@ -1,7 +1,7 @@
 """
 Separation Microservice for Make-Singer (bring-your-own-track import).
 
-POST /ayir splits an uploaded track into vocal/drums/bass/rest with Demucs
+POST /separate splits an uploaded track into vocal/drums/bass/rest with Demucs
 htdemucs on CPU. Built as its own image (Dockerfile.separation); the code lives
 next to audio-service to share services/storage.py.
 """
@@ -64,10 +64,10 @@ async def lifespan(app: FastAPI):
         private_bucket=R2_PRIVATE_BUCKET,
         public_url=R2_PUBLIC_URL,
     )
-    servis = SeparationService(storage, threads=int(os.getenv("TORCH_THREADS", "2")))
+    service = SeparationService(storage, threads=int(os.getenv("TORCH_THREADS", "2")))
     logger.info("Loading htdemucs model")
-    await asyncio.to_thread(servis.load)
-    separation_service = servis
+    await asyncio.to_thread(service.load)
+    separation_service = service
     logger.info("Separation service ready")
     yield
     separation_service = None
@@ -81,8 +81,8 @@ async def health_check():
     return {"status": "healthy", "model_loaded": separation_service is not None}
 
 
-@app.post("/ayir", response_model=SeparateResponse)
-async def ayir_endpoint(request: SeparateRequest):
+@app.post("/separate", response_model=SeparateResponse)
+async def separate_endpoint(request: SeparateRequest):
     """Downloads input_key, separates it, writes <output_prefix>{stem}.mp3."""
     if separation_service is None:
         raise HTTPException(status_code=503, detail="Model not loaded")

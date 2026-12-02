@@ -22,7 +22,7 @@ func newTestSeparator(t *testing.T, h http.HandlerFunc) *SeparationClient {
 func TestSeparationClient_PostsAyir(t *testing.T) {
 	var body map[string]any
 	c := newTestSeparator(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/ayir" {
+		if r.Method != http.MethodPost || r.URL.Path != "/separate" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)

@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// ReportStore covers the operations on sosyal.sikayet (spec §4.7).
+// ReportStore covers the operations on social.reports (spec §4.7).
 type ReportStore interface {
 	// InsertReport writes the report. A repeat by the same reporter on the
 	// same target creates no new row and is not an error.
@@ -14,9 +14,9 @@ type ReportStore interface {
 
 func (s *PostgresStore) InsertReport(ctx context.Context, report ReportInsert) error {
 	if _, err := s.pool.Exec(ctx, `
-		INSERT INTO sosyal.sikayet (id, bildiren_id, hedef_turu, hedef_id, yayin_id, neden, aciklama)
+		INSERT INTO social.reports (id, reporter_id, target_type, target_id, publication_id, reason, description)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (bildiren_id, hedef_turu, hedef_id) WHERE durum = 'acik' DO NOTHING`,
+		ON CONFLICT (reporter_id, target_type, target_id) WHERE status = 'open' DO NOTHING`,
 		report.ID, report.ReporterID, report.TargetType, report.TargetID, nilIfEmpty(report.PublicationID), report.Reason, report.Description); err != nil {
 		return fmt.Errorf("could not add the report: %w", err)
 	}

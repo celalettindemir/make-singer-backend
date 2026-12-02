@@ -73,7 +73,7 @@ jobs:
       # The PORT 55432 and the password are DELIBERATELY the same as the
       # default DSN in the tests:
       # "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres".
-      # The KIMLIK_TEST_DB_URL environment variable is DELIBERATELY NOT SET --
+      # The AUTH_TEST_DB_URL environment variable is DELIBERATELY NOT SET --
       # adding an env variable means a misspelled variable makes the test
       # SILENTLY skip, and exactly that class of bug (a silent SKIP) hid a
       # real security bug in Phase 1. The SAME DSN locally and in CI rules out

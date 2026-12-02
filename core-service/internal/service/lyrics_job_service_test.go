@@ -143,7 +143,7 @@ func TestLyricsJob_StartChargesGenerateOnce(t *testing.T) {
 	if len(res.Sections) != 2 || res.Sections[0].Status != model.LyricsSectionPending {
 		t.Errorf("result = %+v", res)
 	}
-	if _, err := e.inspector.GetTaskInfo("soz", resp.JobID+":0"); err != nil {
+	if _, err := e.inspector.GetTaskInfo("lyrics", resp.JobID+":0"); err != nil {
 		t.Errorf("task %s:0 not enqueued: %v", resp.JobID, err)
 	}
 }
@@ -329,7 +329,7 @@ func TestLyricsJob_RetryOnlyFailedSectionsWithin24h(t *testing.T) {
 	if res.Sections[0].Status != "done" || res.Sections[1].Status != "pending" || res.Sections[2].Status != "pending" {
 		t.Errorf("sections = %+v", res.Sections)
 	}
-	if _, err := e.inspector.GetTaskInfo("soz", id+":1"); err != nil {
+	if _, err := e.inspector.GetTaskInfo("lyrics", id+":1"); err != nil {
 		t.Errorf("task %s:1 not enqueued: %v", id, err)
 	}
 
@@ -415,7 +415,7 @@ type uniqueRepo struct {
 
 func (u *uniqueRepo) UpdateWith(ctx context.Context, id string, fn func(*model.Job, jobs.Emitter) error) error {
 	if u.fail {
-		return &pgconn.PgError{Code: "23505", ConstraintName: "isler_sozler_aktif"}
+		return &pgconn.PgError{Code: "23505", ConstraintName: "jobs_active_lyrics"}
 	}
 	return u.Repo.UpdateWith(ctx, id, fn)
 }

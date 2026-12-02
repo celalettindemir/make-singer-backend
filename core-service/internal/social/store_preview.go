@@ -21,8 +21,8 @@ type PreviewStore interface {
 // here.
 // Removed publications and suspended owners are not previewable; blocks do
 // not apply because the preview is unauthenticated.
-var previewCondition = `y.silinme IS NULL AND y.kaldirilma IS NULL AND y.durum = 'yayinda' AND y.gorunurluk IN ('herkes', 'link')
-	AND NOT ` + suspendedExists("y.sahip_id")
+var previewCondition = `y.deleted_at IS NULL AND y.removed_at IS NULL AND y.status = 'published' AND y.visibility IN ('public', 'link')
+	AND NOT ` + suspendedExists("y.owner_id")
 
 func (s *PostgresStore) GetPreview(ctx context.Context, slug string) (*PreviewRecord, error) {
 	var (
@@ -31,9 +31,9 @@ func (s *PostgresStore) GetPreview(ctx context.Context, slug string) (*PreviewRe
 		previewKey *string
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT y.baslik, y.sahip_id::text, p.kullanici_adi, p.gorunen_ad, y.sure_sn, y.dalga_formu,
-		       y.onizleme_anahtari, y.tur
-		  FROM sosyal.yayin y JOIN sosyal.profil p ON p.kullanici_id = y.sahip_id
+		SELECT y.title, y.owner_id::text, p.username, p.display_name, y.duration_sec, y.waveform,
+		       y.preview_key, y.genre
+		  FROM social.publications y JOIN social.profiles p ON p.user_id = y.owner_id
 		 WHERE y.slug = $1 AND `+previewCondition, slug,
 	).Scan(&record.Title, &record.OwnerID, &record.Owner.Username, &record.Owner.DisplayName, &record.DurationSec, &waveform, &previewKey, &record.Genre)
 	if errors.Is(err, pgx.ErrNoRows) {

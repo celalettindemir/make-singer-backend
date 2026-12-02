@@ -248,7 +248,7 @@ func TestScheduler_RegistersExpiry(t *testing.T) {
 	if e.spec != "@every 30m0s" || e.task.Type() != credit.TaskTypeExpire {
 		t.Fatalf("entry = %q %q", e.spec, e.task.Type())
 	}
-	if credit.TaskTypeExpire != "kredi:sure" {
+	if credit.TaskTypeExpire != "credit:expiry" {
 		t.Fatalf("task type = %q", credit.TaskTypeExpire)
 	}
 }
@@ -344,7 +344,7 @@ func TestScheduleEntries_IncludesJobsSweep(t *testing.T) {
 				unique = o.Value().(time.Duration)
 			}
 		}
-		if queue != "bakim" || unique != iv-iv/10 {
+		if queue != "maintenance" || unique != iv-iv/10 {
 			t.Errorf("%s queue %q unique %v", e.task.Type(), queue, unique)
 		}
 	}
@@ -358,7 +358,7 @@ func TestScheduleEntries_IncludesJobsSweep(t *testing.T) {
 }
 
 func TestAsynqQueues_Weights(t *testing.T) {
-	want := map[string]int{"render": 6, "master": 4, "kredi": 3, "sosyal": 2, "bakim": 1, "soz": 8, "bildirim": 5}
+	want := map[string]int{"render": 6, "master": 4, "credit": 3, "social": 2, "maintenance": 1, "lyrics": 8, "push": 5}
 	got := asynqQueues()
 	if len(got) != len(want) {
 		t.Fatalf("queues = %v", got)
@@ -378,7 +378,7 @@ func TestScheduler_RegistersImportStaleSweep(t *testing.T) {
 		t.Fatalf("entries = %d, want 1", len(entries))
 	}
 	e := entries[0]
-	if e.spec != "@every 15m0s" || e.task.Type() != "ice-aktar:bayat-tara" {
+	if e.spec != "@every 15m0s" || e.task.Type() != "import:sweep-stale" {
 		t.Fatalf("entry = %q %q", e.spec, e.task.Type())
 	}
 	var queue string
@@ -391,7 +391,7 @@ func TestScheduler_RegistersImportStaleSweep(t *testing.T) {
 			maxRetry = o.Value().(int)
 		}
 	}
-	if queue != "bakim" || maxRetry != 0 {
+	if queue != "maintenance" || maxRetry != 0 {
 		t.Fatalf("queue %q maxRetry %d", queue, maxRetry)
 	}
 }
@@ -404,7 +404,7 @@ func TestScheduleEntries_IncludesModerationSweep(t *testing.T) {
 		t.Fatalf("entries = %d, want 1", len(entries))
 	}
 	e := entries[0]
-	if e.spec != "@every 1h0m0s" || e.task.Type() != "sosyal:moderasyon-tara" {
+	if e.spec != "@every 1h0m0s" || e.task.Type() != "social:sweep-moderation" {
 		t.Fatalf("entry = %q %q", e.spec, e.task.Type())
 	}
 	var queue string
@@ -413,7 +413,7 @@ func TestScheduleEntries_IncludesModerationSweep(t *testing.T) {
 			queue = o.Value().(string)
 		}
 	}
-	if queue != "bakim" {
+	if queue != "maintenance" {
 		t.Fatalf("queue = %q", queue)
 	}
 	cfg.Social.ModerationSweepInterval = 0

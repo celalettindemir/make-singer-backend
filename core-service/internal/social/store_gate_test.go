@@ -21,12 +21,12 @@ func testExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 
 func testBlock(t *testing.T, pool *pgxpool.Pool, blocker, blocked string) {
 	t.Helper()
-	testExec(t, pool, `INSERT INTO sosyal.engel (engelleyen_id, engellenen_id) VALUES ($1, $2)`, blocker, blocked)
+	testExec(t, pool, `INSERT INTO social.blocks (blocker_id, blocked_id) VALUES ($1, $2)`, blocker, blocked)
 }
 
 func testUnblockAll(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	testExec(t, pool, `DELETE FROM sosyal.engel`)
+	testExec(t, pool, `DELETE FROM social.blocks`)
 }
 
 func summaryIDs(items []PublicationSummary) map[string]bool {
@@ -38,7 +38,7 @@ func summaryIDs(items []PublicationSummary) map[string]bool {
 }
 
 func TestCanSee_BlockSuspendRemove(t *testing.T) {
-	base := VisibilityInput{OwnerID: "o", ViewerID: "v", Visibility: VisibilityEveryone, Status: StatusPublished}
+	base := VisibilityInput{OwnerID: "o", ViewerID: "v", Visibility: VisibilityPublic, Status: StatusPublished}
 	with := func(f func(*VisibilityInput)) VisibilityInput { in := base; f(&in); return in }
 	cases := []struct {
 		name   string
@@ -79,8 +79,8 @@ func TestRelationGate_AllReadPathsBothDirections(t *testing.T) {
 	coverA := testInsertPublication(t, pool, testPublication{OwnerID: a, SourceID: pubC})
 	pubB := testInsertPublication(t, pool, testPublication{OwnerID: b, Title: "B song"})
 	coverB := testInsertPublication(t, pool, testPublication{OwnerID: b, SourceID: pubC})
-	testExec(t, pool, `UPDATE sosyal.yayin SET altyapi_acik = true WHERE id = ANY($1)`, []string{pubA, pubB})
-	testExec(t, pool, `INSERT INTO sosyal.yorum (id, yayin_id, yazar_id, metin) VALUES (gen_random_uuid(), $1, $2, 'hi')`, pubC, a)
+	testExec(t, pool, `UPDATE social.publications SET backing_enabled = true WHERE id = ANY($1)`, []string{pubA, pubB})
+	testExec(t, pool, `INSERT INTO social.comments (id, publication_id, author_id, text) VALUES (gen_random_uuid(), $1, $2, 'hi')`, pubC, a)
 	testInsertFollow(t, pool, b, a)
 	testInsertFollow(t, pool, a, b)
 
@@ -112,7 +112,7 @@ func TestRelationGate_AllReadPathsBothDirections(t *testing.T) {
 		}
 		// Suggestions already skips followees, so drop the follows first or
 		// this check proves nothing; restore them for the next scenario.
-		testExec(t, pool, `DELETE FROM sosyal.takip`)
+		testExec(t, pool, `DELETE FROM social.follows`)
 		suggestions, err := store.Suggestions(ctx, viewer, 10)
 		testInsertFollow(t, pool, b, a)
 		testInsertFollow(t, pool, a, b)
@@ -187,7 +187,7 @@ func TestRelationGate_AllReadPathsBothDirections(t *testing.T) {
 		if err != nil || !summaryIDs(news)[pubA] {
 			t.Fatalf("without a block B must see A's publication: %v", err)
 		}
-		testExec(t, pool, `DELETE FROM sosyal.takip`)
+		testExec(t, pool, `DELETE FROM social.follows`)
 		sug, err := store.Suggestions(ctx, b, 10)
 		if err != nil {
 			t.Fatal(err)
@@ -210,7 +210,7 @@ func TestRelationGate_SuspendedOwnerHiddenFromOthers(t *testing.T) {
 	testInsertProfile(t, store, a, "alice")
 	testInsertProfile(t, store, b, "bob")
 	pubA := testInsertPublication(t, pool, testPublication{OwnerID: a})
-	testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, a)
+	testExec(t, pool, `INSERT INTO social.suspensions (user_id) VALUES ($1)`, a)
 
 	if news, _ := store.FeedNew(ctx, b, nil, 50); summaryIDs(news)[pubA] {
 		t.Error("suspended owner's publication in FeedNew for others")
@@ -232,7 +232,7 @@ func TestSummary_RemovedFlagOnlyInOwnerList(t *testing.T) {
 	testInsertProfile(t, store, b, "bob")
 	pubA := testInsertPublication(t, pool, testPublication{OwnerID: a})
 	other := testInsertPublication(t, pool, testPublication{OwnerID: a})
-	testExec(t, pool, `UPDATE sosyal.yayin SET kaldirilma = now() WHERE id = $1`, pubA)
+	testExec(t, pool, `UPDATE social.publications SET removed_at = now() WHERE id = $1`, pubA)
 
 	own, err := store.ListProfilePublications(ctx, a, a, false, nil, 50)
 	if err != nil {
@@ -262,8 +262,8 @@ func TestSummary_RemovedFlagOnlyInOwnerList(t *testing.T) {
 	}
 	for _, item := range others {
 		raw, _ := json.Marshal(item)
-		if strings.Contains(string(raw), `"kaldirildi"`) {
-			t.Errorf("B's JSON has the kaldirildi key: %s", raw)
+		if strings.Contains(string(raw), `"removed"`) {
+			t.Errorf("B's JSON has the removed key: %s", raw)
 		}
 	}
 	feed, err := store.FeedNew(ctx, a, nil, 50)
@@ -284,7 +284,7 @@ func TestPublication_RemovedIs404ForOwner(t *testing.T) {
 	a := uuid.NewString()
 	testInsertProfile(t, store, a, "alice")
 	pubA := testInsertPublication(t, pool, testPublication{OwnerID: a})
-	testExec(t, pool, `UPDATE sosyal.yayin SET kaldirilma = now() WHERE id = $1`, pubA)
+	testExec(t, pool, `UPDATE social.publications SET removed_at = now() WHERE id = $1`, pubA)
 
 	if _, err := svc.Publication(ctx, a, pubA); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Publication: %v", err)
@@ -347,12 +347,12 @@ func TestSummary_RemovedOrSuspendedSourceShowsAsDeleted(t *testing.T) {
 	if src := source(); src.Deleted || src.Title != "Secret title" || src.OwnerUsername != "alice" {
 		t.Fatalf("control: %+v", src)
 	}
-	testExec(t, pool, `UPDATE sosyal.yayin SET kaldirilma = now() WHERE id = $1`, pubA)
+	testExec(t, pool, `UPDATE social.publications SET removed_at = now() WHERE id = $1`, pubA)
 	if src := source(); !src.Deleted || src.Title != "" || src.OwnerUsername != "" {
 		t.Errorf("removed source: %+v", src)
 	}
-	testExec(t, pool, `UPDATE sosyal.yayin SET kaldirilma = NULL WHERE id = $1`, pubA)
-	testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, a)
+	testExec(t, pool, `UPDATE social.publications SET removed_at = NULL WHERE id = $1`, pubA)
+	testExec(t, pool, `INSERT INTO social.suspensions (user_id) VALUES ($1)`, a)
 	if src := source(); !src.Deleted || src.Title != "" || src.OwnerUsername != "" {
 		t.Errorf("suspended owner's source: %+v", src)
 	}
@@ -374,12 +374,12 @@ func TestPreview_RemovedOrSuspendedIsNotFound(t *testing.T) {
 	if _, err := store.GetPreview(ctx, slug); err != nil {
 		t.Fatalf("control: %v", err)
 	}
-	testExec(t, pool, `UPDATE sosyal.yayin SET kaldirilma = now() WHERE id = $1`, pubA)
+	testExec(t, pool, `UPDATE social.publications SET removed_at = now() WHERE id = $1`, pubA)
 	if _, err := store.GetPreview(ctx, slug); !errors.Is(err, ErrNotFound) {
 		t.Errorf("removed: %v", err)
 	}
-	testExec(t, pool, `UPDATE sosyal.yayin SET kaldirilma = NULL WHERE id = $1`, pubA)
-	testExec(t, pool, `INSERT INTO sosyal.askiya_alma (kullanici_id) VALUES ($1)`, a)
+	testExec(t, pool, `UPDATE social.publications SET removed_at = NULL WHERE id = $1`, pubA)
+	testExec(t, pool, `INSERT INTO social.suspensions (user_id) VALUES ($1)`, a)
 	if _, err := store.GetPreview(ctx, slug); !errors.Is(err, ErrNotFound) {
 		t.Errorf("suspended: %v", err)
 	}

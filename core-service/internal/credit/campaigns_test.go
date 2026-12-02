@@ -73,7 +73,7 @@ func (e *campaignEnv) campaign(id int64) Campaign {
 func (e *campaignEnv) giftLots(campaignID int64) int {
 	var n int
 	if err := e.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM kredi.dilim WHERE kaynak = 'kampanya' AND ref LIKE $1`, fmt.Sprintf("%d:%%", campaignID)).Scan(&n); err != nil {
+		`SELECT count(*) FROM credit.lots WHERE source = 'campaign' AND ref LIKE $1`, fmt.Sprintf("%d:%%", campaignID)).Scan(&n); err != nil {
 		e.t.Fatal(err)
 	}
 	return n
@@ -152,15 +152,15 @@ func TestCampaigns_SignupAfterStartGetsGift(t *testing.T) {
 		!lots[0].ExpiresAt.Equal(e.clock().AddDate(0, 0, 60)) {
 		t.Fatalf("lot = %+v, want campaign 50 ending +60d", lots[0])
 	}
-	var tur string
-	var kampanya *int64
-	var tutar int
+	var kind string
+	var campaign *int64
+	var amount int
 	if err := e.pool.QueryRow(context.Background(),
-		`SELECT tur, kampanya_id, tutar FROM kredi.hareket WHERE kullanici_id = $1::uuid`, u.ID).Scan(&tur, &kampanya, &tutar); err != nil {
+		`SELECT kind, campaign_id, amount FROM credit.movements WHERE user_id = $1::uuid`, u.ID).Scan(&kind, &campaign, &amount); err != nil {
 		t.Fatal(err)
 	}
-	if tur != "kampanya" || kampanya == nil || *kampanya != c.ID || tutar != 50 {
-		t.Fatalf("movement = %s %v %d", tur, kampanya, tutar)
+	if kind != "campaign" || campaign == nil || *campaign != c.ID || amount != 50 {
+		t.Fatalf("movement = %s %v %d", kind, campaign, amount)
 	}
 	if got := e.campaign(c.ID); got.Joined != 1 || got.Status != CampaignActive {
 		t.Fatalf("campaign = %+v", got)
@@ -193,7 +193,7 @@ func TestCampaigns_NoActiveCampaignNoGift(t *testing.T) {
 	e := newCampaignEnv(t)
 	u := e.signup("a@ornek.com", e.clock())
 	var n int
-	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM kredi.dilim WHERE kullanici_id = $1::uuid`, u.ID).Scan(&n); err != nil || n != 0 {
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM credit.lots WHERE user_id = $1::uuid`, u.ID).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("lots = %d, %v; want 0", n, err)
 	}
 }
@@ -238,7 +238,7 @@ func TestCampaigns_SameEmailHashNeverGetsTwice(t *testing.T) {
 	}
 	var left int
 	if err := e.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM kredi.kampanya_katilim WHERE kullanici_id IS NULL AND dilim_id IS NULL`).Scan(&left); err != nil || left != 1 {
+		`SELECT count(*) FROM credit.campaign_participations WHERE user_id IS NULL AND lot_id IS NULL`).Scan(&left); err != nil || left != 1 {
 		t.Fatalf("anonymised participation rows = %d, %v; want 1", left, err)
 	}
 	e.advance(time.Minute)
@@ -341,12 +341,12 @@ func TestCampaigns_DetailCountsUsedCredits(t *testing.T) {
 	}
 }
 
-func TestCampaignStatus_JSONNames(t *testing.T) {
+func TestCampaignStatus_WireNames(t *testing.T) {
 	for s, want := range map[CampaignStatus]string{
 		CampaignActive: "active", CampaignQuotaFull: "quota_full", CampaignEnded: "ended", CampaignStopped: "stopped",
 	} {
-		if got := s.JSON(); got != want {
-			t.Errorf("%s.JSON() = %q, want %q", s, got, want)
+		if got := (Campaign{Status: s}).View().Status; got != want {
+			t.Errorf("View().Status of %q = %q, want %q", s, got, want)
 		}
 	}
 }
@@ -363,20 +363,20 @@ func TestStore_DeleteUserDataRemovesLotsAndAnonymizesCampaignJoin(t *testing.T) 
 	if err := e.store.DeleteUserData(ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"hesap", "hareket", "dilim"} {
+	for _, table := range []string{"accounts", "movements", "lots"} {
 		var n int
-		if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM kredi.`+table+` WHERE kullanici_id = $1::uuid`, u.ID).Scan(&n); err != nil || n != 0 {
+		if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM credit.`+table+` WHERE user_id = $1::uuid`, u.ID).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%s rows = %d, %v; want 0", table, n, err)
 		}
 	}
 	var orphans int
-	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM kredi.dilim_hareket dh
-		WHERE NOT EXISTS (SELECT 1 FROM kredi.dilim d WHERE d.id = dh.dilim_id)`).Scan(&orphans); err != nil || orphans != 0 {
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM credit.lot_movements dh
+		WHERE NOT EXISTS (SELECT 1 FROM credit.lots d WHERE d.id = dh.lot_id)`).Scan(&orphans); err != nil || orphans != 0 {
 		t.Errorf("orphan lot movements = %d, %v", orphans, err)
 	}
 	var kept int
-	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM kredi.kampanya_katilim
-		WHERE kampanya_id = $1 AND kullanici_id IS NULL AND dilim_id IS NULL AND eposta_karma <> ''`, c.ID).Scan(&kept); err != nil || kept != 1 {
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM credit.campaign_participations
+		WHERE campaign_id = $1 AND user_id IS NULL AND lot_id IS NULL AND email_hash <> ''`, c.ID).Scan(&kept); err != nil || kept != 1 {
 		t.Errorf("anonymised joins = %d, %v; want 1 with the e-mail hash kept", kept, err)
 	}
 	if got := e.campaign(c.ID).Joined; got != 1 {

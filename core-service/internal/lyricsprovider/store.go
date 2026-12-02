@@ -8,10 +8,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// settingKey is the kredi.ayar row that holds the choice.
+// settingKey is the credit.settings row that holds the choice.
 const settingKey = "lyrics_provider"
 
-// PostgresStore keeps the choice in kredi.ayar (credit migration 004).
+// PostgresStore keeps the choice in credit.settings (credit migration 004).
 type PostgresStore struct {
 	pool *pgxpool.Pool
 }
@@ -24,7 +24,7 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 // Get returns the stored choice; ok is false when nothing is stored.
 func (s *PostgresStore) Get(ctx context.Context) (Name, bool, error) {
 	var value string
-	err := s.pool.QueryRow(ctx, `SELECT deger FROM kredi.ayar WHERE anahtar = $1`, settingKey).Scan(&value)
+	err := s.pool.QueryRow(ctx, `SELECT value FROM credit.settings WHERE key = $1`, settingKey).Scan(&value)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
@@ -37,10 +37,10 @@ func (s *PostgresStore) Get(ctx context.Context) (Name, bool, error) {
 // Set writes the choice and who made it.
 func (s *PostgresStore) Set(ctx context.Context, name Name, by string) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO kredi.ayar (anahtar, deger, degistiren, degisti)
+		INSERT INTO credit.settings (key, value, changed_by, changed_at)
 		VALUES ($1, $2, $3, now())
-		ON CONFLICT (anahtar) DO UPDATE
-		SET deger = EXCLUDED.deger, degistiren = EXCLUDED.degistiren, degisti = now()`,
+		ON CONFLICT (key) DO UPDATE
+		SET value = EXCLUDED.value, changed_by = EXCLUDED.changed_by, changed_at = now()`,
 		settingKey, string(name), by)
 	return err
 }

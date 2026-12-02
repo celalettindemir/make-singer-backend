@@ -42,11 +42,11 @@ func TestImportRedisJobs_CopiesAndRefreshesNonTerminal(t *testing.T) {
 		t.Fatalf("copied A: %+v %v", got, err)
 	}
 	var expires time.Time
-	if err := pool.QueryRow(ctx, `SELECT son_kullanma FROM uretim.isler WHERE id=$1`, a.ID).Scan(&expires); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT expires_at FROM jobs.jobs WHERE id=$1`, a.ID).Scan(&expires); err != nil {
 		t.Fatal(err)
 	}
 	if !expires.Equal(created.Add(ResultRetention)) {
-		t.Errorf("son_kullanma = %v, want created + 30d", expires)
+		t.Errorf("expires_at = %v, want created + 30d", expires)
 	}
 	evs, _ := repo.EventsAfter(ctx, "u1", a.ID, 0, 10)
 	if len(evs) != 1 || evs[0].Kind != KindQueued {

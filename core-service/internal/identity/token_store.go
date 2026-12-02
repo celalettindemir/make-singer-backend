@@ -92,7 +92,7 @@ func hashToken(token string) []byte {
 // accessKey is the Redis key of an access token record. Access records
 // are short-lived and are deleted automatically by their TTL; that is why
 // they are kept in Redis rather than in Postgres.
-func accessKey(id string) string { return "kimlik:at:" + id }
+func accessKey(id string) string { return "auth:at:" + id }
 
 // PostgresTokenStore: refresh records live in Postgres (durable, since
 // they need the family relation and the revocation history), access

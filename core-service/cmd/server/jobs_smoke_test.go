@@ -35,7 +35,7 @@ func (mockSource) Active(context.Context) (lyricsprovider.Name, client.ChatClien
 // asynq server and the Postgres store: start (202), lines in the job detail,
 // the full event replay, and a second start answering 409 JOB_ACTIVE.
 func TestLyricsJobs_EndToEndWithMockProvider(t *testing.T) {
-	dsn := os.Getenv("KIMLIK_TEST_DB_URL")
+	dsn := os.Getenv("AUTH_TEST_DB_URL")
 	if dsn == "" {
 		dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
 	}
@@ -56,7 +56,7 @@ func TestLyricsJobs_EndToEndWithMockProvider(t *testing.T) {
 	if err := jobs.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `TRUNCATE uretim.isler, uretim.is_olaylari, uretim.cihazlar`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE jobs.jobs, jobs.job_events, jobs.devices`); err != nil {
 		t.Fatal(err)
 	}
 

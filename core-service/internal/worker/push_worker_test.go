@@ -156,7 +156,7 @@ func TestEnqueuePush_QueuesTask(t *testing.T) {
 	if err := EnqueuePush(e, "j9"); err != nil {
 		t.Fatal(err)
 	}
-	if e.task.Type() != "bildirim:gonder" || string(e.task.Payload()) != `{"jobId":"j9"}` {
+	if e.task.Type() != "push:send" || string(e.task.Payload()) != `{"jobId":"j9"}` {
 		t.Errorf("task = %s %s", e.task.Type(), e.task.Payload())
 	}
 	var queue string
@@ -169,7 +169,7 @@ func TestEnqueuePush_QueuesTask(t *testing.T) {
 			retry = o.Value().(int)
 		}
 	}
-	if queue != "bildirim" || retry != 3 {
+	if queue != "push" || retry != 3 {
 		t.Errorf("queue=%q retry=%d", queue, retry)
 	}
 }

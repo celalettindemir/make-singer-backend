@@ -390,7 +390,7 @@ func TestJobCenter_CancelImport_RefundsAndSchedulesCleanup(t *testing.T) {
 				delay = o.Value().(time.Duration)
 			}
 		}
-		if queue != "bakim" || delay != 24*time.Hour {
+		if queue != "maintenance" || delay != 24*time.Hour {
 			t.Fatalf("%s: queue %q delay %v", st, queue, delay)
 		}
 		if err := center.Cancel(context.Background(), "u1", cancelImportID); !errors.Is(err, ErrJobAlreadyCompleted) {

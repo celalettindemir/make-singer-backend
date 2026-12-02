@@ -11,7 +11,7 @@ import (
 func TestPrepareHum_Contract(t *testing.T) {
 	var body map[string]any
 	c := testAudio(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/mirilti-hazirla" {
+		if r.Method != http.MethodPost || r.URL.Path != "/hum-prepare" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)

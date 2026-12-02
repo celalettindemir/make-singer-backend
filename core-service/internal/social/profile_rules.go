@@ -30,7 +30,7 @@ func ValidUsername(username string) bool {
 }
 
 // AvatarColor derives a fixed palette index from 0 to 7 from the user ID:
-// fnv32a(kullanici_id) % 8. It is not stored; the same ID always gives the
+// fnv32a(user_id) % 8. It is not stored; the same ID always gives the
 // same color.
 func AvatarColor(userID string) int {
 	hasher := fnv.New32a()
@@ -79,9 +79,9 @@ func normalizeProfileInput(input ProfileInput) (ProfileInput, error) {
 	filter := contentfilter.Default()
 	switch {
 	case filter.OffensiveUsername(input.Username):
-		return input, &ContentError{Field: "kullaniciAdi"}
+		return input, &ContentError{Field: "username"}
 	case filter.Offensive(input.DisplayName):
-		return input, &ContentError{Field: "gorunenAd"}
+		return input, &ContentError{Field: "displayName"}
 	case filter.Offensive(input.Bio):
 		return input, &ContentError{Field: "bio"}
 	}

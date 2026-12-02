@@ -11,24 +11,24 @@ import (
 // the copy under the user's own stems/ prefix (/api/files/sign re-signs it).
 type CoverStem struct {
 	ID         string  `json:"id"`
-	Instrument string  `json:"enstruman"`
+	Instrument string  `json:"instrument"`
 	FileURL    string  `json:"fileUrl"`
-	Duration   float64 `json:"sure"`
+	Duration   float64 `json:"duration"`
 }
 
-// CoverStart is the POST /yayinlar/{id}/cover-baslat response (spec §4.6).
+// CoverStart is the POST /publications/{id}/cover-start response (spec §4.6).
 type CoverStart struct {
-	Source      SourceSummary   `json:"kaynak"`
-	Genre       string          `json:"tur"`
+	Source      SourceSummary   `json:"source"`
+	Genre       string          `json:"genre"`
 	BPM         int             `json:"bpm"`
-	MusicalKey  MusicalKey      `json:"ton"`
-	DurationSec int             `json:"sureSn"`
-	Structure   []StructureItem `json:"yapi"`
-	Lyrics      Lyrics          `json:"sozler"`
-	Stems       []CoverStem     `json:"stemler"`
+	MusicalKey  MusicalKey      `json:"key"`
+	DurationSec int             `json:"durationSec"`
+	Structure   []StructureItem `json:"structure"`
+	Lyrics      Lyrics          `json:"lyrics"`
+	Stems       []CoverStem     `json:"stems"`
 }
 
-// WithCopier attaches the stem copier of cover-baslat and returns the
+// WithCopier attaches the stem copier of cover-start and returns the
 // service. If nil (R2 not configured, dev), copying is skipped and the
 // addresses are still produced. main passes only the real client to avoid
 // the typed-nil trap.
@@ -51,7 +51,7 @@ func CoverStemDestKey(userID, folder, stemID, source string) (string, error) {
 	return client.UserKey("stems", userID, folder, stemID+extension(source))
 }
 
-// Covers is GET /yayinlar/{id}/coverlar. ErrNotFound if the source is not
+// Covers is GET /publications/{id}/covers. ErrNotFound if the source is not
 // visible; an empty page if its backing is disabled (cover publications
 // included).
 func (s *Service) Covers(ctx context.Context, userID, pubID, rawCursor string, limit int) (*Page[PublicationSummary], error) {
@@ -77,7 +77,7 @@ func (s *Service) Covers(ctx context.Context, userID, pubID, rawCursor string, l
 	return buildTimePage(items, limit), nil
 }
 
-// StartCover is POST /yayinlar/{id}/cover-baslat: it copies the
+// StartCover is POST /publications/{id}/cover-start: it copies the
 // publication's stems concurrently to the caller's stems/ prefix and returns
 // the start of the cover project. A publication that is not visible is
 // ErrNotFound; a cover publication, one with backing disabled or one without

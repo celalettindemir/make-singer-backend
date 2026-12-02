@@ -55,7 +55,7 @@ type LyricsCharge struct {
 	Op       string `json:"op"`
 }
 
-// LyricsJobInput is the job's stored input (column girdi): the request plus
+// LyricsJobInput is the job's stored input (column input): the request plus
 // server-only state. It is never sent to a client.
 type LyricsJobInput struct {
 	LyricsJobRequest

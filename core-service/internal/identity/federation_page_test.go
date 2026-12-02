@@ -358,7 +358,7 @@ func (env *fedEnv) peekState(t *testing.T, state string) FederationState {
 // startRaw calls the start endpoint with the GIVEN session cookie and request.
 // If crossSite=true it sends Sec-Fetch-Site: cross-site.
 func (env *fedEnv) startRaw(provider, authReqID string, cookie *http.Cookie, crossSite bool) *httptest.ResponseRecorder {
-	target := "/federasyon/" + provider + "/baslat?" + url.Values{"authRequestID": {authReqID}}.Encode()
+	target := "/federation/" + provider + "/start?" + url.Values{"authRequestID": {authReqID}}.Encode()
 	r := httptest.NewRequest(http.MethodGet, target, nil)
 	if cookie != nil {
 		r.AddCookie(cookie)
@@ -382,7 +382,7 @@ func (env *fedEnv) stateCount(t *testing.T) int {
 	return len(keyList)
 }
 
-// hasFedCookie says whether the response has a kimlik_fed cookie.
+// hasFedCookie says whether the response has a auth_federation cookie.
 func hasFedCookie(w *httptest.ResponseRecorder) bool {
 	for _, c := range w.Result().Cookies() {
 		if c.Name == cookieNameFederation {
@@ -392,7 +392,7 @@ func hasFedCookie(w *httptest.ResponseRecorder) bool {
 	return false
 }
 
-// start calls GET /federasyon/<provider>/baslat and returns (state, fed
+// start calls GET /federation/<provider>/start and returns (state, fed
 // cookie, response). The session cookie of the browser that STARTED the
 // request is SENT: Start requires it (C1).
 func (env *fedEnv) start(t *testing.T, provider, authReqID string) (string, *http.Cookie, *httptest.ResponseRecorder) {
@@ -418,7 +418,7 @@ func (env *fedEnv) start(t *testing.T, provider, authReqID string) (string, *htt
 // callback calls the callback return endpoint. If post=true it imitates
 // Apple's form_post return (a CROSS-SITE POST).
 func (env *fedEnv) callback(provider, state, code string, cookie *http.Cookie, post bool) *httptest.ResponseRecorder {
-	path := "/federasyon/" + provider + "/geri"
+	path := "/federation/" + provider + "/callback"
 	value := url.Values{"state": {state}, "code": {code}}
 	var r *http.Request
 	if post {
@@ -492,7 +492,7 @@ func TestFederationStart_SetsCookieAndWritesState(t *testing.T) {
 	if q.Get("code_challenge_method") != "S256" {
 		t.Errorf("code_challenge_method = %q, want S256", q.Get("code_challenge_method"))
 	}
-	wantCallback := fedTestIssuer + "/federasyon/" + providerGoogle + "/geri"
+	wantCallback := fedTestIssuer + "/federation/" + providerGoogle + "/callback"
 	if q.Get("redirect_uri") != wantCallback {
 		t.Errorf("redirect_uri = %q, want %q", q.Get("redirect_uri"), wantCallback)
 	}
@@ -505,7 +505,7 @@ func TestFederationStart_SetsCookieAndWritesState(t *testing.T) {
 		t.Errorf("AuthRequestID = %q", d.AuthRequestID)
 	}
 	if d.Provider != providerGoogle {
-		t.Errorf("Saglayici = %q", d.Provider)
+		t.Errorf("provider = %q", d.Provider)
 	}
 	if d.Nonce != q.Get("nonce") {
 		t.Error("the nonce in the record differs from the nonce in the authorize URL")
@@ -537,8 +537,8 @@ func TestFederationCookie_SameSiteNone(t *testing.T) {
 	if !cookie.Secure {
 		t.Error("Secure is off (issuer is https)")
 	}
-	if cookie.Path != "/federasyon" {
-		t.Errorf("Path = %q, want /federasyon (must NOT overwrite the session cookie)", cookie.Path)
+	if cookie.Path != "/federation" {
+		t.Errorf("Path = %q, want /federation (must NOT overwrite the session cookie)", cookie.Path)
 	}
 }
 
@@ -946,7 +946,7 @@ func TestFederationCallback_CompletedRequestOtherUserRejected(t *testing.T) {
 }
 
 // The provider is read from the state RECORD, not from the path. Otherwise an
-// attacker could bring a flow started at Google to /federasyon/apple/geri and
+// attacker could bring a flow started at Google to /federation/apple/callback and
 // confuse the verifier selection.
 func TestFederationCallback_ProviderReadFromState(t *testing.T) {
 	env := newTestFederationPages(t)
@@ -1010,19 +1010,19 @@ func TestFederationCallback_RateLimitApplied(t *testing.T) {
 	}
 	var hasCallback bool
 	for _, a := range keyList {
-		if strings.Contains(a, ":federasyon-geri:") {
+		if strings.Contains(a, ":federation-callback:") {
 			hasCallback = true
 		}
-		if strings.Contains(a, ":giris:") || strings.Contains(a, ":baglama:") {
+		if strings.Contains(a, ":login:") || strings.Contains(a, ":link:") {
 			t.Errorf("federation return consumed another endpoint's counter: %q", a)
 		}
 	}
 	if !hasCallback {
-		t.Errorf("federasyon-geri counter was not created; keys: %v", keyList)
+		t.Errorf("federation-callback counter was not created; keys: %v", keyList)
 	}
 }
 
-// /federasyon/{provider}/baslat must be counted per IP and must be on a key
+// /federation/{provider}/start must be counted per IP and must be on a key
 // SEPARATE from the login/signup/link/callback counters: otherwise federation
 // attempts would use up the password attempt budget and a legitimate user
 // would lock their own login flow.
@@ -1054,19 +1054,19 @@ func TestFederationStart_RateLimitCountedSeparately(t *testing.T) {
 	}
 	var hasStart bool
 	for _, a := range keyList {
-		if strings.Contains(a, ":federasyon-baslat:") {
+		if strings.Contains(a, ":federation-start:") {
 			hasStart = true
 		}
 		// The counters of the other endpoints must NOT have been consumed. Including
-		// ":federasyon-geri:": start and callback are separate budgets.
-		for _, foreign := range []string{":giris:", ":kayit:", ":baglama:", ":federasyon-geri:"} {
+		// ":federation-callback:": start and callback are separate budgets.
+		for _, foreign := range []string{":login:", ":signup:", ":link:", ":federation-callback:"} {
 			if strings.Contains(a, foreign) {
 				t.Errorf("federation start consumed another endpoint's counter: %q", a)
 			}
 		}
 	}
 	if !hasStart {
-		t.Errorf("federasyon-baslat counter was not created; keys: %v", keyList)
+		t.Errorf("federation-start counter was not created; keys: %v", keyList)
 	}
 }
 
@@ -1248,7 +1248,7 @@ func TestFederationCallback_NoUpstreamEmailNoAccount(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------
-// M-c: the kimlik_fed cookie is cleared on return (HYGIENE)
+// M-c: the auth_federation cookie is cleared on return (HYGIENE)
 // ---------------------------------------------------------------------
 
 // This is NOT a security fix: the security basis is that the state record is
@@ -1269,7 +1269,7 @@ func TestFederationCallback_SuccessClearsFederationCookie(t *testing.T) {
 		}
 	}
 	if deletion == nil {
-		t.Fatal("no kimlik_fed deletion cookie on a successful return")
+		t.Fatal("no auth_federation deletion cookie on a successful return")
 	}
 	if deletion.MaxAge >= 0 {
 		t.Errorf("MaxAge = %d, want negative (MaxAge=0 makes the cookie a SESSION cookie)", deletion.MaxAge)
@@ -1291,5 +1291,13 @@ func TestFederationCallback_SuccessClearsFederationCookie(t *testing.T) {
 	}
 	if deletion.SameSite != writing.SameSite {
 		t.Errorf("SameSite = %v, want %v", deletion.SameSite, writing.SameSite)
+	}
+}
+
+func TestFederationCallbackURL(t *testing.T) {
+	got := (&FederationPages{issuer: "https://makesinger-auth.celalettindemir.dev"}).upstreamRedirectURI("google")
+	want := "https://makesinger-auth.celalettindemir.dev/federation/google/callback"
+	if got != want {
+		t.Errorf("upstreamRedirectURI = %q, want %q", got, want)
 	}
 }

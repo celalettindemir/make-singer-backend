@@ -91,7 +91,7 @@ func TestWebhookAppStore_ProcessErrorEnqueuesAnd200(t *testing.T) {
 	if len(q.tasks) != 1 {
 		t.Fatalf("queued %d tasks", len(q.tasks))
 	}
-	if q.tasks[0].Type() != "kredi:bildirim" {
+	if q.tasks[0].Type() != "credit:notification" {
 		t.Fatalf("type = %q", q.tasks[0].Type())
 	}
 	var payload map[string]string

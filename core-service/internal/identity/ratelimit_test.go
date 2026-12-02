@@ -139,11 +139,11 @@ func TestNewRateLimiter_RejectsInvalidConfig(t *testing.T) {
 		cfg  RateLimitConfig
 		key  []byte
 	}{
-		{"no redis", nil, valid, []byte("anahtar")},
-		{"login ip limit 0", rdb, broken(func(a *RateLimitConfig) { a.LoginIPPerMin = 0 }), []byte("anahtar")},
-		{"login email limit 0", rdb, broken(func(a *RateLimitConfig) { a.LoginEmailPerHour = 0 }), []byte("anahtar")},
-		{"signup ip limit 0", rdb, broken(func(a *RateLimitConfig) { a.SignupIPPerHour = 0 }), []byte("anahtar")},
-		{"trusted proxy negative", rdb, broken(func(a *RateLimitConfig) { a.TrustedProxies = -1 }), []byte("anahtar")},
+		{"no redis", nil, valid, []byte("key")},
+		{"login ip limit 0", rdb, broken(func(a *RateLimitConfig) { a.LoginIPPerMin = 0 }), []byte("key")},
+		{"login email limit 0", rdb, broken(func(a *RateLimitConfig) { a.LoginEmailPerHour = 0 }), []byte("key")},
+		{"signup ip limit 0", rdb, broken(func(a *RateLimitConfig) { a.SignupIPPerHour = 0 }), []byte("key")},
+		{"trusted proxy negative", rdb, broken(func(a *RateLimitConfig) { a.TrustedProxies = -1 }), []byte("key")},
 		{"email digest key empty", rdb, valid, nil},
 	}
 	for _, d := range statuses {
@@ -200,9 +200,9 @@ func newTestRateLimiter(t *testing.T, cfg RateLimitConfig) (*RateLimiter, *redis
 	return limiter, rdb
 }
 
-// loginPostRequest builds a form request that looks like POST /giris.
+// loginPostRequest builds a form request that looks like POST /login.
 func loginPostRequest(email, ip string) *http.Request {
-	form := url.Values{"eposta": {email}, "sifre": {"herhangiBirSifre"}, "authRequestID": {"istek-1"}}
+	form := url.Values{"email": {email}, "password": {"herhangiBirSifre"}, "authRequestID": {"istek-1"}}
 	r := httptest.NewRequest(http.MethodPost, pathLogin, strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.RemoteAddr = ip + ":40000"
@@ -230,7 +230,7 @@ func allowHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 }
 
-// POST /giris: per-minute limit per IP. A request ABOVE the limit must get 429;
+// POST /login: per-minute limit per IP. A request ABOVE the limit must get 429;
 // before, NONE of 25 wrong-password attempts got 429.
 func TestRateLimiter_LoginPerIP(t *testing.T) {
 	limiter, _ := newTestRateLimiter(t, RateLimitConfig{
@@ -293,7 +293,7 @@ func TestRateLimiter_LoginEmailCountersIndependent(t *testing.T) {
 	}
 }
 
-// POST /kayit: per-hour limit per IP. During the review 15 accounts could be
+// POST /signup: per-hour limit per IP. During the review 15 accounts could be
 // created without authentication.
 func TestRateLimiter_SignupPerIP(t *testing.T) {
 	limiter, _ := newTestRateLimiter(t, RateLimitConfig{
@@ -452,14 +452,14 @@ func TestRateLimiter_MultipleXFFLinesCannotBypass(t *testing.T) {
 	}
 }
 
-// Minor: GET /giris and GET /kayit are also subject to the rate limit. Three
+// Minor: GET /login and GET /signup are also subject to the rate limit. Three
 // surfaces that are unauthenticated and cheaper than /authorize (which
 // requires a valid client_id + redirect_uri + S256).
 func TestRateLimiter_PageGetLimited(t *testing.T) {
 	limiter, _ := newTestRateLimiter(t, RateLimitConfig{
 		LoginIPPerMin: 2, LoginEmailPerHour: 1000, SignupIPPerHour: 1000,
 	})
-	for _, name := range []string{"giris", "kayit"} {
+	for _, name := range []string{"login", "signup"} {
 		t.Run(name, func(t *testing.T) {
 			h := limiter.WrapPageGet(name, allowHandler())
 			passed, lastStatus := countPassed(t, h, 4, func(int) *http.Request {
@@ -487,7 +487,7 @@ func TestRateLimiter_PageGetCounterSeparateFromPost(t *testing.T) {
 	const ip = "198.51.100.7"
 
 	// CONSUME the GET budget.
-	getH := limiter.WrapPageGet("giris", allowHandler())
+	getH := limiter.WrapPageGet("login", allowHandler())
 	for i := 0; i < 2; i++ {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(http.MethodGet, pathLogin+"?authRequestID=istek-1", nil)

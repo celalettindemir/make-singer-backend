@@ -10,8 +10,8 @@ func TestVisibility_Table(t *testing.T) {
 		inList     bool
 		detail     bool
 	}{
-		{VisibilityEveryone, false, true, true},
-		{VisibilityEveryone, true, true, true},
+		{VisibilityPublic, false, true, true},
+		{VisibilityPublic, true, true, true},
 		{VisibilityFollowers, false, false, false},
 		{VisibilityFollowers, true, true, true},
 		{VisibilityLink, false, false, true},
@@ -29,7 +29,7 @@ func TestVisibility_Table(t *testing.T) {
 }
 
 func TestVisibility_OwnerSeesEveryStatus(t *testing.T) {
-	for _, vis := range []string{VisibilityEveryone, VisibilityFollowers, VisibilityLink} {
+	for _, vis := range []string{VisibilityPublic, VisibilityFollowers, VisibilityLink} {
 		for _, status := range []string{StatusPreparing, StatusPublished, StatusFailed} {
 			in := VisibilityInput{OwnerID: "s", ViewerID: "s", Visibility: vis, Status: status}
 			if !CanSeeDetail(in) || !CanSeeInList(in) {
@@ -41,7 +41,7 @@ func TestVisibility_OwnerSeesEveryStatus(t *testing.T) {
 
 func TestVisibility_StrangerCannotSeePreparingOrFailed(t *testing.T) {
 	for _, status := range []string{StatusPreparing, StatusFailed} {
-		in := VisibilityInput{OwnerID: "s", ViewerID: "i", Visibility: VisibilityEveryone, Status: status, ViewerFollows: true}
+		in := VisibilityInput{OwnerID: "s", ViewerID: "i", Visibility: VisibilityPublic, Status: status, ViewerFollows: true}
 		if CanSeeDetail(in) || CanSeeInList(in) {
 			t.Errorf("stranger %s must not see the publication", status)
 		}
@@ -50,7 +50,7 @@ func TestVisibility_StrangerCannotSeePreparingOrFailed(t *testing.T) {
 
 func TestVisibility_NobodySeesDeleted(t *testing.T) {
 	for _, viewer := range []string{"s", "i"} {
-		in := VisibilityInput{OwnerID: "s", ViewerID: viewer, Visibility: VisibilityEveryone, Status: StatusPublished, Deleted: true}
+		in := VisibilityInput{OwnerID: "s", ViewerID: viewer, Visibility: VisibilityPublic, Status: StatusPublished, Deleted: true}
 		if CanSeeDetail(in) || CanSeeInList(in) {
 			t.Errorf("%s must not see a deleted publication", viewer)
 		}
@@ -59,7 +59,7 @@ func TestVisibility_NobodySeesDeleted(t *testing.T) {
 
 // An empty viewer id is not the owner even if the owner id is also empty.
 func TestVisibility_EmptyViewerIsNotOwner(t *testing.T) {
-	in := VisibilityInput{OwnerID: "", ViewerID: "", Visibility: VisibilityEveryone, Status: StatusPreparing}
+	in := VisibilityInput{OwnerID: "", ViewerID: "", Visibility: VisibilityPublic, Status: StatusPreparing}
 	if CanSeeDetail(in) || CanSeeInList(in) {
 		t.Fatal("an empty viewer must not see a publication in preparation")
 	}

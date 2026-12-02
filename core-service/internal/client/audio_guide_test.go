@@ -20,7 +20,7 @@ func testAudio(t *testing.T, h http.HandlerFunc) *AudioClient {
 func TestAnalyzeGuide_Contract(t *testing.T) {
 	var body map[string]any
 	c := testAudio(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/rehber-analiz" {
+		if r.URL.Path != "/guide-analyze" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -65,7 +65,7 @@ func TestAnalyzeGuide_NullRange(t *testing.T) {
 func TestPitchShift_OneRequestPerItemNotesFirst(t *testing.T) {
 	var bodies []map[string]any
 	c := testAudio(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/perde-kaydir" {
+		if r.URL.Path != "/pitch-shift" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
 		var b map[string]any

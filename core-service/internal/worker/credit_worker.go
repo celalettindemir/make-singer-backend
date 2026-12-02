@@ -64,7 +64,7 @@ const (
 	expireMaxBatches = 200
 )
 
-// WithExpiry wires the kredi:sure task.
+// WithExpiry wires the credit:expiry task.
 func (w *CreditWorker) WithExpiry(e lotExpirer, c campaignSweeper) *CreditWorker {
 	w.expirer, w.sweeper = e, c
 	return w
@@ -79,7 +79,7 @@ func NewCreditWorker(p *credit.Purchases, apple *appstore.Verifier) *CreditWorke
 	return w
 }
 
-// ProcessNotification handles a kredi:bildirim task. Processing errors are
+// ProcessNotification handles a credit:notification task. Processing errors are
 // returned so that asynq retries.
 func (w *CreditWorker) ProcessNotification(ctx context.Context, t *asynq.Task) error {
 	var payload struct {
@@ -135,7 +135,7 @@ func (w *CreditWorker) replayApple(ctx context.Context, body []byte) error {
 	return err
 }
 
-// ProcessRefill handles a kredi:dolum task: the yearly plan refill, the
+// ProcessRefill handles a credit:refill task: the yearly plan refill, the
 // resync of overdue subscriptions and the pruning of old actions. Errors
 // are returned and fail the task; the scheduler enqueues it without
 // retries, so the next tick is the retry. Every step is idempotent.
@@ -150,7 +150,7 @@ func (w *CreditWorker) ProcessRefill(ctx context.Context, _ *asynq.Task) error {
 	return nil
 }
 
-// ProcessExpire handles a kredi:sure task: it sweeps expired lots in batches
+// ProcessExpire handles a credit:expiry task: it sweeps expired lots in batches
 // of 500, then ends campaigns by date and retries missing signup gifts. Both
 // steps run even when one fails; the scheduler enqueues the task without
 // retries, so the next tick is the retry. Every step is idempotent.

@@ -6,7 +6,7 @@ import (
 	"github.com/makeasinger/api/internal/model"
 )
 
-// ImportPrepareRequest is the audio-service /ice-aktar-hazirla request.
+// ImportPrepareRequest is the audio-service /import-prepare request.
 type ImportPrepareRequest struct {
 	InputKey string `json:"input_key"`
 }
@@ -16,7 +16,7 @@ type ImportPrepareResponse struct {
 	DurationMs int `json:"duration_ms"`
 }
 
-// ImportMeasureRequest is the audio-service /ice-aktar-olc request.
+// ImportMeasureRequest is the audio-service /import-measure request.
 type ImportMeasureRequest struct {
 	InputKey string `json:"input_key"`
 }
@@ -41,7 +41,7 @@ type NotesSection struct {
 	Lines []string `json:"lines"`
 }
 
-// ImportNotesRequest is the audio-service /ice-aktar-notalar request.
+// ImportNotesRequest is the audio-service /import-notes request.
 type ImportNotesRequest struct {
 	VocalKey string         `json:"vocal_key"`
 	Words    []TimedWordIn  `json:"words"`
@@ -68,28 +68,28 @@ type ImportAudio interface {
 
 var _ ImportAudio = (*AudioClient)(nil)
 
-// PrepareImport calls /ice-aktar-hazirla; 422 is ErrAudioUnprocessable.
+// PrepareImport calls /import-prepare; 422 is ErrAudioUnprocessable.
 func (c *AudioClient) PrepareImport(ctx context.Context, req *ImportPrepareRequest) (*ImportPrepareResponse, error) {
 	var result ImportPrepareResponse
-	if err := c.post(ctx, "/ice-aktar-hazirla", req, &result); err != nil {
+	if err := c.post(ctx, "/import-prepare", req, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
 }
 
-// MeasureImport calls /ice-aktar-olc.
+// MeasureImport calls /import-measure.
 func (c *AudioClient) MeasureImport(ctx context.Context, req *ImportMeasureRequest) (*ImportMeasureResponse, error) {
 	var result ImportMeasureResponse
-	if err := c.post(ctx, "/ice-aktar-olc", req, &result); err != nil {
+	if err := c.post(ctx, "/import-measure", req, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
 }
 
-// ImportNotes calls /ice-aktar-notalar.
+// ImportNotes calls /import-notes.
 func (c *AudioClient) ImportNotes(ctx context.Context, req *ImportNotesRequest) (*ImportNotesResponse, error) {
 	var result ImportNotesResponse
-	if err := c.post(ctx, "/ice-aktar-notalar", req, &result); err != nil {
+	if err := c.post(ctx, "/import-notes", req, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil

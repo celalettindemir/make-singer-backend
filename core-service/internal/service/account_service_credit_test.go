@@ -68,7 +68,7 @@ func TestAccountService_DeleteRemovesJobsAndDevices(t *testing.T) {
 		t.Fatalf("jobs cleaner calls = %v", jc.users)
 	}
 
-	boom := errors.New("uretim db down")
+	boom := errors.New("jobs db down")
 	r2 := errors.New("r2 down")
 	jc = &fakeJobsCleaner{err: boom}
 	svc = NewAccountService(&fakeIdentity{}, &fakeDeleter{err: r2}, unreachableRedis(), &fakeQueue{}, nil).WithJobsCleaner(jc)

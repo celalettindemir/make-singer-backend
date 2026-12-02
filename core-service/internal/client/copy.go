@@ -25,7 +25,7 @@ func copySource(bucket, key string) string {
 }
 
 // Copy copies the source object to the destination key. If the two keys fall
-// into different buckets (e.g. exports/ -> sosyal/) it returns an error:
+// into different buckets (e.g. exports/ -> social/) it returns an error:
 // cross-bucket copy needs separate permission in R2, and moving a public
 // object to the private side or vice versa is a classification error.
 func (c *R2Client) Copy(ctx context.Context, src, dst string) error {

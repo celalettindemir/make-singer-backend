@@ -35,18 +35,18 @@ class HumService:
         return await asyncio.to_thread(self._prepare, input_key, output_key)
 
     def _prepare(self, input_key: str, output_key: str) -> dict[str, Any]:
-        uzanti = os.path.splitext(input_key)[1] or ".wav"
+        ext = os.path.splitext(input_key)[1] or ".wav"
         with tempfile.TemporaryDirectory() as tmpdir:
-            giris = os.path.join(tmpdir, "giris" + uzanti)
-            cikis = os.path.join(tmpdir, "cikis.mp3")
-            self.storage.download_key_to_file(input_key, giris)
+            input = os.path.join(tmpdir, "input" + ext)
+            output = os.path.join(tmpdir, "cikis.mp3")
+            self.storage.download_key_to_file(input_key, input)
             try:
-                ses = AudioSegment.from_file(giris, duration=DECODE_LIMIT_S)
+                audio = AudioSegment.from_file(input, duration=DECODE_LIMIT_S)
             except (CouldntDecodeError, IndexError) as e:
                 raise HumUnreadable(str(e)) from e
-            sure_ms = len(ses)
+            sure_ms = len(audio)
             if sure_ms <= 0:
                 raise HumUnreadable("empty audio")
-            ses.export(cikis, format="mp3", bitrate="192k")
-            self.storage.upload_file(output_key, cikis, "audio/mpeg")
+            audio.export(output, format="mp3", bitrate="192k")
+            self.storage.upload_file(output_key, output, "audio/mpeg")
         return {"duration_ms": sure_ms}

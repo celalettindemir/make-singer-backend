@@ -16,7 +16,7 @@ func (e *purchaseEnv) movements(t *testing.T, user string) int {
 	t.Helper()
 	var n int
 	err := e.s.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'plan_dolum'`, user).Scan(&n)
+		`SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'plan_refill'`, user).Scan(&n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestRunRefill_PastPeriodEndGivesNothing(t *testing.T) {
 	end := refillAt(refillBase, 1).Add(30 * time.Minute)
 	orig := e.yearlySub(t, &u, end, 0)
 	// The refill is due but the period has ended (the worker was down);
-	// within the resync grace the row is still aktif.
+	// within the resync grace the row is still active.
 	e.p.now = func() time.Time { return end.Add(10 * time.Minute) }
 	if _, _, err := e.p.RunRefill(context.Background()); err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestRunRefill_PrunesOldActions(t *testing.T) {
 	old, fresh := "act-old-"+u, "act-new-"+u
 	for ref, at := range map[string]time.Time{old: refillBase.Add(-25 * time.Hour), fresh: refillBase.Add(-time.Hour)} {
 		if _, err := e.s.pool.Exec(ctx,
-			`INSERT INTO kredi.eylem (ref, kullanici_id, tur, kullanim, olusturuldu) VALUES ($1, $2::uuid, 'render', 12, $3)`,
+			`INSERT INTO credit.actions (ref, user_id, kind, usage, created_at) VALUES ($1, $2::uuid, 'render', 12, $3)`,
 			ref, u, at); err != nil {
 			t.Fatal(err)
 		}
@@ -212,10 +212,10 @@ func TestRunRefill_PrunesOldActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := e.s.pool.QueryRow(ctx, `SELECT count(*) FROM kredi.eylem WHERE ref = $1`, old).Scan(&n); err != nil || n != 0 {
+	if err := e.s.pool.QueryRow(ctx, `SELECT count(*) FROM credit.actions WHERE ref = $1`, old).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("old rows = %d, %v", n, err)
 	}
-	if err := e.s.pool.QueryRow(ctx, `SELECT count(*) FROM kredi.eylem WHERE ref = $1`, fresh).Scan(&n); err != nil || n != 1 {
+	if err := e.s.pool.QueryRow(ctx, `SELECT count(*) FROM credit.actions WHERE ref = $1`, fresh).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("fresh rows = %d, %v", n, err)
 	}
 }

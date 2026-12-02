@@ -15,11 +15,11 @@ import (
 )
 
 // testPool connects to the local Postgres (same default DSN as the credit
-// tests), applies the migrations and empties the uretim tables. The test is
-// skipped when Postgres is absent. TRUNCATE touches only uretim.* tables.
+// tests), applies the migrations and empties the jobs tables. The test is
+// skipped when Postgres is absent. TRUNCATE touches only jobs.* tables.
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dsn := os.Getenv("KIMLIK_TEST_DB_URL")
+	dsn := os.Getenv("AUTH_TEST_DB_URL")
 	if dsn == "" {
 		dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
 	}
@@ -34,8 +34,8 @@ func testPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("Migrate: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`TRUNCATE uretim.isler, uretim.is_olaylari, uretim.cihazlar, uretim.ses_araliklari`); err != nil {
-		t.Fatalf("could not truncate the uretim tables: %v", err)
+		`TRUNCATE jobs.jobs, jobs.job_events, jobs.devices, jobs.vocal_ranges`); err != nil {
+		t.Fatalf("could not truncate the jobs tables: %v", err)
 	}
 	return pool
 }
@@ -45,7 +45,7 @@ func TestMigrations_EmbeddedAndSorted(t *testing.T) {
 	if err != nil || len(names) == 0 {
 		t.Fatalf("no migrations: %v %v", names, err)
 	}
-	if names[0] != "001_isler.sql" {
+	if names[0] != "001_jobs.sql" {
 		t.Errorf("first migration: %q", names[0])
 	}
 }
@@ -74,7 +74,7 @@ func newJob(owner, typ, project string) *model.Job {
 
 func ctx() context.Context { return context.Background() }
 
-func scenarioConsecutiveSeq(t *testing.T, r Repo, sonSeq func(id string) int64) {
+func scenarioConsecutiveSeq(t *testing.T, r Repo, lastSeq func(id string) int64) {
 	job := newJob("u1", model.JobTypeRender, "p1")
 	if err := r.Create(ctx(), job); err != nil {
 		t.Fatal(err)
@@ -115,8 +115,8 @@ func scenarioConsecutiveSeq(t *testing.T, r Repo, sonSeq func(id string) int64) 
 		t.Errorf("after 3: %+v", tail)
 	}
 	got, _ := r.Get(ctx(), job.ID)
-	if got.LastSeq != 5 || sonSeq(job.ID) != 5 {
-		t.Errorf("son_seq: %d / %d", got.LastSeq, sonSeq(job.ID))
+	if got.LastSeq != 5 || lastSeq(job.ID) != 5 {
+		t.Errorf("last_seq: %d / %d", got.LastSeq, lastSeq(job.ID))
 	}
 	if string(got.Payload) == "" || got.Progress != 50 || got.CurrentStep != "a" {
 		t.Errorf("job not persisted: %+v", got)
@@ -255,7 +255,7 @@ func TestStore_UpdateAppendsEventsWithConsecutiveSeq(t *testing.T) {
 	s := NewPostgresStore(pool, rec)
 	scenarioConsecutiveSeq(t, s, func(id string) int64 {
 		var n int64
-		_ = pool.QueryRow(ctx(), `SELECT son_seq FROM uretim.isler WHERE id=$1`, id).Scan(&n)
+		_ = pool.QueryRow(ctx(), `SELECT last_seq FROM jobs.jobs WHERE id=$1`, id).Scan(&n)
 		return n
 	})
 	if rec.count() != 5 {
@@ -281,8 +281,8 @@ func pgBackdate(pool *pgxpool.Pool) func(string, time.Time, time.Time) {
 		if !completed.IsZero() {
 			done = &completed
 		}
-		if _, err := pool.Exec(ctx(), `UPDATE uretim.isler SET olusturma=$2::timestamptz,
-			son_kullanma=$2::timestamptz + interval '30 days', bitis=$3::timestamptz WHERE id=$1`,
+		if _, err := pool.Exec(ctx(), `UPDATE jobs.jobs SET created_at=$2::timestamptz,
+			expires_at=$2::timestamptz + interval '30 days', finished_at=$3::timestamptz WHERE id=$1`,
 			id, created, done); err != nil {
 			panic(err)
 		}
@@ -305,7 +305,7 @@ func TestStore_DeleteOwnerRemovesJobsEventsDevices(t *testing.T) {
 	a, b := newJob("u1", model.JobTypeRender, "p"), newJob("u2", model.JobTypeRender, "p")
 	_ = s.Create(ctx(), a)
 	_ = s.Create(ctx(), b)
-	_, err := pool.Exec(ctx(), `INSERT INTO uretim.cihazlar (token, sahip, platform, dil, guncelleme)
+	_, err := pool.Exec(ctx(), `INSERT INTO jobs.devices (token, owner, platform, language, updated_at)
 		VALUES ('t1','u1','ios','tr',now()), ('t2','u2','ios','tr',now())`)
 	if err != nil {
 		t.Fatal(err)
@@ -314,8 +314,8 @@ func TestStore_DeleteOwnerRemovesJobsEventsDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	var jobsN, evN, devN int
-	_ = pool.QueryRow(ctx(), `SELECT (SELECT count(*) FROM uretim.isler), (SELECT count(*) FROM uretim.is_olaylari),
-		(SELECT count(*) FROM uretim.cihazlar)`).Scan(&jobsN, &evN, &devN)
+	_ = pool.QueryRow(ctx(), `SELECT (SELECT count(*) FROM jobs.jobs), (SELECT count(*) FROM jobs.job_events),
+		(SELECT count(*) FROM jobs.devices)`).Scan(&jobsN, &evN, &devN)
 	if jobsN != 1 || evN != 1 || devN != 1 {
 		t.Errorf("remaining jobs=%d events=%d devices=%d, want 1 each", jobsN, evN, devN)
 	}
@@ -362,7 +362,7 @@ func TestStore_ConcurrentUpdatesKeepSeqConsecutive(t *testing.T) {
 	}
 	got, _ := s.Get(ctx, job.ID)
 	if got.LastSeq != int64(len(evs)) || len(evs) < n/2+1 {
-		t.Errorf("son_seq = %d with %d events", got.LastSeq, len(evs))
+		t.Errorf("last_seq = %d with %d events", got.LastSeq, len(evs))
 	}
 }
 
@@ -494,7 +494,7 @@ func TestStore_VocalRangeRoundTrip(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	var n int
-	if err := s.pool.QueryRow(ctx(), `SELECT count(*) FROM uretim.ses_araliklari`).Scan(&n); err != nil || n != 1 {
+	if err := s.pool.QueryRow(ctx(), `SELECT count(*) FROM jobs.vocal_ranges`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("rows = %d, %v", n, err)
 	}
 }

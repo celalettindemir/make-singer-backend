@@ -23,22 +23,22 @@ func liveLotOf(t *testing.T, e *purchaseEnv, user string) (int, *time.Time) {
 	var left int
 	var end *time.Time
 	err := e.s.pool.QueryRow(context.Background(), `
-		SELECT COALESCE(SUM(kalan), 0), MAX(bitis) FROM kredi.dilim
-		WHERE kaynak = 'plan' AND NOT iade AND `+liveLot, user, e.p.now()).Scan(&left, &end)
+		SELECT COALESCE(SUM(remaining), 0), MAX(expires_at) FROM credit.lots
+		WHERE source = 'plan' AND NOT refunded AND `+liveLot, user, e.p.now()).Scan(&left, &end)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return left, end
 }
 
-func movementTier(t *testing.T, e *purchaseEnv, user, tur string) string {
+func movementTier(t *testing.T, e *purchaseEnv, user, kind string) string {
 	t.Helper()
 	var tier *string
 	err := e.s.pool.QueryRow(context.Background(),
-		`SELECT kademe FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = $2 ORDER BY id DESC LIMIT 1`,
-		user, tur).Scan(&tier)
+		`SELECT tier FROM credit.movements WHERE user_id = $1::uuid AND kind = $2 ORDER BY id DESC LIMIT 1`,
+		user, kind).Scan(&tier)
 	if err != nil {
-		t.Fatalf("movement %s: %v", tur, err)
+		t.Fatalf("movement %s: %v", kind, err)
 	}
 	if tier == nil {
 		return ""
@@ -65,8 +65,8 @@ func TestPurchases_PlusMonthlyGrantsPlanLotUntilPeriodEnd(t *testing.T) {
 	if left != 300 || end == nil || !end.Equal(testNow.AddDate(0, 1, 0)) {
 		t.Fatalf("plan lot = %d until %v, want 300 until period end", left, end)
 	}
-	if got := movementTier(t, e, u, "plan_dolum"); got != "plus" {
-		t.Fatalf("plan_dolum tier = %q, want plus", got)
+	if got := movementTier(t, e, u, "plan_refill"); got != "plus" {
+		t.Fatalf("plan_refill tier = %q, want plus", got)
 	}
 	if pl := res.Summary.Plan; pl == nil || pl.Tier != TierPlus || pl.Period != "monthly" {
 		t.Fatalf("plan = %+v", pl)
@@ -95,8 +95,8 @@ func TestPurchases_ProYearlyRefillsMonthlyWith1000(t *testing.T) {
 	if left != 1000 || end == nil || !end.Equal(refillAt(start, 2)) {
 		t.Fatalf("second lot = %d until %v, want 1000 until %v", left, end, refillAt(start, 2))
 	}
-	if got := movementTier(t, e, u, "plan_dolum"); got != "pro" {
-		t.Fatalf("plan_dolum tier = %q, want pro", got)
+	if got := movementTier(t, e, u, "plan_refill"); got != "pro" {
+		t.Fatalf("plan_refill tier = %q, want pro", got)
 	}
 }
 
@@ -111,7 +111,7 @@ func TestPurchases_UpgradePlusToProEndsPlusLotAndGrantsPro(t *testing.T) {
 	if _, err := e.s.Debit(ctx, u, "render", "job-1", 240, Meta{Reason: "render_stems"}, e.p.now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.Grant(ctx, u, "kampanya", "camp-1", Grant{Source: LotCampaign, Amount: 24}, e.p.now()); err != nil {
+	if _, err := e.s.Grant(ctx, u, "campaign", "camp-1", Grant{Source: LotCampaign, Amount: 24}, e.p.now()); err != nil {
 		t.Fatal(err)
 	}
 	if a := e.view(t, u); a.Plan != 60 || a.Balance() != 84 {
@@ -124,14 +124,14 @@ func TestPurchases_UpgradePlusToProEndsPlusLotAndGrantsPro(t *testing.T) {
 	if a := e.view(t, u); a.Plan != 1000 || a.Balance() != 1024 {
 		t.Fatalf("after upgrade: plan %d balance %d, want 1000 and 1024", a.Plan, a.Balance())
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'plan_bitis' AND tutar = -60`, u); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'plan_expiry' AND amount = -60`, u); n != 1 {
 		t.Fatalf("plan_bitis of the Plus remainder = %d, want 1", n)
 	}
-	if got := movementTier(t, e, u, "plan_bitis"); got != "plus" {
+	if got := movementTier(t, e, u, "plan_expiry"); got != "plus" {
 		t.Fatalf("plan_bitis tier = %q, want plus", got)
 	}
-	if got := movementTier(t, e, u, "plan_dolum"); got != "pro" {
-		t.Fatalf("plan_dolum tier = %q, want pro", got)
+	if got := movementTier(t, e, u, "plan_refill"); got != "pro" {
+		t.Fatalf("plan_refill tier = %q, want pro", got)
 	}
 	if sub := e.sub(t, storeApple, "orig-1"); sub.Product != productProMonthly {
 		t.Fatalf("product = %q", sub.Product)
@@ -162,7 +162,7 @@ func TestPurchases_UpgradeFromYearlyPlusToMonthlyProIsNotStale(t *testing.T) {
 	if _, err := e.p.VerifyApple(ctx, u, up); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'plan_dolum' AND ref = 'apple:tx-2'`, u); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'plan_refill' AND ref = 'apple:tx-2'`, u); n != 1 {
 		t.Fatalf("upgrade refills = %d, want 1", n)
 	}
 }
@@ -184,7 +184,7 @@ func TestPurchases_SamePeriodChangeReplacesLot(t *testing.T) {
 	if left != 300 || end == nil || !end.Equal(refillAt(switchAt, 1)) {
 		t.Fatalf("plan lot = %d until %v, want 300 (one lot, not two) until %v", left, end, refillAt(switchAt, 1))
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'plan_bitis'`, u); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'plan_expiry'`, u); n != 1 {
 		t.Fatalf("plan_bitis = %d, want 1 (old lot ended)", n)
 	}
 	sub := e.sub(t, storeApple, "orig-1")
@@ -237,8 +237,8 @@ func TestPurchases_DowngradeSetsPendingTierAndAppliesOnRenewal(t *testing.T) {
 	if err != nil || sum.Plan == nil || sum.Plan.Tier != TierPlus || sum.Plan.PendingTier != nil || sum.Balance != 300 {
 		t.Fatalf("after renewal: plan %+v balance %d %v, want plus, no pending, 300", sum.Plan, sum.Balance, err)
 	}
-	if got := movementTier(t, e, u, "plan_dolum"); got != "plus" {
-		t.Fatalf("plan_dolum tier = %q, want plus", got)
+	if got := movementTier(t, e, u, "plan_refill"); got != "plus" {
+		t.Fatalf("plan_refill tier = %q, want plus", got)
 	}
 }
 
@@ -300,7 +300,7 @@ func TestPurchases_UpgradeGoogleLinkedTokenGrantsProAtFullPrice(t *testing.T) {
 	if a := e.view(t, u); a.Plan != 1000 {
 		t.Fatalf("plan = %d, want only the Pro lot of 1000", a.Plan)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'plan_bitis'`, u); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'plan_expiry'`, u); n != 1 {
 		t.Fatalf("plan_bitis = %d, want 1", n)
 	}
 	// The old token's late EXPIRED webhook must not end the new Pro lot.
@@ -400,7 +400,7 @@ func TestPurchases_BillingIssueKeepsLotUntilPeriodEnd(t *testing.T) {
 	if left != 1000 || lotEnd == nil || !lotEnd.Equal(end) {
 		t.Fatalf("plan lot = %d until %v, want 1000 until the period end %v", left, lotEnd, end)
 	}
-	if c := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'plan_bitis'`, u); c != 0 {
+	if c := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'plan_expiry'`, u); c != 0 {
 		t.Fatalf("plan_bitis = %d, want 0", c)
 	}
 	if pro, err := e.p.svc.HasPro(ctx, u); err != nil || !pro {
@@ -435,10 +435,10 @@ func TestPurchases_ExpiredOrRefundedEndsPlanLot(t *testing.T) {
 			if a := e.view(t, u); a.Plan != 0 {
 				t.Fatalf("plan after %s = %d, want 0", typ, a.Plan)
 			}
-			if c := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'plan_bitis'`, u); c != 1 {
+			if c := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'plan_expiry'`, u); c != 1 {
 				t.Fatalf("plan_bitis = %d, want 1", c)
 			}
-			if got := movementTier(t, e, u, "plan_bitis"); got != "plus" {
+			if got := movementTier(t, e, u, "plan_expiry"); got != "plus" {
 				t.Fatalf("plan_bitis tier = %q, want plus", got)
 			}
 		})
@@ -453,7 +453,7 @@ func TestPurchases_PackGrantsPermanentLot(t *testing.T) {
 	if err != nil || res.Status != PurchaseCredited || res.Summary.Balance != 300 {
 		t.Fatalf("got %+v %v", res, err)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.dilim WHERE kullanici_id = $1::uuid AND kaynak = 'paket' AND bitis IS NULL AND ilk_miktar = 300`, u); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.lots WHERE user_id = $1::uuid AND source = 'pack' AND expires_at IS NULL AND initial_amount = 300`, u); n != 1 {
 		t.Fatalf("permanent pack lots = %d, want 1", n)
 	}
 	e.at(testNow.AddDate(5, 0, 0))
@@ -582,7 +582,7 @@ func TestPurchases_YearlyRenewalThenSweepGrantsMonth12Once(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := e.movements(t, u); n != 13 {
-		t.Fatalf("plan_dolum rows = %d, want 13 (start + 11 months + renewal)", n)
+		t.Fatalf("plan_refill rows = %d, want 13 (start + 11 months + renewal)", n)
 	}
 	left, end := liveLotOf(t, e, u)
 	if left != 1000 || end == nil || !end.Equal(refillAt(renewAt, 1)) {
@@ -594,7 +594,7 @@ func TestPurchases_YearlyRenewalThenSweepGrantsMonth12Once(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := e.movements(t, u); n != 14 {
-		t.Fatalf("plan_dolum rows after month 1 of year 2 = %d, want 14", n)
+		t.Fatalf("plan_refill rows after month 1 of year 2 = %d, want 14", n)
 	}
 }
 
@@ -681,8 +681,8 @@ func ledgerDrift(t *testing.T, e *purchaseEnv, user string) int {
 	t.Helper()
 	var moved, lots int
 	if err := e.s.pool.QueryRow(context.Background(), `
-		SELECT COALESCE((SELECT SUM(tutar) FROM kredi.hareket WHERE kullanici_id = $1::uuid), 0),
-		       COALESCE((SELECT SUM(kalan) FROM kredi.dilim WHERE kullanici_id = $1::uuid), 0)`, user).Scan(&moved, &lots); err != nil {
+		SELECT COALESCE((SELECT SUM(amount) FROM credit.movements WHERE user_id = $1::uuid), 0),
+		       COALESCE((SELECT SUM(remaining) FROM credit.lots WHERE user_id = $1::uuid), 0)`, user).Scan(&moved, &lots); err != nil {
 		t.Fatal(err)
 	}
 	return moved - lots
@@ -718,10 +718,10 @@ func TestPurchases_ReopenedLotExpiresAgainWithoutDrift(t *testing.T) {
 	if swept, err := e.s.ExpireLots(ctx, e.p.now(), 100); err != nil || swept != 1 {
 		t.Fatalf("second sweep = %d %v, want 1", swept, err)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.dilim WHERE kullanici_id = $1::uuid AND kalan <> 0`, u); n != 0 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.lots WHERE user_id = $1::uuid AND remaining <> 0`, u); n != 0 {
 		t.Fatalf("lots with credit left = %d, want 0", n)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'plan_sure'`, u); n != 2 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'plan_lapse'`, u); n != 2 {
 		t.Fatalf("plan_sure rows = %d, want 2", n)
 	}
 	if d := ledgerDrift(t, e, u); d != 0 {
@@ -819,7 +819,7 @@ func TestResync_GoogleNotFoundEndsOverdueSubscription(t *testing.T) {
 	if got := e.sub(t, storeGoogle, "tok"); got.Status != subExpired {
 		t.Fatalf("status = %q, want bitti", got.Status)
 	}
-	if n := count(t, e.s, `SELECT count(*) FROM kredi.hareket WHERE kullanici_id = $1::uuid AND tur = 'plan_bitis'`, u); n != 1 {
+	if n := count(t, e.s, `SELECT count(*) FROM credit.movements WHERE user_id = $1::uuid AND kind = 'plan_expiry'`, u); n != 1 {
 		t.Fatalf("plan_bitis = %d, want 1", n)
 	}
 }

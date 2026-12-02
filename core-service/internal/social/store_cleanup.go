@@ -6,12 +6,12 @@ import (
 )
 
 // ListPublicationIDs returns ALL of the user's publication IDs (soft-deleted
-// ones included). Account deletion clears the sosyal/{id}/ prefix for each of
+// ones included). Account deletion clears the social/{id}/ prefix for each of
 // them; the rows are deleted only once the R2 cleanup succeeded, so the
 // delayed retry can find the same IDs again.
 func (s *PostgresStore) ListPublicationIDs(ctx context.Context, userID string) ([]string, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id::text FROM sosyal.yayin WHERE sahip_id = $1 ORDER BY olusturma`, userID)
+		`SELECT id::text FROM social.publications WHERE owner_id = $1 ORDER BY created_at`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("could not list publications: %w", err)
 	}
@@ -28,28 +28,28 @@ func (s *PostgresStore) ListPublicationIDs(ctx context.Context, userID string) (
 }
 
 // deleteCommentReportsSQL deletes the reports (filed by others) on the
-// user's comments. hedef_id is polymorphic, so there is no cascade; this
+// user's comments. target_id is polymorphic, so there is no cascade; this
 // must run BEFORE the comments are deleted.
-const deleteCommentReportsSQL = `DELETE FROM sosyal.sikayet
-	WHERE hedef_turu = 'yorum' AND hedef_id IN (SELECT id FROM sosyal.yorum WHERE yazar_id = $1)`
+const deleteCommentReportsSQL = `DELETE FROM social.reports
+	WHERE target_type = 'comment' AND target_id IN (SELECT id FROM social.comments WHERE author_id = $1)`
 
 // traceDeleteQueries delete all of the user's records except publications.
 var traceDeleteQueries = []string{
 	deleteCommentReportsSQL,
-	// 'profil' reports have no publication to cascade from.
-	`DELETE FROM sosyal.sikayet WHERE hedef_turu = 'profil' AND hedef_id = $1`,
-	`DELETE FROM sosyal.engel WHERE engelleyen_id = $1 OR engellenen_id = $1`,
-	`DELETE FROM sosyal.askiya_alma WHERE kullanici_id = $1`,
-	`DELETE FROM sosyal.kosul_onayi WHERE kullanici_id = $1`,
+	// 'profile' reports have no publication to cascade from.
+	`DELETE FROM social.reports WHERE target_type = 'profile' AND target_id = $1`,
+	`DELETE FROM social.blocks WHERE blocker_id = $1 OR blocked_id = $1`,
+	`DELETE FROM social.suspensions WHERE user_id = $1`,
+	`DELETE FROM social.terms_acceptances WHERE user_id = $1`,
 	// The moderation log stays (retention is separate); it only loses the person.
-	`UPDATE sosyal.moderasyon_kaydi SET hedef_kullanici_id = NULL WHERE hedef_kullanici_id = $1`,
+	`UPDATE social.moderation_log SET target_user_id = NULL WHERE target_user_id = $1`,
 	// Profile actions log the user id as the target id as well.
-	`UPDATE sosyal.moderasyon_kaydi SET hedef_id = NULL WHERE hedef_turu = 'profil' AND hedef_id = $1`,
-	`DELETE FROM sosyal.begeni WHERE kullanici_id = $1`,
-	`DELETE FROM sosyal.yorum WHERE yazar_id = $1`,
-	`DELETE FROM sosyal.takip WHERE takipci_id = $1 OR takip_edilen_id = $1`,
-	`DELETE FROM sosyal.sikayet WHERE bildiren_id = $1`,
-	`DELETE FROM sosyal.profil WHERE kullanici_id = $1`,
+	`UPDATE social.moderation_log SET target_id = NULL WHERE target_type = 'profile' AND target_id = $1`,
+	`DELETE FROM social.likes WHERE user_id = $1`,
+	`DELETE FROM social.comments WHERE author_id = $1`,
+	`DELETE FROM social.follows WHERE follower_id = $1 OR followed_id = $1`,
+	`DELETE FROM social.reports WHERE reporter_id = $1`,
+	`DELETE FROM social.profiles WHERE user_id = $1`,
 }
 
 // DeleteUserTraces deletes the user's records OTHER than publications in a
@@ -67,7 +67,7 @@ func (s *PostgresStore) DeleteUserTraces(ctx context.Context, userID string) err
 // likes, comments and reports by cascade). Other users' covers stay; their
 // source shows as deleted.
 func (s *PostgresStore) DeleteUserData(ctx context.Context, userID string) error {
-	queries := append(append([]string{}, traceDeleteQueries...), `DELETE FROM sosyal.yayin WHERE sahip_id = $1`)
+	queries := append(append([]string{}, traceDeleteQueries...), `DELETE FROM social.publications WHERE owner_id = $1`)
 	return s.deleteInTx(ctx, userID, queries)
 }
 

@@ -47,7 +47,7 @@ func TestJobsWorker_FailStaleLyricsRuns(t *testing.T) {
 	if err := w.FailStaleLyrics(context.Background(), asynq.NewTask(TaskTypeLyricsStale, nil)); err != nil || l.calls != 1 {
 		t.Fatalf("err=%v calls=%d", err, l.calls)
 	}
-	if TaskTypeJobsSweep != "uretim:temizle" || TaskTypeLyricsStale != "soz:bayat-tara" || QueueMaintenance != "bakim" {
+	if TaskTypeJobsSweep != "jobs:cleanup" || TaskTypeLyricsStale != "lyrics:sweep-stale" || QueueMaintenance != "maintenance" {
 		t.Fatal("wire names changed")
 	}
 }
