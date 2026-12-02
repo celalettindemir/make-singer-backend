@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"log"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -55,11 +56,38 @@ type step struct {
 
 var registry []step
 
-// register adds a step. Steps register from init() functions in their own
-// files; Run executes them in registration order (Go initialises files in
-// file-name order) followed by the client-id step. Steps must not depend on
-// each other.
+// stepOrder is the fixed execution order of registered steps; the client-id
+// step always runs last (Run appends it). A step that is not registered yet
+// is skipped; a registered step missing from this list is an error, so the
+// order never depends on Go's file-init order.
+var stepOrder = []string{"identity", "social", "credit", "jobs"}
+
+// register adds a step to the registry. Steps register from init() functions
+// in their own files; registration order is irrelevant, Run orders them by
+// stepOrder.
 func register(s step) { registry = append(registry, s) }
+
+// orderedSteps returns the registered steps in stepOrder followed by tail.
+func orderedSteps(tail step) ([]step, error) {
+	byName := make(map[string]step, len(registry))
+	for _, s := range registry {
+		if _, dup := byName[s.name]; dup {
+			return nil, fmt.Errorf("dbrename: step %q registered twice", s.name)
+		}
+		byName[s.name] = s
+	}
+	var out []step
+	for _, name := range stepOrder {
+		if s, ok := byName[name]; ok {
+			out = append(out, s)
+			delete(byName, name)
+		}
+	}
+	for name := range byName {
+		return nil, fmt.Errorf("dbrename: step %q is registered but missing from stepOrder", name)
+	}
+	return append(out, tail), nil
+}
 
 // Run converts a legacy database. It takes its own advisory lock, so several
 // pods starting together run it one after the other, and must be called
@@ -84,7 +112,10 @@ func Run(ctx context.Context, pool *pgxpool.Pool, clientID string) error {
 		}
 	}()
 
-	steps := append(append([]step(nil), registry...), clientIDStep(clientID))
+	steps, err := orderedSteps(clientIDStep(clientID))
+	if err != nil {
+		return err
+	}
 	for _, s := range steps {
 		if err := runStep(ctx, conn, s); err != nil {
 			return fmt.Errorf("dbrename: step %s: %w", s.name, err)
@@ -130,6 +161,7 @@ func applyVersions(ctx context.Context, tx pgx.Tx, s step) error {
 	if table == "" {
 		table = defaultMigrationsTable
 	}
+	table = pgx.Identifier(strings.Split(table, ".")).Sanitize()
 	exists, err := tableExists(ctx, tx, table)
 	if err != nil || !exists {
 		return err
