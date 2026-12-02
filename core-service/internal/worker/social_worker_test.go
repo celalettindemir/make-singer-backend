@@ -122,9 +122,9 @@ func TestSocialWorker_CopiesAnalyzesPublishes(t *testing.T) {
 		t.Fatalf("Prepare: %v", err)
 	}
 	want := []copyCall{
-		{"masters/" + socialTestOwnerID + "/p1/m1.wav", "sosyal/" + socialTestPubID + "/master.wav"},
-		{"stems/" + socialTestOwnerID + "/p1/drums.mp3", "sosyal/" + socialTestPubID + "/stems/drums.mp3"},
-		{"stems/" + socialTestOwnerID + "/p1/bass.mp3", "sosyal/" + socialTestPubID + "/stems/bass.mp3"},
+		{"masters/" + socialTestOwnerID + "/p1/m1.wav", "social/" + socialTestPubID + "/master.wav"},
+		{"stems/" + socialTestOwnerID + "/p1/drums.mp3", "social/" + socialTestPubID + "/stems/drums.mp3"},
+		{"stems/" + socialTestOwnerID + "/p1/bass.mp3", "social/" + socialTestPubID + "/stems/bass.mp3"},
 	}
 	if len(setup.copier.copies) != len(want) {
 		t.Fatalf("copies = %v", setup.copier.copies)
@@ -134,14 +134,14 @@ func TestSocialWorker_CopiesAnalyzesPublishes(t *testing.T) {
 			t.Errorf("copy %d = %v, want %v", i, setup.copier.copies[i], b)
 		}
 	}
-	if *setup.analyzer.req != (client.AnalysisRequest{InputKey: "sosyal/" + socialTestPubID + "/master.wav", PreviewKey: "sosyal/" + socialTestPubID + "/onizleme.mp3", PeakCount: 64, PreviewSeconds: 30}) {
+	if *setup.analyzer.req != (client.AnalysisRequest{InputKey: "social/" + socialTestPubID + "/master.wav", PreviewKey: "social/" + socialTestPubID + "/preview.mp3", PeakCount: 64, PreviewSeconds: 30}) {
 		t.Fatalf("analysis request = %+v", *setup.analyzer.req)
 	}
 	s := setup.store.published
-	if s == nil || s.MasterKey != "sosyal/"+socialTestPubID+"/master.wav" || len(s.Waveform) != 64 || s.PreviewKey != "sosyal/"+socialTestPubID+"/onizleme.mp3" {
+	if s == nil || s.MasterKey != "social/"+socialTestPubID+"/master.wav" || len(s.Waveform) != 64 || s.PreviewKey != "social/"+socialTestPubID+"/preview.mp3" {
 		t.Fatalf("result = %+v", s)
 	}
-	if len(s.Stems) != 2 || s.Stems[1] != (social.StemRecord{ID: "bass", Instrument: "bass", Duration: 184, Key: "sosyal/" + socialTestPubID + "/stems/bass.mp3"}) {
+	if len(s.Stems) != 2 || s.Stems[1] != (social.StemRecord{ID: "bass", Instrument: "bass", Duration: 184, Key: "social/" + socialTestPubID + "/stems/bass.mp3"}) {
 		t.Fatalf("stem list = %+v", s.Stems)
 	}
 	if setup.store.markedFailed {
@@ -285,7 +285,7 @@ func TestSocialWorker_WithoutR2AndAnalyzer(t *testing.T) {
 	if err := w.Prepare(context.Background(), prepareTask()); err != nil {
 		t.Fatalf("Prepare: %v", err)
 	}
-	if d.published == nil || d.published.MasterKey != "sosyal/"+socialTestPubID+"/master.wav" || len(d.published.Waveform) != 0 {
+	if d.published == nil || d.published.MasterKey != "social/"+socialTestPubID+"/master.wav" || len(d.published.Waveform) != 0 {
 		t.Fatalf("result = %+v", d.published)
 	}
 }
@@ -332,7 +332,7 @@ func TestSocialWorker_DeleteFiles(t *testing.T) {
 		if err := w.DeleteFiles(context.Background(), task); err != nil {
 			t.Fatalf("%s: %v", d.name, err)
 		}
-		if d.wantDeleted != (len(s.prefixes) == 1 && s.prefixes[0] == "sosyal/"+socialTestPubID+"/") {
+		if d.wantDeleted != (len(s.prefixes) == 1 && s.prefixes[0] == "social/"+socialTestPubID+"/") {
 			t.Errorf("%s: onekler = %v", d.name, s.prefixes)
 		}
 	}

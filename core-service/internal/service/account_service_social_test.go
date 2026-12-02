@@ -66,7 +66,7 @@ func TestAccountService_DeleteRemovesSocialPrefixesAndRows(t *testing.T) {
 	if len(deleter.prefixes) != 10 {
 		t.Fatalf("expected 8 user + 2 social prefixes: %v", deleter.prefixes)
 	}
-	if !slices.Equal(deleter.prefixes[8:], []string{"sosyal/" + socialPub1 + "/", "sosyal/" + socialPub2 + "/"}) {
+	if !slices.Equal(deleter.prefixes[8:], []string{"social/" + socialPub1 + "/", "social/" + socialPub2 + "/"}) {
 		t.Fatalf("social prefixes = %v", deleter.prefixes[8:])
 	}
 	if !slices.Equal(social.deleted, []string{accountID}) {
@@ -80,7 +80,7 @@ func TestAccountService_DeleteRemovesSocialPrefixesAndRows(t *testing.T) {
 // Even while R2 is down the profile (and traces) are deleted immediately so
 // the user becomes invisible; publication rows remain and list the same ids again.
 func TestAccountService_CleanupDeletesProfileDespiteR2Error(t *testing.T) {
-	deleter := &selectiveDeleter{failPrefix: "sosyal/"}
+	deleter := &selectiveDeleter{failPrefix: "social/"}
 	social := &fakeSocialCleaner{ids: []string{socialPub1, socialPub2}, deleter: deleter}
 	svc := NewAccountService(&fakeIdentity{}, deleter, unreachableRedis(), &fakeQueue{}, social)
 	if err := svc.Cleanup(context.Background(), accountID); err == nil {
@@ -98,7 +98,7 @@ func TestAccountService_CleanupDeletesProfileDespiteR2Error(t *testing.T) {
 	if err := svc.Cleanup(context.Background(), accountID); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
-	if !slices.Equal(deleter.prefixes[18:], []string{"sosyal/" + socialPub1 + "/", "sosyal/" + socialPub2 + "/"}) {
+	if !slices.Equal(deleter.prefixes[18:], []string{"social/" + socialPub1 + "/", "social/" + socialPub2 + "/"}) {
 		t.Fatalf("the retry must delete the same social prefixes: %v", deleter.prefixes)
 	}
 	if !slices.Equal(social.deleted, []string{accountID}) {
@@ -125,7 +125,7 @@ func TestAccountService_CleanupTraceErrorDoesNotStopR2(t *testing.T) {
 
 // On an R2 error the rows remain: the delayed task finds the ids again.
 func TestAccountService_CleanupSocialR2ErrorKeepsRows(t *testing.T) {
-	deleter := &selectiveDeleter{failPrefix: "sosyal/" + socialPub2}
+	deleter := &selectiveDeleter{failPrefix: "social/" + socialPub2}
 	social := &fakeSocialCleaner{ids: []string{socialPub1, socialPub2}}
 	svc := NewAccountService(&fakeIdentity{}, deleter, unreachableRedis(), &fakeQueue{}, social)
 	if err := svc.Cleanup(context.Background(), accountID); err == nil {

@@ -138,7 +138,7 @@ type Preparation struct {
 }
 
 // StemRecord is an item of publications.stem_list: a copied stem. Key is the
-// sosyal/{pubId}/stems/{stemId}.{ext} copy.
+// social/{pubId}/stems/{stemId}.{ext} copy.
 type StemRecord struct {
 	ID         string  `json:"id"`
 	Instrument string  `json:"instrument"`

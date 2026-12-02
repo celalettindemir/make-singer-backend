@@ -62,7 +62,7 @@ func TestModerationSweep_DeletesRemovedFilesAfter30Days(t *testing.T) {
 	if err := w.Sweep(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(deleter.prefixes) != 1 || deleter.prefixes[0] != "sosyal/"+sweepPubID+"/" {
+	if len(deleter.prefixes) != 1 || deleter.prefixes[0] != "social/"+sweepPubID+"/" {
 		t.Fatalf("prefixes = %v", deleter.prefixes)
 	}
 	if !store.cleaned[sweepPubID] {

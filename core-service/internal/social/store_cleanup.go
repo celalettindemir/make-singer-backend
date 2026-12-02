@@ -6,7 +6,7 @@ import (
 )
 
 // ListPublicationIDs returns ALL of the user's publication IDs (soft-deleted
-// ones included). Account deletion clears the sosyal/{id}/ prefix for each of
+// ones included). Account deletion clears the social/{id}/ prefix for each of
 // them; the rows are deleted only once the R2 cleanup succeeded, so the
 // delayed retry can find the same IDs again.
 func (s *PostgresStore) ListPublicationIDs(ctx context.Context, userID string) ([]string, error) {

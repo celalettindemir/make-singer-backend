@@ -10,7 +10,7 @@ import (
 
 func TestAudioClient_PrepareImport_422Unprocessable(t *testing.T) {
 	c := testAudio(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ice-aktar-hazirla" {
+		if r.URL.Path != "/import-prepare" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
 		w.WriteHeader(http.StatusUnprocessableEntity)
@@ -42,7 +42,7 @@ func TestAudioClient_MeasureImport_DecodesNullable(t *testing.T) {
 		_, _ = w.Write([]byte(resp))
 	})
 	got, err := c.MeasureImport(context.Background(), &ImportMeasureRequest{InputKey: "k"})
-	if err != nil || path != "/ice-aktar-olc" {
+	if err != nil || path != "/import-measure" {
 		t.Fatalf("path %q err %v", path, err)
 	}
 	if got.BPM == nil || *got.BPM != 92.5 || got.Key == nil || got.Key.Tonic != "A" || got.Key.Scale != "minor" {
@@ -70,7 +70,7 @@ func TestAudioClient_ImportNotes_Contract(t *testing.T) {
 		BPM:      100,
 		NotesKey: "imports/u/j/notes.json",
 	})
-	if err != nil || path != "/ice-aktar-notalar" {
+	if err != nil || path != "/import-notes" {
 		t.Fatalf("path %q err %v", path, err)
 	}
 	if got.NotesURL != "https://r2/notes.json" || len(got.RangeMidi) != 2 || got.LinesMatched != 3 {

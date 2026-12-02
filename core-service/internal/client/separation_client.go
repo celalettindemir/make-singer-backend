@@ -12,7 +12,7 @@ import (
 	"github.com/makeasinger/api/internal/config"
 )
 
-// SeparateRequest is the separation-service /ayir request. Keys are R2 keys.
+// SeparateRequest is the separation-service /separate request. Keys are R2 keys.
 type SeparateRequest struct {
 	InputKey     string `json:"input_key"`
 	OutputPrefix string `json:"output_prefix"`
@@ -55,14 +55,14 @@ func NewSeparationClient(cfg *config.ImportConfig) *SeparationClient {
 // IsConfigured reports whether a service URL is set.
 func (c *SeparationClient) IsConfigured() bool { return c.baseURL != "" }
 
-// Separate calls /ayir. A 422 maps to ErrAudioUnprocessable; a 503 (model not
+// Separate calls /separate. A 422 maps to ErrAudioUnprocessable; a 503 (model not
 // loaded) is a plain error.
 func (c *SeparationClient) Separate(ctx context.Context, req *SeparateRequest) (*SeparateResponse, error) {
 	payload, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("separation: marshal request: %w", err)
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/ayir", bytes.NewReader(payload))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/separate", bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}

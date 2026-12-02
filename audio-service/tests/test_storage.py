@@ -5,41 +5,41 @@ import pytest
 from services.storage import StorageService, bucket_for
 
 
-class SahteS3:
+class FakeS3:
     """boto3 s3 istemcisinin testte kullanilan uclari."""
 
     def __init__(self):
-        self.yuklenenler = []
-        self.indirilenler = []
-        self.silinenler = []
+        self.uploads = []
+        self.downloads = []
+        self.deleted = []
 
     def upload_fileobj(self, data, bucket, key, ExtraArgs=None):
-        self.yuklenenler.append((bucket, key, ExtraArgs))
+        self.uploads.append((bucket, key, ExtraArgs))
 
     def download_file(self, bucket, key, path):
-        self.indirilenler.append((bucket, key, path))
+        self.downloads.append((bucket, key, path))
         with open(path, "wb") as f:
             f.write(b"ses")
 
     def delete_object(self, Bucket, Key):
-        self.silinenler.append((Bucket, Key))
+        self.deleted.append((Bucket, Key))
 
 
 @pytest.fixture
-def servis():
+def service():
     return StorageService(
         account_id="hesap",
-        access_key_id="anahtar",
+        access_key_id="access-key",
         secret_access_key="gizli",
         public_bucket="makeasinger-public",
         private_bucket="makeasinger-private",
         public_url="https://makesinger-cdn.celalettindemir.dev",
-        s3_client=SahteS3(),
+        s3_client=FakeS3(),
     )
 
 
 @pytest.mark.parametrize(
-    "anahtar,beklenen",
+    "key,expected",
     [
         ("exports/a.mp3", "makeasinger-public"),
         ("exports/a.zip", "makeasinger-public"),
@@ -51,41 +51,41 @@ def servis():
         ("exportsa.mp3", "makeasinger-private"),
     ],
 )
-def test_bucket_for(anahtar, beklenen):
-    assert bucket_for(anahtar, "makeasinger-public", "makeasinger-private") == beklenen
+def test_bucket_for(key, expected):
+    assert bucket_for(key, "makeasinger-public", "makeasinger-private") == expected
 
 
-def test_upload_dogru_bucket_secer(servis):
-    servis.upload("exports/a.mp3", b"veri", "audio/mpeg")
-    servis.upload("vocals/p/s/t.wav", b"veri", "audio/wav")
+def test_upload_picks_correct_bucket(service):
+    service.upload("exports/a.mp3", b"veri", "audio/mpeg")
+    service.upload("vocals/p/s/t.wav", b"veri", "audio/wav")
 
-    bucketlar = [y[0] for y in servis.s3_client.yuklenenler]
-    assert bucketlar == ["makeasinger-public", "makeasinger-private"]
+    buckets = [y[0] for y in service.s3_client.uploads]
+    assert buckets == ["makeasinger-public", "makeasinger-private"]
 
 
-def test_url_for_public_cdn_adresi(servis):
+def test_url_for_public_cdn_url(service):
     assert (
-        servis.url_for("exports/a.mp3")
+        service.url_for("exports/a.mp3")
         == "https://makesinger-cdn.celalettindemir.dev/exports/a.mp3"
     )
 
 
-def test_url_for_private_cdn_adresi_vermez(servis):
-    url = servis.url_for("vocals/p/s/t.wav")
+def test_url_for_private_gives_no_cdn_url(service):
+    url = service.url_for("vocals/p/s/t.wav")
     assert "makesinger-cdn" not in url
     assert "makeasinger-private" in url
 
 
-def test_download_key_to_file_s3_kullanir(servis, tmp_path):
-    hedef = tmp_path / "in.wav"
-    servis.download_key_to_file("masters/p/m.wav", str(hedef))
+def test_download_key_to_file_uses_s3(service, tmp_path):
+    target = tmp_path / "in.wav"
+    service.download_key_to_file("masters/p/m.wav", str(target))
 
-    assert servis.s3_client.indirilenler == [
-        ("makeasinger-private", "masters/p/m.wav", str(hedef))
+    assert service.s3_client.downloads == [
+        ("makeasinger-private", "masters/p/m.wav", str(target))
     ]
-    assert hedef.read_bytes() == b"ses"
+    assert target.read_bytes() == b"ses"
 
 
-def test_delete_dogru_bucket(servis):
-    servis.delete("stems/p/s.wav")
-    assert servis.s3_client.silinenler == [("makeasinger-private", "stems/p/s.wav")]
+def test_delete_uses_correct_bucket(service):
+    service.delete("stems/p/s.wav")
+    assert service.s3_client.deleted == [("makeasinger-private", "stems/p/s.wav")]

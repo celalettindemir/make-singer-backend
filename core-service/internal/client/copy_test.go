@@ -40,14 +40,14 @@ func fakeS3(t *testing.T) (*R2Client, *[]*http.Request) {
 
 func TestCopy_SameBucketUsesCopyObject(t *testing.T) {
 	c, requests := fakeS3(t)
-	if err := c.Copy(context.Background(), "masters/u1/p1/m.wav", "sosyal/y1/master.wav"); err != nil {
+	if err := c.Copy(context.Background(), "masters/u1/p1/m.wav", "social/y1/master.wav"); err != nil {
 		t.Fatalf("Kopyala: %v", err)
 	}
 	if len(*requests) != 1 {
 		t.Fatalf("expected a single request: %d", len(*requests))
 	}
 	r := (*requests)[0]
-	if r.Method != http.MethodPut || !strings.HasSuffix(r.URL.Path, "/makeasinger-private/sosyal/y1/master.wav") {
+	if r.Method != http.MethodPut || !strings.HasSuffix(r.URL.Path, "/makeasinger-private/social/y1/master.wav") {
 		t.Fatalf("request = %s %s", r.Method, r.URL.Path)
 	}
 	if got := r.Header.Get("X-Amz-Copy-Source"); got != "makeasinger-private/masters/u1/p1/m.wav" {
@@ -57,7 +57,7 @@ func TestCopy_SameBucketUsesCopyObject(t *testing.T) {
 
 func TestCopy_RejectsCrossBucket(t *testing.T) {
 	c, requests := fakeS3(t)
-	if err := c.Copy(context.Background(), "exports/u1/e1.mp3", "sosyal/y1/master.mp3"); err == nil {
+	if err := c.Copy(context.Background(), "exports/u1/e1.mp3", "social/y1/master.mp3"); err == nil {
 		t.Fatal("public -> private copy should have been rejected")
 	}
 	if len(*requests) != 0 {

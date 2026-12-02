@@ -53,7 +53,7 @@ func TestPostgresStore_ListStems(t *testing.T) {
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Fatalf("empty list = %#v, %v", empty, err)
 	}
-	want := []StemRecord{{ID: "drums", Instrument: "Davul", Duration: 12.5, Key: "sosyal/" + id + "/stems/drums.mp3"}}
+	want := []StemRecord{{ID: "drums", Instrument: "Davul", Duration: 12.5, Key: "social/" + id + "/stems/drums.mp3"}}
 	if _, err := pool.Exec(ctx, `UPDATE social.publications SET stem_list = $2 WHERE id = $1`, id, want); err != nil {
 		t.Fatal(err)
 	}

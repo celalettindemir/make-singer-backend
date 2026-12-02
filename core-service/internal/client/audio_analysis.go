@@ -2,7 +2,7 @@ package client
 
 import "context"
 
-// AnalysisRequest is the audio-service /analiz request. The keys are R2 object
+// AnalysisRequest is the audio-service /analyze request. The keys are R2 object
 // keys; the service reads the file through the S3 API and writes the preview
 // to PreviewKey. No signed URL is carried.
 type AnalysisRequest struct {
@@ -30,10 +30,10 @@ type AudioAnalyzer interface {
 
 var _ AudioAnalyzer = (*AudioClient)(nil)
 
-// Analyze calls the /analiz endpoint.
+// Analyze calls the /analyze endpoint.
 func (c *AudioClient) Analyze(ctx context.Context, req *AnalysisRequest) (*AnalysisResponse, error) {
 	var result AnalysisResponse
-	if err := c.post(ctx, "/analiz", req, &result); err != nil {
+	if err := c.post(ctx, "/analyze", req, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil

@@ -2,7 +2,7 @@ package client
 
 import "context"
 
-// GuideAnalyzeRequest is the audio-service /rehber-analiz request. Keys are
+// GuideAnalyzeRequest is the audio-service /guide-analyze request. Keys are
 // R2 object keys; no signed URL is carried.
 type GuideAnalyzeRequest struct {
 	GuideKey        string              `json:"guide_key"`
@@ -63,16 +63,16 @@ type GuideAudio interface {
 
 var _ GuideAudio = (*AudioClient)(nil)
 
-// AnalyzeGuide calls /rehber-analiz.
+// AnalyzeGuide calls /guide-analyze.
 func (c *AudioClient) AnalyzeGuide(ctx context.Context, req *GuideAnalyzeRequest) (*GuideAnalyzeResult, error) {
 	var result GuideAnalyzeResult
-	if err := c.post(ctx, "/rehber-analiz", req, &result); err != nil {
+	if err := c.post(ctx, "/guide-analyze", req, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
 }
 
-// PitchShift calls /perde-kaydir once per item, so a stems render's ten
+// PitchShift calls /pitch-shift once per item, so a stems render's ten
 // files never meet the client timeout in one request. The notes go with the
 // first request.
 func (c *AudioClient) PitchShift(ctx context.Context, items []PitchShiftItem, semitones int, notes *PitchShiftNotes) error {
@@ -85,7 +85,7 @@ func (c *AudioClient) PitchShift(ctx context.Context, items []PitchShiftItem, se
 		var out struct {
 			Outputs []string `json:"outputs"`
 		}
-		if err := c.post(ctx, "/perde-kaydir", body, &out); err != nil {
+		if err := c.post(ctx, "/pitch-shift", body, &out); err != nil {
 			return err
 		}
 	}

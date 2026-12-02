@@ -370,19 +370,19 @@ func (signingStorage) URLFor(_ context.Context, key string) (string, time.Time, 
 func TestService_Files(t *testing.T) {
 	store := newFakeStore()
 	ready := fakePublication(pubX, userA, VisibilityPublic, StatusPublished)
-	ready.MasterKey = "sosyal/" + pubX + "/master.wav"
+	ready.MasterKey = "social/" + pubX + "/master.wav"
 	store.publications[pubX] = ready
 	store.publications[pubY] = fakePublication(pubY, userA, VisibilityPublic, StatusPreparing)
 	ctx := context.Background()
 
 	s, _ := newTestService(store)
 	files, err := s.Files(ctx, userB, pubX)
-	if err != nil || !strings.HasSuffix(files.Master.URL, "/sosyal/"+pubX+"/master.wav") || files.Master.ExpiresAt != nil {
+	if err != nil || !strings.HasSuffix(files.Master.URL, "/social/"+pubX+"/master.wav") || files.Master.ExpiresAt != nil {
 		t.Fatalf("URL without R2 = %+v, %v", files, err)
 	}
 	signed := NewService(store, &fakeQueue{}, signingStorage{}, testR2())
 	files, err = signed.Files(ctx, userB, pubX)
-	if err != nil || files.Master.URL != "https://imzali.example/sosyal/"+pubX+"/master.wav" || files.Master.ExpiresAt == nil {
+	if err != nil || files.Master.URL != "https://imzali.example/social/"+pubX+"/master.wav" || files.Master.ExpiresAt == nil {
 		t.Fatalf("signed URL = %+v, %v", files, err)
 	}
 	if _, err := s.Files(ctx, userA, pubY); !errors.Is(err, ErrInvalidStatus) {

@@ -23,24 +23,24 @@ ENV = onset_envelope(GUIDE, R16)
 S0 = 5 * R16
 
 
-def test_kayma_340ms_bulunur():
+def test_shift_340ms_found():
     take = np.concatenate([np.zeros(int(0.34 * R16)), GUIDE[S0 : S0 + 8 * R16]])
     shift, corr = find_shift_ms(take, ENV, start_ms=5000)
     assert abs(shift - (-340)) <= 20 and corr >= 0.25
 
 
-def test_ilgisiz_take_kayma_sifir():
+def test_unrelated_take_shift_zero():
     shift, _ = find_shift_ms(_song(8, 8), ENV, start_ms=5000)
     assert shift == 0
 
 
-def test_500ms_disina_cikmaz():
+def test_stays_within_500ms():
     take = np.concatenate([np.zeros(int(0.8 * R16)), GUIDE[S0 : S0 + 8 * R16]])
     shift, _ = find_shift_ms(take, ENV, start_ms=5000)
     assert abs(shift) <= 500
 
 
-def test_negatif_kaymada_bas_kirpilir_once_tasmaz():
+def test_negative_shift_trims_head_does_not_pad():
     x = np.arange(RATE, dtype=np.float32)
     at, seg = place_take(x, RATE, start_ms=2000, end_ms=2500, shift_ms=-340)
     assert at == 2 * RATE
@@ -48,7 +48,7 @@ def test_negatif_kaymada_bas_kirpilir_once_tasmaz():
     assert len(seg) == RATE // 2
 
 
-def test_pozitif_kayma_gec_baslatir_end_ms_de_keser():
+def test_positive_shift_starts_late_and_cuts_end_ms():
     x = np.arange(RATE, dtype=np.float32)
     at, seg = place_take(x, RATE, start_ms=2000, end_ms=2500, shift_ms=100)
     assert at == int(2.1 * RATE) and len(seg) == int(0.4 * RATE)

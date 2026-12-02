@@ -70,7 +70,7 @@ def test_ffmpeg_failure_is_500(monkeypatch):
     monkeypatch.setattr(main, "pitch_service", PitchService(FakeStorage()))
     client = TestClient(main.app)
     resp = client.post(
-        "/perde-kaydir",
+        "/pitch-shift",
         json={"items": [{"input_key": "a.mp3", "output_key": "b.mp3"}], "semitones": 2},
     )
     assert resp.status_code == 500

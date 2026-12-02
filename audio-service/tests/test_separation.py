@@ -1,6 +1,6 @@
 """Ayirma servisi testleri: sahte model, ag yok, torch/demucs yuklenmez.
 
-`agir` isaretli test gercek htdemucs modelini kullanir ve varsayilan kosuda
+`heavy` isaretli test gercek htdemucs modelini kullanir ve varsayilan kosuda
 atlanir (imajda calistirilir).
 """
 
@@ -16,193 +16,197 @@ from pydub import AudioSegment
 import separation_main
 from services.separation import (
     SeparationService,
-    ayir,
+    separate_waveform,
 )
 
 SR = 44100
 
 
-class SahteModel:
+class FakeModel:
     samplerate = 44100
     audio_channels = 2
     sources = ("drums", "bass", "other", "vocals")
 
 
-def sahte_uygula(model, girdi, **kwargs):
+def fake_apply(model, input, **kwargs):
     """Girdiyi dort esit parcaya boler: (1, C, N) -> (1, 4, C, N)."""
-    return np.repeat(girdi[:, None, :, :] / 4.0, 4, axis=1)
+    return np.repeat(input[:, None, :, :] / 4.0, 4, axis=1)
 
 
-class SahteStorage:
-    def __init__(self, icerik: bytes = b""):
-        self.icerik = icerik
-        self.yuklenen = {}
+class FakeStorage:
+    def __init__(self, content: bytes = b""):
+        self.content = content
+        self.uploaded = {}
 
     def download_key_to_file(self, key, path):
         with open(path, "wb") as f:
-            f.write(self.icerik)
+            f.write(self.content)
 
     def upload_file(self, key, path, content_type):
         with open(path, "rb") as f:
-            self.yuklenen[key] = (content_type, f.read())
+            self.uploaded[key] = (content_type, f.read())
         return key
 
 
-def _sinus_wav(tmp_path, saniye: float) -> bytes:
-    t = np.arange(int(SR * saniye)) / SR
-    dalga = (np.sin(2 * np.pi * 220 * t) * 10000).astype(np.int16)
-    ses = AudioSegment(data=dalga.tobytes(), sample_width=2, frame_rate=SR, channels=1)
-    yol = tmp_path / "kaynak.wav"
-    ses.export(str(yol), format="wav")
-    return yol.read_bytes()
+def _sine_wav(tmp_path, seconds: float) -> bytes:
+    t = np.arange(int(SR * seconds)) / SR
+    waveform = (np.sin(2 * np.pi * 220 * t) * 10000).astype(np.int16)
+    audio = AudioSegment(
+        data=waveform.tobytes(), sample_width=2, frame_rate=SR, channels=1
+    )
+    path = tmp_path / "kaynak.wav"
+    audio.export(str(path), format="wav")
+    return path.read_bytes()
 
 
-def _servis(storage, uygula=sahte_uygula):
-    return SeparationService(storage, model_yukle=SahteModel, uygula=uygula)
+def _service(storage, apply_fn=fake_apply):
+    return SeparationService(storage, load_model=FakeModel, apply_fn=apply_fn)
 
 
-def test_mono_girdi_stereoya_cevrilir():
-    dalga = np.random.default_rng(0).standard_normal((1, 4000)).astype(np.float32)
-    sonuc = ayir(dalga, SahteModel(), uygula=sahte_uygula)
-    for stem in sonuc.values():
+def test_mono_input_converted_to_stereo():
+    waveform = np.random.default_rng(0).standard_normal((1, 4000)).astype(np.float32)
+    result = separate_waveform(waveform, FakeModel(), apply_fn=fake_apply)
+    for stem in result.values():
         assert stem.shape == (2, 4000)
 
 
-def test_normalizasyon_geri_alinir():
+def test_normalization_is_reverted():
     # Zero-mean input like real audio: demucs adds the removed mean back to every
     # stem, so only a (near) zero mean keeps the stems summing to the input.
-    dalga = np.random.default_rng(1).standard_normal((2, 4000)).astype(np.float32) * 0.1
-    dalga -= dalga.mean()
-    sonuc = ayir(dalga, SahteModel(), uygula=sahte_uygula)
-    toplam = sum(sonuc.values())
-    assert np.allclose(toplam, dalga, atol=1e-4)
+    waveform = (
+        np.random.default_rng(1).standard_normal((2, 4000)).astype(np.float32) * 0.1
+    )
+    waveform -= waveform.mean()
+    result = separate_waveform(waveform, FakeModel(), apply_fn=fake_apply)
+    total = sum(result.values())
+    assert np.allclose(total, waveform, atol=1e-4)
 
 
-def test_stem_adlari_esleme():
-    dalga = np.zeros((2, 100), dtype=np.float32)
-    sonuc = ayir(dalga, SahteModel(), uygula=sahte_uygula)
-    assert set(sonuc) == {"vocal", "drums", "bass", "rest"}
+def test_stem_name_mapping():
+    waveform = np.zeros((2, 100), dtype=np.float32)
+    result = separate_waveform(waveform, FakeModel(), apply_fn=fake_apply)
+    assert set(result) == {"vocal", "drums", "bass", "rest"}
 
 
-def test_ayir_ucu_anahtarlari_onekin_altina_yazar(tmp_path):
-    sahte = SahteStorage(_sinus_wav(tmp_path, 3))
-    separation_main.separation_service = _servis(sahte)
-    istemci = TestClient(separation_main.app)
-    yanit = istemci.post(
-        "/ayir",
+def test_separate_endpoint_writes_keys_under_prefix(tmp_path):
+    fake = FakeStorage(_sine_wav(tmp_path, 3))
+    separation_main.separation_service = _service(fake)
+    client = TestClient(separation_main.app)
+    response = client.post(
+        "/separate",
         json={"input_key": "imports/u/j/source.wav", "output_prefix": "imports/u/j/"},
     )
-    assert yanit.status_code == 200
-    govde = yanit.json()
-    assert abs(govde["duration_ms"] - 3000) <= 50
-    assert [s["instrument"] for s in govde["stems"]] == [
+    assert response.status_code == 200
+    body = response.json()
+    assert abs(body["duration_ms"] - 3000) <= 50
+    assert [s["instrument"] for s in body["stems"]] == [
         "vocal",
         "drums",
         "bass",
         "rest",
     ]
-    assert [s["key"] for s in govde["stems"]] == [
+    assert [s["key"] for s in body["stems"]] == [
         "imports/u/j/vocal.mp3",
         "imports/u/j/drums.mp3",
         "imports/u/j/bass.mp3",
         "imports/u/j/rest.mp3",
     ]
-    assert set(sahte.yuklenen) == {s["key"] for s in govde["stems"]}
-    tur, veri = sahte.yuklenen["imports/u/j/vocal.mp3"]
-    assert tur == "audio/mpeg"
-    yol = tmp_path / "vocal.mp3"
-    yol.write_bytes(veri)
-    mp3 = AudioSegment.from_file(str(yol), format="mp3")
+    assert set(fake.uploaded) == {s["key"] for s in body["stems"]}
+    kind, data = fake.uploaded["imports/u/j/vocal.mp3"]
+    assert kind == "audio/mpeg"
+    path = tmp_path / "vocal.mp3"
+    path.write_bytes(data)
+    mp3 = AudioSegment.from_file(str(path), format="mp3")
     assert (mp3.frame_rate, mp3.channels) == (44100, 2)
 
 
-def test_ayir_ucu_fazla_alani_reddeder():
-    separation_main.separation_service = _servis(SahteStorage())
-    yanit = TestClient(separation_main.app).post(
-        "/ayir", json={"input_key": "a", "output_prefix": "b/", "x": 1}
+def test_separate_endpoint_rejects_extra_field():
+    separation_main.separation_service = _service(FakeStorage())
+    response = TestClient(separation_main.app).post(
+        "/separate", json={"input_key": "a", "output_prefix": "b/", "x": 1}
     )
-    assert yanit.status_code == 422
+    assert response.status_code == 422
 
 
-def test_servis_yoksa_503():
+def test_missing_service_503():
     separation_main.separation_service = None
-    yanit = TestClient(separation_main.app).post(
-        "/ayir", json={"input_key": "a", "output_prefix": "b/"}
+    response = TestClient(separation_main.app).post(
+        "/separate", json={"input_key": "a", "output_prefix": "b/"}
     )
-    assert yanit.status_code == 503
+    assert response.status_code == 503
 
 
-def test_bozuk_dosya_422():
-    sahte = SahteStorage(b"bu bir ses degil")
-    separation_main.separation_service = _servis(sahte)
-    yanit = TestClient(separation_main.app).post(
-        "/ayir", json={"input_key": "imports/u/j/source.mp3", "output_prefix": "p/"}
+def test_corrupt_file_422():
+    fake = FakeStorage(b"bu bir ses degil")
+    separation_main.separation_service = _service(fake)
+    response = TestClient(separation_main.app).post(
+        "/separate", json={"input_key": "imports/u/j/source.mp3", "output_prefix": "p/"}
     )
-    assert yanit.status_code == 422
-    assert yanit.json()["detail"] == "undecodable"
-    assert sahte.yuklenen == {}
+    assert response.status_code == 422
+    assert response.json()["detail"] == "undecodable"
+    assert fake.uploaded == {}
 
 
 @pytest.mark.asyncio
-async def test_ayni_anda_tek_is(tmp_path):
-    iceride = 0
-    en_cok = 0
-    kilit = threading.Lock()
+async def test_single_job_at_a_time(tmp_path):
+    inside = 0
+    most = 0
+    lock = threading.Lock()
 
-    def sayacli_uygula(model, girdi, **kwargs):
-        nonlocal iceride, en_cok
-        with kilit:
-            iceride += 1
-            en_cok = max(en_cok, iceride)
+    def counting_apply(model, input, **kwargs):
+        nonlocal inside, most
+        with lock:
+            inside += 1
+            most = max(most, inside)
         time.sleep(0.2)
-        with kilit:
-            iceride -= 1
-        return sahte_uygula(model, girdi, **kwargs)
+        with lock:
+            inside -= 1
+        return fake_apply(model, input, **kwargs)
 
-    sahte = SahteStorage(_sinus_wav(tmp_path, 1))
-    servis = _servis(sahte, uygula=sayacli_uygula)
+    fake = FakeStorage(_sine_wav(tmp_path, 1))
+    service = _service(fake, apply_fn=counting_apply)
     await asyncio.gather(
-        servis.separate("imports/u/a/source.wav", "imports/u/a/"),
-        servis.separate("imports/u/b/source.wav", "imports/u/b/"),
+        service.separate("imports/u/a/source.wav", "imports/u/a/"),
+        service.separate("imports/u/b/source.wav", "imports/u/b/"),
     )
-    assert en_cok == 1
+    assert most == 1
 
 
-@pytest.mark.agir
-def test_gercek_model_vokali_ayirir(tmp_path):
+@pytest.mark.heavy
+def test_real_model_separates_vocal(tmp_path):
     rng = np.random.default_rng(0)
     n = SR * 10
     t = np.arange(n) / SR
-    ses = 0.3 * np.sin(2 * np.pi * (220 + 5 * np.sin(2 * np.pi * 5 * t)) * t)
-    for vurus in np.arange(0, 10, 0.5):
-        i = int(vurus * SR)
-        ses[i : i + 2000] += (
+    audio = 0.3 * np.sin(2 * np.pi * (220 + 5 * np.sin(2 * np.pi * 5 * t)) * t)
+    for beat in np.arange(0, 10, 0.5):
+        i = int(beat * SR)
+        audio[i : i + 2000] += (
             rng.standard_normal(2000) * 0.5 * np.exp(-np.arange(2000) / 400)
         )
-    ses += rng.standard_normal(n) * 0.01
-    pcm = (np.clip(ses, -1, 1) * 32767).astype(np.int16)
-    yol = tmp_path / "ornek.wav"
+    audio += rng.standard_normal(n) * 0.01
+    pcm = (np.clip(audio, -1, 1) * 32767).astype(np.int16)
+    path = tmp_path / "ornek.wav"
     AudioSegment(data=pcm.tobytes(), sample_width=2, frame_rate=SR, channels=1).export(
-        str(yol), format="wav"
+        str(path), format="wav"
     )
 
-    sahte = SahteStorage(yol.read_bytes())
-    servis = SeparationService(sahte)  # varsayilan: gercek htdemucs
-    sonuc = asyncio.run(servis.separate("imports/u/j/source.wav", "imports/u/j/"))
+    fake = FakeStorage(path.read_bytes())
+    service = SeparationService(fake)  # varsayilan: gercek htdemucs
+    result = asyncio.run(service.separate("imports/u/j/source.wav", "imports/u/j/"))
 
-    assert abs(sonuc["duration_ms"] - 10000) <= 50
-    assert [s["instrument"] for s in sonuc["stems"]] == [
+    assert abs(result["duration_ms"] - 10000) <= 50
+    assert [s["instrument"] for s in result["stems"]] == [
         "vocal",
         "drums",
         "bass",
         "rest",
     ]
-    enerjiler = {}
-    for s in sonuc["stems"]:
-        yol_mp3 = tmp_path / (s["instrument"] + ".mp3")
-        yol_mp3.write_bytes(sahte.yuklenen[s["key"]][1])
-        parca = AudioSegment.from_file(str(yol_mp3), format="mp3")
-        assert abs(len(parca) - 10000) <= 100
-        enerjiler[s["instrument"]] = parca.rms
-    assert max(enerjiler.values()) > 0
-    assert len(set(enerjiler.values())) > 1
+    energies = {}
+    for s in result["stems"]:
+        mp3_path = tmp_path / (s["instrument"] + ".mp3")
+        mp3_path.write_bytes(fake.uploaded[s["key"]][1])
+        piece = AudioSegment.from_file(str(mp3_path), format="mp3")
+        assert abs(len(piece) - 10000) <= 100
+        energies[s["instrument"]] = piece.rms
+    assert max(energies.values()) > 0
+    assert len(set(energies.values())) > 1

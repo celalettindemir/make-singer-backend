@@ -102,7 +102,7 @@ func decodeSocialTaskPayload(t *asynq.Task) (string, error) {
 	return id.String(), nil
 }
 
-// Prepare copies the publication's files under sosyal/{id}/, analyzes them
+// Prepare copies the publication's files under social/{id}/, analyzes them
 // and publishes. Copy errors are retried; on the last attempt the publication
 // is marked failed. An analysis error does not block publishing: the waveform
 // stays empty.
@@ -237,7 +237,7 @@ func (w *SocialWorker) analyze(ctx context.Context, id string, result *social.Pr
 	result.PreviewKey = previewKey
 }
 
-// DeleteFiles cleans the sosyal/{id}/ prefix of a deleted publication. If the
+// DeleteFiles cleans the social/{id}/ prefix of a deleted publication. If the
 // row is still live (not deleted) nothing is removed.
 func (w *SocialWorker) DeleteFiles(ctx context.Context, t *asynq.Task) error {
 	id, err := decodeSocialTaskPayload(t)

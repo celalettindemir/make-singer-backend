@@ -20,7 +20,7 @@ const (
 	// TaskTypePrepare copies the publication's files, analyzes them and
 	// publishes it (social queue).
 	TaskTypePrepare = "social:prepare"
-	// TaskTypeDeleteFiles cleans the deleted publication's sosyal/{id}/ prefix
+	// TaskTypeDeleteFiles cleans the deleted publication's social/{id}/ prefix
 	// after 24 hours (maintenance queue).
 	TaskTypeDeleteFiles = "social:delete-files"
 

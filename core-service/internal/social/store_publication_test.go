@@ -267,8 +267,8 @@ func TestPostgresStore_Preparation(t *testing.T) {
 	waveform := make([]float64, 64)
 	waveform[3] = 1
 	result := PreparationResult{
-		MasterKey: "sosyal/" + ins.ID + "/master.wav",
-		Stems:     []StemRecord{{ID: "s1", Instrument: "drums", Duration: 184, Key: "sosyal/" + ins.ID + "/stems/s1.mp3"}},
+		MasterKey: "social/" + ins.ID + "/master.wav",
+		Stems:     []StemRecord{{ID: "s1", Instrument: "drums", Duration: 184, Key: "social/" + ins.ID + "/stems/s1.mp3"}},
 		Waveform:  waveform,
 	}
 	if err := store.Publish(ctx, ins.ID, result); err != nil {

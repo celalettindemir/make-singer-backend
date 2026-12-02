@@ -8,7 +8,7 @@ import boto3
 # Yalnizca bu onekteki nesneler public bucket'a gider. Ayni kural Go'da
 # internal/client/bucket.go icindeki publicOnek sabiti; ikisi birlikte
 # degistirilir.
-PUBLIC_ONEK = "exports/"
+PUBLIC_PREFIX = "exports/"
 
 
 def bucket_for(key: str, public_bucket: str, private_bucket: str) -> str:
@@ -17,7 +17,7 @@ def bucket_for(key: str, public_bucket: str, private_bucket: str) -> str:
     Bilinmeyen onek PRIVATE'a duser: yanlis tarafa dusen bir dosya sizinti
     degil, yalnizca erisilemezlik uretsin.
     """
-    if key.startswith(PUBLIC_ONEK):
+    if key.startswith(PUBLIC_PREFIX):
         return public_bucket
     return private_bucket
 

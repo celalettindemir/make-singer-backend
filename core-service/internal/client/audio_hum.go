@@ -2,7 +2,7 @@ package client
 
 import "context"
 
-// HumPrepareRequest is the audio-service /mirilti-hazirla request. Keys are R2
+// HumPrepareRequest is the audio-service /hum-prepare request. Keys are R2
 // object keys: the uploaded source and the mp3 to write.
 type HumPrepareRequest struct {
 	InputKey  string `json:"input_key"`
@@ -22,10 +22,10 @@ type HumPreparer interface {
 
 var _ HumPreparer = (*AudioClient)(nil)
 
-// PrepareHum calls /mirilti-hazirla.
+// PrepareHum calls /hum-prepare.
 func (c *AudioClient) PrepareHum(ctx context.Context, req *HumPrepareRequest) (*HumPrepareResponse, error) {
 	var result HumPrepareResponse
-	if err := c.post(ctx, "/mirilti-hazirla", req, &result); err != nil {
+	if err := c.post(ctx, "/hum-prepare", req, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil

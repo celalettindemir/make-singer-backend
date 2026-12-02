@@ -8,172 +8,172 @@ from pydub import AudioSegment
 
 from services.master import PROFILES, MasterService, _to_float
 
-ORNEK_HIZI = 48000
+SAMPLE_RATE = 48000
 
 
-def sinus(frekans, saniye=1.0, genlik=1.0, kanal=2):
+def sine(frequency, seconds=1.0, magnitude=1.0, channel=2):
     """Verilen genlikte (0-1) 16 bit sinus; genlik 1.0 tam olcek demek."""
-    t = np.arange(int(ORNEK_HIZI * saniye)) / ORNEK_HIZI
-    dalga = genlik * np.sin(2 * np.pi * frekans * t)
-    tam = np.round(dalga * 32767).astype(np.int16)
-    karisik = np.repeat(tam[:, None], kanal, axis=1).reshape(-1)
+    t = np.arange(int(SAMPLE_RATE * seconds)) / SAMPLE_RATE
+    waveform = magnitude * np.sin(2 * np.pi * frequency * t)
+    full = np.round(waveform * 32767).astype(np.int16)
+    mixed = np.repeat(full[:, None], channel, axis=1).reshape(-1)
     return AudioSegment(
-        karisik.tobytes(), frame_rate=ORNEK_HIZI, sample_width=2, channels=kanal
+        mixed.tobytes(), frame_rate=SAMPLE_RATE, sample_width=2, channels=channel
     )
 
 
-def ornekler(ses):
-    dizi = np.array(ses.get_array_of_samples(), dtype=np.float64)
-    return dizi / float(2 ** (8 * ses.sample_width - 1))
+def samples(audio):
+    array = np.array(audio.get_array_of_samples(), dtype=np.float64)
+    return array / float(2 ** (8 * audio.sample_width - 1))
 
 
-def frekans_genligi(ses, frekans):
+def frequency_magnitude(audio, frequency):
     """Sol kanalda tek bir frekansin genligi (DFT izdusumu)."""
-    sol = ornekler(ses)[:: ses.channels]
-    t = np.arange(len(sol)) / ses.frame_rate
-    return 2 * abs(np.mean(sol * np.exp(-2j * np.pi * frekans * t)))
+    left = samples(audio)[:: audio.channels]
+    t = np.arange(len(left)) / audio.frame_rate
+    return 2 * abs(np.mean(left * np.exp(-2j * np.pi * frequency * t)))
 
 
-def test_tam_olcek_stemler_toplaninca_kirpilmaz():
+def test_full_scale_stems_do_not_clip_when_summed():
     """Iki tam olcek stem ust uste binince tepe kirpilmamali, sekil korunmali."""
-    a = sinus(440, genlik=0.9)
-    b = sinus(440, genlik=0.9)
+    a = sine(440, magnitude=0.9)
+    b = sine(440, magnitude=0.9)
 
-    karisim = MasterService()._mix_stems([a, b], [{}, {}])
+    mix = MasterService()._mix_stems([a, b], [{}, {}])
 
-    s = ornekler(karisim)
-    kirpik = np.sum(np.abs(s) >= 0.999)
-    assert kirpik == 0
+    s = samples(mix)
+    clipped = np.sum(np.abs(s) >= 0.999)
+    assert clipped == 0
     # Kirpilmis sinus kare dalgaya doner; temiz toplam 3. harmonik tasimaz.
-    assert frekans_genligi(karisim, 1320) < 0.01 * frekans_genligi(karisim, 440)
+    assert frequency_magnitude(mix, 1320) < 0.01 * frequency_magnitude(mix, 440)
 
 
-def test_vokal_eklenince_kirpilmaz():
-    muzik = sinus(220, genlik=0.9)
-    vokal = sinus(220, genlik=0.9, kanal=1)
+def test_adding_vocal_does_not_clip():
+    music = sine(220, magnitude=0.9)
+    vocal = sine(220, magnitude=0.9, channel=1)
 
-    toplam = MasterService._sum([muzik, vokal])
+    total = MasterService._sum([music, vocal])
 
-    assert np.sum(np.abs(ornekler(toplam)) >= 0.999) == 0
-    assert toplam.channels == 2
-    assert len(toplam) == len(muzik)
-
-
-def test_toplam_kisa_parcayi_uzuna_tamamlar():
-    uzun = sinus(220, saniye=1.0, genlik=0.2)
-    kisa = sinus(220, saniye=0.5, genlik=0.2)
-
-    assert len(MasterService._sum([uzun, kisa])) == len(uzun)
+    assert np.sum(np.abs(samples(total)) >= 0.999) == 0
+    assert total.channels == 2
+    assert len(total) == len(music)
 
 
-def test_warm_frekans_dengesini_korur():
+def test_sum_pads_short_piece_to_long():
+    long = sine(220, seconds=1.0, magnitude=0.2)
+    short = sine(220, seconds=0.5, magnitude=0.2)
+
+    assert len(MasterService._sum([long, short])) == len(long)
+
+
+def test_warm_keeps_frequency_balance():
     """Eski EQ sesi 200 Hz alt geciren ve 8 kHz ust geciren suzgeclerden
     art arda geciriyordu; normalize bunu tek tonda gizler, karisimda gizleyemez."""
-    giris = sinus(60, genlik=0.3).overlay(sinus(1000, genlik=0.3))
+    input = sine(60, magnitude=0.3).overlay(sine(1000, magnitude=0.3))
 
-    cikis = MasterService()._apply_mastering(giris, PROFILES["warm"])
+    output = MasterService()._apply_mastering(input, PROFILES["warm"])
 
-    oran = frekans_genligi(cikis, 1000) / frekans_genligi(cikis, 60)
+    ratio = frequency_magnitude(output, 1000) / frequency_magnitude(output, 60)
     # warm basi +2 dB, ortayi duz birakir: oran 1'in biraz altinda kalmali.
-    assert 0.5 < oran < 1.0
+    assert 0.5 < ratio < 1.0
 
 
-def test_warm_basi_ortaya_gore_yukseltir():
-    bas = sinus(60, genlik=0.3)
-    orta = sinus(1000, genlik=0.3)
-    servis = MasterService()
+def test_warm_boosts_bass_relative_to_mid():
+    bass = sine(60, magnitude=0.3)
+    mid = sine(1000, magnitude=0.3)
+    service = MasterService()
     eq = {"eq": PROFILES["warm"]["eq"]}
 
-    bas_kazanc = frekans_genligi(servis._apply_eq(bas, eq), 60) / 0.3
-    orta_kazanc = frekans_genligi(servis._apply_eq(orta, eq), 1000) / 0.3
+    bass_gain = frequency_magnitude(service._apply_eq(bass, eq), 60) / 0.3
+    mid_gain = frequency_magnitude(service._apply_eq(mid, eq), 1000) / 0.3
 
-    assert bas_kazanc > orta_kazanc * 1.15
+    assert bass_gain > mid_gain * 1.15
 
 
-def test_loud_tizi_ortaya_gore_yukseltir():
-    tiz = sinus(12000, genlik=0.3)
-    orta = sinus(1000, genlik=0.3)
-    servis = MasterService()
+def test_loud_boosts_treble_relative_to_mid():
+    treble = sine(12000, magnitude=0.3)
+    mid = sine(1000, magnitude=0.3)
+    service = MasterService()
     eq = {"eq": PROFILES["loud"]["eq"]}
 
-    tiz_kazanc = frekans_genligi(servis._apply_eq(tiz, eq), 12000) / 0.3
-    orta_kazanc = frekans_genligi(servis._apply_eq(orta, eq), 1000) / 0.3
+    treble_gain = frequency_magnitude(service._apply_eq(treble, eq), 12000) / 0.3
+    mid_gain = frequency_magnitude(service._apply_eq(mid, eq), 1000) / 0.3
 
     # Tek kutuplu shelf 12 kHz'de nominal +2 dB'nin ~+1 dB'ini verir.
-    assert tiz_kazanc > orta_kazanc * 1.1
+    assert treble_gain > mid_gain * 1.1
 
 
-def test_duz_eq_sesi_degistirmez():
-    giris = sinus(1000, genlik=0.3)
+def test_flat_eq_leaves_audio_unchanged():
+    input = sine(1000, magnitude=0.3)
 
-    cikis = MasterService()._apply_eq(giris, {"eq": PROFILES["clean"]["eq"]})
+    output = MasterService()._apply_eq(input, {"eq": PROFILES["clean"]["eq"]})
 
-    assert np.allclose(ornekler(cikis), ornekler(giris), atol=1e-4)
-
-
-def _yerlestir(vokal, **alanlar):
-    return MasterService._place_take(vokal, alanlar)
+    assert np.allclose(samples(output), samples(input), atol=1e-4)
 
 
-def test_vokal_start_ms_kadar_sessizlikle_baslar():
-    vokal = sinus(440, saniye=1.0, genlik=0.5)
-
-    yerlesik = _yerlestir(vokal, start_ms=1000)
-
-    assert len(yerlesik) == 2000
-    s = ornekler(yerlesik)
-    assert np.max(np.abs(s[: ORNEK_HIZI * yerlesik.channels])) == 0
-    assert np.max(np.abs(s[ORNEK_HIZI * yerlesik.channels :])) > 0.4
-    assert yerlesik.channels == vokal.channels
-    assert yerlesik.frame_rate == vokal.frame_rate
+def _place(vocal, **fields):
+    return MasterService._place_take(vocal, fields)
 
 
-def test_vokal_end_ms_ile_kesilir_ve_sonu_solar():
-    vokal = sinus(440, saniye=2.0, genlik=0.5)
+def test_vocal_starts_with_silence_for_start_ms():
+    vocal = sine(440, seconds=1.0, magnitude=0.5)
 
-    yerlesik = _yerlestir(vokal, start_ms=500, end_ms=1500)
+    builtin = _place(vocal, start_ms=1000)
 
-    assert len(yerlesik) == 1500  # 500 sessizlik + 1000 kesilmis vokal
-    s = ornekler(yerlesik)[:: yerlesik.channels]
+    assert len(builtin) == 2000
+    s = samples(builtin)
+    assert np.max(np.abs(s[: SAMPLE_RATE * builtin.channels])) == 0
+    assert np.max(np.abs(s[SAMPLE_RATE * builtin.channels :])) > 0.4
+    assert builtin.channels == vocal.channels
+    assert builtin.frame_rate == vocal.frame_rate
+
+
+def test_vocal_cut_at_end_ms_and_fades_out():
+    vocal = sine(440, seconds=2.0, magnitude=0.5)
+
+    builtin = _place(vocal, start_ms=500, end_ms=1500)
+
+    assert len(builtin) == 1500  # 500 sessizlik + 1000 kesilmis vokal
+    s = samples(builtin)[:: builtin.channels]
     assert np.max(np.abs(s[-10:])) < 0.05  # fade-out kesimde sifira iner
-    assert np.max(np.abs(s[-ORNEK_HIZI // 10 : -ORNEK_HIZI // 20])) > 0.4
+    assert np.max(np.abs(s[-SAMPLE_RATE // 10 : -SAMPLE_RATE // 20])) > 0.4
 
 
-def test_vokal_end_ms_vokalden_uzunsa_dokunmaz():
-    vokal = sinus(440, saniye=1.0, genlik=0.5)
+def test_vocal_end_ms_beyond_vocal_length_leaves_it():
+    vocal = sine(440, seconds=1.0, magnitude=0.5)
 
-    yerlesik = _yerlestir(vokal, end_ms=5000)
+    builtin = _place(vocal, end_ms=5000)
 
-    assert len(yerlesik) == 1000
-    assert ornekler(yerlesik).tolist() == ornekler(vokal).tolist()
-
-
-def test_alan_yoksa_eski_davranis():
-    vokal = sinus(440, saniye=1.0, genlik=0.5)
-
-    yerlesik = _yerlestir(vokal, key="x", volume=1.0, start_ms=None, end_ms=None)
-
-    assert yerlesik.raw_data == vokal.raw_data
+    assert len(builtin) == 1000
+    assert samples(builtin).tolist() == samples(vocal).tolist()
 
 
-def test_farkli_bolumlerdeki_vokaller_cakismaz():
-    a = sinus(440, saniye=1.0, genlik=0.5)
-    b = sinus(660, saniye=1.0, genlik=0.5)
+def test_missing_field_keeps_old_behavior():
+    vocal = sine(440, seconds=1.0, magnitude=0.5)
 
-    toplam = MasterService._sum(
-        [_yerlestir(a, start_ms=0, end_ms=1000), _yerlestir(b, start_ms=1000)]
+    builtin = _place(vocal, key="x", volume=1.0, start_ms=None, end_ms=None)
+
+    assert builtin.raw_data == vocal.raw_data
+
+
+def test_vocals_in_different_sections_do_not_overlap():
+    a = sine(440, seconds=1.0, magnitude=0.5)
+    b = sine(660, seconds=1.0, magnitude=0.5)
+
+    total = MasterService._sum(
+        [_place(a, start_ms=0, end_ms=1000), _place(b, start_ms=1000)]
     )
 
-    assert len(toplam) == 2000
-    ilk = toplam[:1000]
-    ikinci = toplam[1000:]
-    assert frekans_genligi(ilk, 440) > 0.3
-    assert frekans_genligi(ilk, 660) < 0.01
-    assert frekans_genligi(ikinci, 660) > 0.3
-    assert frekans_genligi(ikinci, 440) < 0.01
+    assert len(total) == 2000
+    first = total[:1000]
+    second = total[1000:]
+    assert frequency_magnitude(first, 440) > 0.3
+    assert frequency_magnitude(first, 660) < 0.01
+    assert frequency_magnitude(second, 660) > 0.3
+    assert frequency_magnitude(second, 440) < 0.01
 
 
-def test_pydantic_end_start_dogrulamasi():
+def test_pydantic_end_start_validation():
     import pytest
     from pydantic import ValidationError
 
@@ -187,35 +187,35 @@ def test_pydantic_end_start_dogrulamasi():
         VocalTakeInput(key="k", start_ms=-1)
 
 
-class _SahteDepo:
+class _FakeStorage:
     """download_key_to_file yerine hazir bir sesi diske yazar."""
 
-    def __init__(self, ses):
-        self.ses = ses
+    def __init__(self, audio):
+        self.audio = audio
 
-    def download_key_to_file(self, key, yol):
-        self.ses.export(yol, format="wav")
+    def download_key_to_file(self, key, path):
+        self.audio.export(path, format="wav")
 
 
-def _tepe(ses):
-    return np.max(np.abs(ornekler(ses)))
+def _peak(audio):
+    return np.max(np.abs(samples(audio)))
 
 
 def test_take_gain_applied(tmp_path):
     import pytest
 
-    vokal = sinus(440, saniye=1.0, genlik=0.5)
-    servis = MasterService()
-    servis.storage = _SahteDepo(vokal)
+    vocal = sine(440, seconds=1.0, magnitude=0.5)
+    service = MasterService()
+    service.storage = _FakeStorage(vocal)
 
-    sifir = servis._load_vocals(str(tmp_path), [{"key": "k"}])
-    kisik = servis._load_vocals(str(tmp_path), [{"key": "k", "gain_db": -6.0}])
+    zero = service._load_vocals(str(tmp_path), [{"key": "k"}])
+    muted = service._load_vocals(str(tmp_path), [{"key": "k", "gain_db": -6.0}])
 
-    fark_db = 20 * np.log10(_tepe(kisik) / _tepe(sifir))
-    assert fark_db == pytest.approx(-6.0, abs=0.5)
+    diff_db = 20 * np.log10(_peak(muted) / _peak(zero))
+    assert diff_db == pytest.approx(-6.0, abs=0.5)
 
 
-def test_pydantic_gain_db_sinirlari():
+def test_pydantic_gain_db_limits():
     import pytest
     from pydantic import ValidationError
 
@@ -229,46 +229,46 @@ def test_pydantic_gain_db_sinirlari():
         VocalTakeInput(key="k", gain_db=-61)
 
 
-def test_master_olay_dongusunu_kilitlemez():
+def test_master_does_not_block_event_loop():
     # Master suresince /health cevap vermezse kubelet servisi oldurur ve
     # hemen ardindan gelen /encode istekleri "connection refused" alir.
     import asyncio
 
-    servis = MasterService()
-    servis.storage = object()
+    service = MasterService()
+    service.storage = object()
 
-    def agir_zincir(*_):
+    def heavy_chain(*_):
         time.sleep(1.0)  # CPU ve R2 G/C gibi engelleyici
         return {"output_url": "https://depo/m.wav"}
 
-    servis._process = agir_zincir
+    service._process = heavy_chain
 
-    async def senaryo():
-        tikler = 0
-        bitti = False
+    async def scenario():
+        clicks = 0
+        done = False
 
-        async def saat():
-            nonlocal tikler
-            while not bitti:
+        async def hour():
+            nonlocal clicks
+            while not done:
                 await asyncio.sleep(0.02)
-                tikler += 1
+                clicks += 1
 
-        gorev = asyncio.create_task(saat())
-        sonuc = await servis.process(
+        task = asyncio.create_task(hour())
+        result = await service.process(
             stem_keys=["a"],
             mix_settings=[],
             profile="clean",
             vocal_takes=[],
             output_key="m.wav",
         )
-        bitti = True
-        await gorev
-        return sonuc, tikler
+        done = True
+        await task
+        return result, clicks
 
-    sonuc, tikler = asyncio.run(senaryo())
-    assert sonuc["output_url"] == "https://depo/m.wav"
+    result, clicks = asyncio.run(scenario())
+    assert result["output_url"] == "https://depo/m.wav"
     # 1 s engelleyici is boyunca saat donmeye devam etmeli.
-    assert tikler >= 20
+    assert clicks >= 20
 
 
 # --- C vocal chain in the final master -------------------------------------
@@ -278,98 +278,98 @@ import shutil
 
 import pytest
 
-from services import master as master_modulu
+from services import master as master_module
 from services import vocal_chain
 
 
-class SahteDepo:
+class FakeStorage:
     """Anahtarlari tmp_path altindaki WAV dosyalarina esler."""
 
     def __init__(self, tmp_path):
-        self.kok = tmp_path / "depo"
-        self.kok.mkdir()
-        self.yuklenen = {}
+        self.root = tmp_path / "depo"
+        self.root.mkdir()
+        self.uploaded = {}
 
-    def ekle(self, anahtar, ses):
-        yol = self.kok / anahtar.replace("/", "_")
-        ses.export(str(yol), format="wav")
-        self.__dict__.setdefault("harita", {})[anahtar] = yol
+    def add(self, key, audio):
+        path = self.root / key.replace("/", "_")
+        audio.export(str(path), format="wav")
+        self.__dict__.setdefault("harita", {})[key] = path
 
-    def download_key_to_file(self, anahtar, yol):
-        harita = self.__dict__.get("harita", {})
-        if anahtar not in harita:
-            raise FileNotFoundError(anahtar)
-        shutil.copy(harita[anahtar], yol)
+    def download_key_to_file(self, key, path):
+        map = self.__dict__.get("harita", {})
+        if key not in map:
+            raise FileNotFoundError(key)
+        shutil.copy(map[key], path)
 
-    def upload_file(self, anahtar, yol, content_type):
-        kopya = self.kok / ("yuklenen_" + anahtar.replace("/", "_"))
-        shutil.copy(yol, kopya)
-        self.yuklenen[anahtar] = str(kopya)
-        return yol
+    def upload_file(self, key, path, content_type):
+        copy = self.root / ("yuklenen_" + key.replace("/", "_"))
+        shutil.copy(path, copy)
+        self.uploaded[key] = str(copy)
+        return path
 
 
-def dizi_ses(x, hiz, kanal=1):
+def array_audio(x, rate, channel=1):
     """float (N,) -> 16 bit AudioSegment."""
-    tam = np.round(np.clip(x, -1, 1) * 32767).astype(np.int16)
-    karisik = np.repeat(tam[:, None], kanal, axis=1).reshape(-1)
+    full = np.round(np.clip(x, -1, 1) * 32767).astype(np.int16)
+    mixed = np.repeat(full[:, None], channel, axis=1).reshape(-1)
     return AudioSegment(
-        karisik.tobytes(), frame_rate=hiz, sample_width=2, channels=kanal
+        mixed.tobytes(), frame_rate=rate, sample_width=2, channels=channel
     )
 
 
-def pembe_gurultu(saniye, hiz=44100, tohum=1):
-    rng = np.random.default_rng(tohum)
-    n = int(saniye * hiz)
+def pink_noise(seconds, rate=44100, seed=1):
+    rng = np.random.default_rng(seed)
+    n = int(seconds * rate)
     spec = np.fft.rfft(rng.standard_normal(n))
     f = np.maximum(np.arange(len(spec)), 1)
     x = np.fft.irfft(spec / np.sqrt(f), n)
     return x / np.max(np.abs(x))
 
 
-def sarki_stem(saniye=20, hiz=44100):
-    t = np.arange(int(saniye * hiz)) / hiz
-    x = 0.25 * pembe_gurultu(saniye, hiz) + 0.25 * np.sin(2 * np.pi * 110 * t)
-    return dizi_ses(x, hiz, kanal=2)
+def song_stem(seconds=20, rate=44100):
+    t = np.arange(int(seconds * rate)) / rate
+    x = 0.25 * pink_noise(seconds, rate) + 0.25 * np.sin(2 * np.pi * 110 * t)
+    return array_audio(x, rate, channel=2)
 
 
-def sarki_gibi_vokal(saniye, hiz=44100, tohum=3):
+def song_like_vocal(seconds, rate=44100, seed=3):
     """Duzensiz araliklarla gelen harmonikli notalar: belirgin vurus zarfi."""
-    rng = np.random.default_rng(tohum)
-    n = int(saniye * hiz)
+    rng = np.random.default_rng(seed)
+    n = int(seconds * rate)
     x = np.zeros(n)
     t0 = 0.2
-    while t0 < saniye - 0.5:
-        uzun = rng.uniform(0.15, 0.5)
+    while t0 < seconds - 0.5:
+        long = rng.uniform(0.15, 0.5)
         f0 = 220.0
-        i0, i1 = int(t0 * hiz), int((t0 + uzun) * hiz)
-        t = np.arange(i1 - i0) / hiz
-        nota = sum(np.sin(2 * np.pi * f0 * k * t) / k for k in range(1, 8))
-        zarf = np.minimum(1, t / 0.01) * np.exp(-3 * t)
-        x[i0:i1] += 0.3 * nota * zarf
-        t0 += uzun + rng.uniform(0.1, 0.5)
+        i0, i1 = int(t0 * rate), int((t0 + long) * rate)
+        t = np.arange(i1 - i0) / rate
+        note = sum(np.sin(2 * np.pi * f0 * k * t) / k for k in range(1, 8))
+        envelope = np.minimum(1, t / 0.01) * np.exp(-3 * t)
+        x[i0:i1] += 0.3 * note * envelope
+        t0 += long + rng.uniform(0.1, 0.5)
     return x
 
 
-def servis_kur(tmp_path, stem=None, **eklenecek):
-    depo = SahteDepo(tmp_path)
-    depo.ekle("stems/a.wav", stem if stem is not None else sarki_stem())
-    for anahtar, ses in eklenecek.items():
-        depo.ekle(anahtar.replace("__", "/"), ses)
-    return MasterService(depo), depo
+def build_service(tmp_path, stem=None, **to_add):
+    storage = FakeStorage(tmp_path)
+    storage.add("stems/a.wav", stem if stem is not None else song_stem())
+    for key, audio in to_add.items():
+        storage.add(key.replace("__", "/"), audio)
+    return MasterService(storage), storage
 
 
-def calistir(
-    servis,
+def run_master(
+    service,
     takes=(),
-    profil="clean",
+    profile="clean",
     guide_key=None,
     sure_stem=None,
     vocal_balance_db=0.0,
 ):
-    return servis._process(
+    return service._process(
         ["stems/a.wav"],
         [{}],
-        profil,
+        profile,
         list(takes),
         "out/master.wav",
         guide_key,
@@ -377,336 +377,353 @@ def calistir(
     )
 
 
-def oku(depo):
-    return AudioSegment.from_file(depo.yuklenen["out/master.wav"])
+def read(storage):
+    return AudioSegment.from_file(storage.uploaded["out/master.wav"])
 
 
-@pytest.mark.parametrize("profil", ["clean", "warm", "loud"])
-def test_her_profilde_lufs_hedefte_tepe_esikte(tmp_path, profil):
-    servis, depo = servis_kur(tmp_path)
+@pytest.mark.parametrize("profile", ["clean", "warm", "loud"])
+def test_every_profile_lufs_on_target_peak_at_threshold(tmp_path, profile):
+    service, storage = build_service(tmp_path)
 
-    sonuc = calistir(servis, profil=profil)
+    result = run_master(service, profile=profile)
 
-    ayar = PROFILES[profil]
-    assert sonuc["lufs"] == pytest.approx(ayar["target_lufs"], abs=0.5)
-    cikti = oku(depo)
-    assert cikti.frame_rate == 48000
-    tepe_db = 20 * np.log10(np.max(np.abs(ornekler(cikti))))
-    assert tepe_db <= ayar["limiter_threshold"] + 0.01
-    assert sonuc["peak_db"] <= ayar["limiter_threshold"] + 0.01
+    setting = PROFILES[profile]
+    assert result["lufs"] == pytest.approx(setting["target_lufs"], abs=0.5)
+    output = read(storage)
+    assert output.frame_rate == 48000
+    peak_db = 20 * np.log10(np.max(np.abs(samples(output))))
+    assert peak_db <= setting["limiter_threshold"] + 0.01
+    assert result["peak_db"] <= setting["limiter_threshold"] + 0.01
 
 
-def test_kullanici_take_yoksa_zincir_calismaz(tmp_path, monkeypatch):
+def test_no_user_take_chain_does_not_run(tmp_path, monkeypatch):
     def boom(*_a, **_k):
         raise AssertionError("zincir calismamali")
 
     monkeypatch.setattr(vocal_chain, "process_vocal", boom)
-    servis, _ = servis_kur(tmp_path, guides__app=dizi_ses(sarki_gibi_vokal(5), 44100))
-
-    sonuc = calistir(servis, [{"key": "guides/app"}])
-
-    assert sonuc["duration"] > 0
-
-
-def test_ai_take_zincirden_gecmez(tmp_path, monkeypatch):
-    cagrilar = []
-    gercek = vocal_chain.process_vocal
-
-    def izle(voc, rate, ref):
-        cagrilar.append(np.asarray(voc).copy())
-        return gercek(voc, rate, ref)
-
-    monkeypatch.setattr(vocal_chain, "process_vocal", izle)
-    uygulama = np.zeros(44100 * 6)
-    uygulama[44100 * 4 :] = 0.5 * np.sin(2 * np.pi * 330 * np.arange(44100 * 2) / 44100)
-    servis, _ = servis_kur(
-        tmp_path,
-        guides__app=dizi_ses(uygulama, 44100),
-        vocals__kul=dizi_ses(sarki_gibi_vokal(4), 44100),
+    service, _ = build_service(
+        tmp_path, guides__app=array_audio(song_like_vocal(5), 44100)
     )
 
-    calistir(servis, [{"key": "guides/app"}, {"key": "vocals/kul"}])
+    result = run_master(service, [{"key": "guides/app"}])
 
-    assert len(cagrilar) == 1
+    assert result["duration"] > 0
+
+
+def test_ai_take_skips_chain(tmp_path, monkeypatch):
+    calls = []
+    real = vocal_chain.process_vocal
+
+    def spy(voc, rate, ref):
+        calls.append(np.asarray(voc).copy())
+        return real(voc, rate, ref)
+
+    monkeypatch.setattr(vocal_chain, "process_vocal", spy)
+    application = np.zeros(44100 * 6)
+    application[44100 * 4 :] = 0.5 * np.sin(
+        2 * np.pi * 330 * np.arange(44100 * 2) / 44100
+    )
+    service, _ = build_service(
+        tmp_path,
+        guides__app=array_audio(application, 44100),
+        vocals__user=array_audio(song_like_vocal(4), 44100),
+    )
+
+    run_master(service, [{"key": "guides/app"}, {"key": "vocals/user"}])
+
+    assert len(calls) == 1
     # Uygulama vokali (330 Hz, 4 s sonrasi) zincire giren izde olmamali.
-    iz = cagrilar[0]
+    trace = calls[0]
     n4 = 44100 * 4
-    assert len(iz) > n4 + 4410
-    assert np.max(np.abs(iz[n4 + 4410 :])) < 1e-6
+    assert len(trace) > n4 + 4410
+    assert np.max(np.abs(trace[n4 + 4410 :])) < 1e-6
 
 
-def test_rehber_yoksa_yerlesik_egri_ve_kayma_sifir(tmp_path, caplog):
-    servis, _ = servis_kur(tmp_path, vocals__kul=dizi_ses(sarki_gibi_vokal(4), 44100))
-
-    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
-        calistir(servis, [{"key": "vocals/kul"}])
-
-    metin = caplog.text
-    assert "vocal chain: ref=builtin-" in metin
-    assert "shift_ms=0" in metin
-    assert "vocal chain: vocal_lufs=" in metin
-
-
-def test_rehber_indirilemezse_yerlesik_egri(tmp_path, caplog):
-    servis, _ = servis_kur(tmp_path, vocals__kul=dizi_ses(sarki_gibi_vokal(4), 44100))
-
-    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
-        sonuc = calistir(servis, [{"key": "vocals/kul"}], guide_key="guides/yok")
-
-    assert sonuc["duration"] > 0
-    assert "ref=builtin-" in caplog.text
-    assert "guide guides/yok unusable" in caplog.text
-
-
-def test_rehberle_kayma_uygulanir(tmp_path, caplog, monkeypatch):
-    rehber = sarki_gibi_vokal(12)
-    baslangic_ms = 2000
-    parca = rehber[88200 : 88200 + 44100 * 5]
-    gecikmis = np.concatenate([np.zeros(int(0.340 * 44100)), parca])
-    ltas = vocal_chain.ltas_db(rehber, 44100)
-    monkeypatch.setattr(master_modulu, "choose_reference", lambda *_a: ("guide", ltas))
-    servis, _ = servis_kur(
-        tmp_path,
-        guides__rehber=dizi_ses(rehber, 44100),
-        vocals__kul=dizi_ses(gecikmis, 44100),
+def test_no_guide_builtin_curve_and_shift_zero(tmp_path, caplog):
+    service, _ = build_service(
+        tmp_path, vocals__user=array_audio(song_like_vocal(4), 44100)
     )
 
     with caplog.at_level(logging.INFO, logger="uvicorn.error"):
-        calistir(
-            servis,
-            [{"key": "vocals/kul", "start_ms": baslangic_ms}],
-            guide_key="guides/rehber",
+        run_master(service, [{"key": "vocals/user"}])
+
+    text = caplog.text
+    assert "vocal chain: ref=builtin-" in text
+    assert "shift_ms=0" in text
+    assert "vocal chain: vocal_lufs=" in text
+
+
+def test_guide_download_failure_uses_builtin_curve(tmp_path, caplog):
+    service, _ = build_service(
+        tmp_path, vocals__user=array_audio(song_like_vocal(4), 44100)
+    )
+
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        result = run_master(
+            service, [{"key": "vocals/user"}], guide_key="guides/missing"
         )
 
-    bulunan = re.search(r"shift_ms=(-?\d+)", caplog.text)
-    assert bulunan, caplog.text
-    assert int(bulunan.group(1)) == pytest.approx(-340, abs=20)
+    assert result["duration"] > 0
+    assert "ref=builtin-" in caplog.text
+    assert "guide guides/missing unusable" in caplog.text
 
 
-def test_take_sarki_sonunu_asarsa_kirpilmaz(tmp_path):
-    servis, _ = servis_kur(
+def test_shift_applied_with_guide(tmp_path, caplog, monkeypatch):
+    guide = song_like_vocal(12)
+    start_ms = 2000
+    piece = guide[88200 : 88200 + 44100 * 5]
+    delayed = np.concatenate([np.zeros(int(0.340 * 44100)), piece])
+    ltas = vocal_chain.ltas_db(guide, 44100)
+    monkeypatch.setattr(master_module, "choose_reference", lambda *_a: ("guide", ltas))
+    service, _ = build_service(
         tmp_path,
-        stem=sarki_stem(10),
-        vocals__kul=dizi_ses(sarki_gibi_vokal(3), 44100),
+        guides__guide=array_audio(guide, 44100),
+        vocals__user=array_audio(delayed, 44100),
     )
 
-    sonuc = calistir(servis, [{"key": "vocals/kul", "start_ms": 9000}])
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        run_master(
+            service,
+            [{"key": "vocals/user", "start_ms": start_ms}],
+            guide_key="guides/guide",
+        )
 
-    assert sonuc["duration"] == pytest.approx(12.0, abs=0.05)
-
-
-def test_farkli_ornekleme_hizlari_ayni_zaman_cizelgesi(tmp_path):
-    sessiz = dizi_ses(np.zeros(22050 * 4), 22050, kanal=2)
-    nota = 0.5 * np.sin(2 * np.pi * 440 * np.arange(48000 * 2) / 48000)
-    servis, depo = servis_kur(tmp_path, stem=sessiz, vocals__kul=dizi_ses(nota, 48000))
-
-    calistir(servis, [{"key": "vocals/kul", "start_ms": 1000}])
-
-    ses = ornekler(oku(depo))[::2]
-    esik = 0.05 * np.max(np.abs(ses))
-    ilk = np.argmax(np.abs(ses) > esik) / 48000
-    assert ilk == pytest.approx(1.0, abs=0.01)
+    found = re.search(r"shift_ms=(-?\d+)", caplog.text)
+    assert found, caplog.text
+    assert int(found.group(1)) == pytest.approx(-340, abs=20)
 
 
-@pytest.mark.parametrize("esik,oran", [(-20, 2.0), (-15, 4.0)])
-def test_kompresor_pydub_ile_ayni_sonucu_verir(esik, oran):
+def test_take_past_song_end_is_not_clipped(tmp_path):
+    service, _ = build_service(
+        tmp_path,
+        stem=song_stem(10),
+        vocals__user=array_audio(song_like_vocal(3), 44100),
+    )
+
+    result = run_master(service, [{"key": "vocals/user", "start_ms": 9000}])
+
+    assert result["duration"] == pytest.approx(12.0, abs=0.05)
+
+
+def test_different_sample_rates_same_timeline(tmp_path):
+    silent = array_audio(np.zeros(22050 * 4), 22050, channel=2)
+    note = 0.5 * np.sin(2 * np.pi * 440 * np.arange(48000 * 2) / 48000)
+    service, storage = build_service(
+        tmp_path, stem=silent, vocals__user=array_audio(note, 48000)
+    )
+
+    run_master(service, [{"key": "vocals/user", "start_ms": 1000}])
+
+    audio = samples(read(storage))[::2]
+    threshold = 0.05 * np.max(np.abs(audio))
+    first = np.argmax(np.abs(audio) > threshold) / 48000
+    assert first == pytest.approx(1.0, abs=0.01)
+
+
+@pytest.mark.parametrize("threshold,ratio", [(-20, 2.0), (-15, 4.0)])
+def test_compressor_matches_pydub(threshold, ratio):
     """Bellek dostu kompresor, pydub'un kare kare dongusuyle ayni sesi uretir."""
-    from pydub.effects import compress_dynamic_range as pydub_kompresor
+    from pydub.effects import compress_dynamic_range as pydub_compressor
 
     from services.master import compress_dynamic_range
 
-    zarf = np.concatenate(
+    envelope = np.concatenate(
         [np.full(9000, 0.05), np.full(12000, 0.8), np.full(9000, 0.1)]
     )
-    t = np.arange(len(zarf)) / ORNEK_HIZI
-    dalga = zarf * np.sin(2 * np.pi * 300 * t)
-    ses = AudioSegment(
-        np.round(np.repeat(dalga, 2) * 32767).astype("<i2").tobytes(),
-        frame_rate=ORNEK_HIZI,
+    t = np.arange(len(envelope)) / SAMPLE_RATE
+    waveform = envelope * np.sin(2 * np.pi * 300 * t)
+    audio = AudioSegment(
+        np.round(np.repeat(waveform, 2) * 32767).astype("<i2").tobytes(),
+        frame_rate=SAMPLE_RATE,
         sample_width=2,
         channels=2,
     )
 
-    beklenen = np.array(
-        pydub_kompresor(ses, esik, oran).get_array_of_samples(), dtype=np.int64
+    expected = np.array(
+        pydub_compressor(audio, threshold, ratio).get_array_of_samples(), dtype=np.int64
     )
-    sonuc = np.array(
-        compress_dynamic_range(ses, esik, oran).get_array_of_samples(), dtype=np.int64
+    result = np.array(
+        compress_dynamic_range(audio, threshold, ratio).get_array_of_samples(),
+        dtype=np.int64,
     )
 
-    assert len(sonuc) == len(beklenen)
-    assert np.abs(sonuc - beklenen).max() <= 2
+    assert len(result) == len(expected)
+    assert np.abs(result - expected).max() <= 2
 
 
-def _tam_olcek_stem(saniye=8, hiz=44100):
-    t = np.arange(int(saniye * hiz)) / hiz
-    x = 0.5 * pembe_gurultu(saniye, hiz) + 0.5 * np.sin(2 * np.pi * 110 * t)
-    return dizi_ses(x / np.max(np.abs(x)), hiz, kanal=2)
+def _full_scale_stem(seconds=8, rate=44100):
+    t = np.arange(int(seconds * rate)) / rate
+    x = 0.5 * pink_noise(seconds, rate) + 0.5 * np.sin(2 * np.pi * 110 * t)
+    return array_audio(x / np.max(np.abs(x)), rate, channel=2)
 
 
-def test_tam_olcek_enstrumantal_ve_take_zincirde_kirpilmaz(tmp_path):
-    servis, _ = servis_kur(tmp_path, vocals__kul=dizi_ses(sarki_gibi_vokal(6), 44100))
-    stem = _tam_olcek_stem()
-    take = {"key": "vocals/kul", "start_ms": 500}
+def test_full_scale_instrumental_and_take_do_not_clip_in_chain(tmp_path):
+    service, _ = build_service(
+        tmp_path, vocals__user=array_audio(song_like_vocal(6), 44100)
+    )
+    stem = _full_scale_stem()
+    take = {"key": "vocals/user", "start_ms": 500}
 
-    zincirli, _ = servis._apply_vocal_chain(str(tmp_path), [stem], [take], None)
+    chained, _ = service._apply_vocal_chain(str(tmp_path), [stem], [take], None)
 
-    x = _to_float(zincirli)
-    tam = np.sum(np.abs(x) >= 0.999)
-    assert tam == 0
-    assert np.max(np.abs(x)) <= master_modulu.HEADROOM_PEAK + 1e-3
+    x = _to_float(chained)
+    full = np.sum(np.abs(x) >= 0.999)
+    assert full == 0
+    assert np.max(np.abs(x)) <= master_module.HEADROOM_PEAK + 1e-3
 
 
-def _format(yol):
+def _format(path):
     import wave
 
-    with wave.open(yol, "rb") as w:
+    with wave.open(path, "rb") as w:
         return w.getsampwidth(), w.getframerate(), w.getnchannels()
 
 
-def test_cikis_16_bit_48_khz_stereo_takesiz(tmp_path):
-    servis, depo = servis_kur(tmp_path)
-    servis._process(["stems/a.wav"], [{}], "warm", [], "out/master.wav", None)
-    assert _format(depo.yuklenen["out/master.wav"]) == (2, 48000, 2)
+def test_output_16_bit_48_khz_stereo_without_take(tmp_path):
+    service, storage = build_service(tmp_path)
+    service._process(["stems/a.wav"], [{}], "warm", [], "out/master.wav", None)
+    assert _format(storage.uploaded["out/master.wav"]) == (2, 48000, 2)
 
 
-def test_cikis_16_bit_48_khz_stereo_take_ile(tmp_path):
-    servis, depo = servis_kur(
-        tmp_path, vocals__kul=dizi_ses(sarki_gibi_vokal(4), 44100)
+def test_output_16_bit_48_khz_stereo_with_take(tmp_path):
+    service, storage = build_service(
+        tmp_path, vocals__user=array_audio(song_like_vocal(4), 44100)
     )
-    calistir(servis, [{"key": "vocals/kul"}], profil="loud")
-    assert _format(depo.yuklenen["out/master.wav"]) == (2, 48000, 2)
+    run_master(service, [{"key": "vocals/user"}], profile="loud")
+    assert _format(storage.uploaded["out/master.wav"]) == (2, 48000, 2)
 
 
-def test_48_khz_stem_15_khz_ton_kullanici_take_yolunda_korunur(tmp_path):
-    hiz = 48000
-    t = np.arange(hiz * 6) / hiz
-    ton = 0.03 * np.sin(2 * np.pi * 15000 * t)
-    stem = dizi_ses(ton, hiz, kanal=2)
+def test_48_khz_stem_15_khz_tone_survives_user_take_path(tmp_path):
+    rate = 48000
+    t = np.arange(rate * 6) / rate
+    tone = 0.03 * np.sin(2 * np.pi * 15000 * t)
+    stem = array_audio(tone, rate, channel=2)
     # Take is 1 s long at 4.5 s, so 1 s to 4 s is instrumental only.
-    servis, _ = servis_kur(
-        tmp_path, stem=stem, vocals__kul=dizi_ses(sarki_gibi_vokal(1), 44100)
+    service, _ = build_service(
+        tmp_path, stem=stem, vocals__user=array_audio(song_like_vocal(1), 44100)
     )
-    take = {"key": "vocals/kul", "start_ms": 4500}
+    take = {"key": "vocals/user", "start_ms": 4500}
 
-    sonuc, _ = servis._apply_vocal_chain(str(tmp_path), [stem], [take], None)
+    result, _ = service._apply_vocal_chain(str(tmp_path), [stem], [take], None)
 
-    assert sonuc.frame_rate == 44100
-    x = _to_float(sonuc)[:, 0][44100 : 44100 * 4]
-    spek = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+    assert result.frame_rate == 44100
+    x = _to_float(result)[:, 0][44100 : 44100 * 4]
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
     f = np.fft.rfftfreq(len(x), 1 / 44100)
-    tepe = spek[np.abs(f - 15000) < 20].max()
-    beklenen = 0.03 * np.sum(np.hanning(len(x))) / 2
-    assert 20 * np.log10(tepe / beklenen) == pytest.approx(0, abs=0.5)
-    sahte = spek[np.abs(f - 15000) > 300].max()
-    assert 20 * np.log10(sahte / tepe) < -60
+    peak = spec[np.abs(f - 15000) < 20].max()
+    expected = 0.03 * np.sum(np.hanning(len(x))) / 2
+    assert 20 * np.log10(peak / expected) == pytest.approx(0, abs=0.5)
+    fake = spec[np.abs(f - 15000) > 300].max()
+    assert 20 * np.log10(fake / peak) < -60
 
 
-def test_kompresor_pydub_ile_ayni_sonucu_verir_sesli_baslangic_32_bit():
-    from pydub.effects import compress_dynamic_range as pydub_kompresor
+def test_compressor_matches_pydub_voiced_start_32_bit():
+    from pydub.effects import compress_dynamic_range as pydub_compressor
 
     from services.master import compress_dynamic_range
 
     n = 12000
-    t = np.arange(n) / ORNEK_HIZI
-    zarf = np.where(t < 0.12, 0.9, 0.05)  # loud from the very first frame
-    dalga = zarf * np.sin(2 * np.pi * 300 * t)
-    ses = AudioSegment(
-        np.round(np.repeat(dalga, 2) * (2**31 - 1)).astype("<i4").tobytes(),
-        frame_rate=ORNEK_HIZI,
+    t = np.arange(n) / SAMPLE_RATE
+    envelope = np.where(t < 0.12, 0.9, 0.05)  # loud from the very first frame
+    waveform = envelope * np.sin(2 * np.pi * 300 * t)
+    audio = AudioSegment(
+        np.round(np.repeat(waveform, 2) * (2**31 - 1)).astype("<i4").tobytes(),
+        frame_rate=SAMPLE_RATE,
         sample_width=4,
         channels=2,
     )
 
-    beklenen = np.array(
-        pydub_kompresor(ses, -20, 4.0).get_array_of_samples(), dtype=np.int64
+    expected = np.array(
+        pydub_compressor(audio, -20, 4.0).get_array_of_samples(), dtype=np.int64
     )
-    sonuc = np.array(
-        compress_dynamic_range(ses, -20, 4.0).get_array_of_samples(), dtype=np.int64
+    result = np.array(
+        compress_dynamic_range(audio, -20, 4.0).get_array_of_samples(), dtype=np.int64
     )
 
-    assert len(sonuc) == len(beklenen)
-    assert np.abs(sonuc - beklenen).max() <= 64  # int32 LSB, incl. the first 10 ms
+    assert len(result) == len(expected)
+    assert np.abs(result - expected).max() <= 64  # int32 LSB, incl. the first 10 ms
 
 
-def test_ayni_anda_iki_master_birbirini_bekler():
+def test_two_concurrent_masters_wait_for_each_other():
     import asyncio
     import threading
 
-    servis = MasterService()
-    servis.storage = object()
-    ayni_anda = 0
-    en_cok = 0
-    kilit = threading.Lock()
+    service = MasterService()
+    service.storage = object()
+    concurrent = 0
+    most = 0
+    lock = threading.Lock()
 
-    def zincir(*_):
-        nonlocal ayni_anda, en_cok
-        with kilit:
-            ayni_anda += 1
-            en_cok = max(en_cok, ayni_anda)
+    def chain(*_):
+        nonlocal concurrent, most
+        with lock:
+            concurrent += 1
+            most = max(most, concurrent)
         time.sleep(0.2)
-        with kilit:
-            ayni_anda -= 1
+        with lock:
+            concurrent -= 1
         return {"output_url": "u"}
 
-    servis._process = zincir
+    service._process = chain
 
-    async def senaryo():
-        istek = {
+    async def scenario():
+        request = {
             "stem_keys": ["a"],
             "mix_settings": [],
             "profile": "clean",
             "vocal_takes": [],
             "output_key": "m.wav",
         }
-        await asyncio.gather(servis.process(**istek), servis.process(**istek))
+        await asyncio.gather(service.process(**request), service.process(**request))
 
-    asyncio.run(senaryo())
-    assert en_cok == 1
+    asyncio.run(scenario())
+    assert most == 1
 
 
-def test_denge_master_loguna_yazilir(tmp_path, caplog):
-    servis, _ = servis_kur(tmp_path, vocals__kul=dizi_ses(sarki_gibi_vokal(4), 44100))
+def test_balance_written_to_master_log(tmp_path, caplog):
+    service, _ = build_service(
+        tmp_path, vocals__user=array_audio(song_like_vocal(4), 44100)
+    )
     with caplog.at_level(logging.INFO, logger="uvicorn.error"):
-        calistir(servis, [{"key": "vocals/kul"}], vocal_balance_db=3.0)
+        run_master(service, [{"key": "vocals/user"}], vocal_balance_db=3.0)
     assert "balance_db=3.0" in caplog.text
 
 
-def test_denge_artida_kirpilmaz_hedefte_kalir(tmp_path):
-    servis, depo = servis_kur(
+def test_balance_boost_does_not_clip_and_stays_on_target(tmp_path):
+    service, storage = build_service(
         tmp_path,
-        stem=_tam_olcek_stem(),
-        vocals__kul=dizi_ses(sarki_gibi_vokal(6) / 0.3, 44100),
+        stem=_full_scale_stem(),
+        vocals__user=array_audio(song_like_vocal(6) / 0.3, 44100),
     )
-    sonuc = calistir(
-        servis, [{"key": "vocals/kul"}], profil="loud", vocal_balance_db=6.0
+    result = run_master(
+        service, [{"key": "vocals/user"}], profile="loud", vocal_balance_db=6.0
     )
-    ayar = PROFILES["loud"]
-    assert sonuc["lufs"] == pytest.approx(ayar["target_lufs"], abs=0.5)
-    assert sonuc["peak_db"] <= ayar["limiter_threshold"] + 0.01
-    tepe_db = 20 * np.log10(np.max(np.abs(ornekler(oku(depo)))))
-    assert tepe_db <= ayar["limiter_threshold"] + 0.01
+    setting = PROFILES["loud"]
+    assert result["lufs"] == pytest.approx(setting["target_lufs"], abs=0.5)
+    assert result["peak_db"] <= setting["limiter_threshold"] + 0.01
+    peak_db = 20 * np.log10(np.max(np.abs(samples(read(storage)))))
+    assert peak_db <= setting["limiter_threshold"] + 0.01
 
 
-def test_denge_ai_takeine_uygulanmaz(tmp_path):
-    ses = dizi_ses(sarki_gibi_vokal(5), 44100)
-    servis, depo = servis_kur(tmp_path, guides__app=ses)
-    calistir(servis, [{"key": "guides/app"}], vocal_balance_db=0.0)
-    sifir = ornekler(oku(depo))
-    calistir(servis, [{"key": "guides/app"}], vocal_balance_db=6.0)
-    alti = ornekler(oku(depo))
-    assert np.array_equal(sifir, alti)
+def test_balance_not_applied_to_ai_take(tmp_path):
+    audio = array_audio(song_like_vocal(5), 44100)
+    service, storage = build_service(tmp_path, guides__app=audio)
+    run_master(service, [{"key": "guides/app"}], vocal_balance_db=0.0)
+    zero = samples(read(storage))
+    run_master(service, [{"key": "guides/app"}], vocal_balance_db=6.0)
+    sub = samples(read(storage))
+    assert np.array_equal(zero, sub)
 
 
-def test_pydantic_vocal_balance_db_sinirlari():
+def test_pydantic_vocal_balance_db_limits():
     from pydantic import ValidationError
 
     from main import MasterRequest
 
-    taban = {"stem_keys": ["a"], "mix_settings": [], "output_key": "o"}
-    assert MasterRequest(**taban).vocal_balance_db == 0.0
+    floor = {"stem_keys": ["a"], "mix_settings": [], "output_key": "o"}
+    assert MasterRequest(**floor).vocal_balance_db == 0.0
     for v in (-6, 0, 6):
-        assert MasterRequest(**taban, vocal_balance_db=v).vocal_balance_db == v
+        assert MasterRequest(**floor, vocal_balance_db=v).vocal_balance_db == v
     for v in (6.5, -6.5):
         with pytest.raises(ValidationError):
-            MasterRequest(**taban, vocal_balance_db=v)
+            MasterRequest(**floor, vocal_balance_db=v)

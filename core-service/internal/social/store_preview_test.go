@@ -32,7 +32,7 @@ func TestPostgresStore_GetPreviewOnlyEveryoneAndLink(t *testing.T) {
 		id := testInsertPublication(t, pool, c.row)
 		if c.preview {
 			if _, err := pool.Exec(ctx, `UPDATE social.publications SET preview_key = $2, waveform = '[0.25, 1]' WHERE id = $1`,
-				id, "sosyal/"+id+"/onizleme.mp3"); err != nil {
+				id, "social/"+id+"/preview.mp3"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -50,7 +50,7 @@ func TestPostgresStore_GetPreviewOnlyEveryoneAndLink(t *testing.T) {
 			rec.Owner != (ProfileSummary{Username: "owner", DisplayName: "owner", AvatarColor: AvatarColor(owner)}) {
 			t.Errorf("%s: record = %+v", c.row.Slug, rec)
 		}
-		if c.preview && (rec.PreviewKey != "sosyal/"+id+"/onizleme.mp3" || len(rec.Waveform) != 2) {
+		if c.preview && (rec.PreviewKey != "social/"+id+"/preview.mp3" || len(rec.Waveform) != 2) {
 			t.Errorf("%s: preview = %q waveform %v", c.row.Slug, rec.PreviewKey, rec.Waveform)
 		}
 		if !c.preview && (rec.PreviewKey != "" || rec.Waveform == nil || len(rec.Waveform) != 0) {

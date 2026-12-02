@@ -10,196 +10,196 @@ from pydub import AudioSegment
 import main
 import services.import_audio as import_module
 from services.import_audio import ImportAudioService, ImportUnreadable
-from tests.test_key import ORNEK_HIZI, akor_dizisi
-from tests.test_tempo import SahteStorage, vurus_izi
+from tests.test_key import SAMPLE_RATE, chord_sequence
+from tests.test_tempo import FakeStorage, beat_trace
 
 
-def tiklamali_c_major():
-    uzunluk = ORNEK_HIZI * 30
-    akor = akor_dizisi([[60, 64, 67]], saniye=30.0)[:uzunluk] * 0.5
-    karisim = akor + vurus_izi(120, saniye=30.0) * 0.5
-    return np.round(karisim * 32767).astype(np.int16)
+def clicking_c_major():
+    length = SAMPLE_RATE * 30
+    chord = chord_sequence([[60, 64, 67]], seconds=30.0)[:length] * 0.5
+    mix = chord + beat_trace(120, seconds=30.0) * 0.5
+    return np.round(mix * 32767).astype(np.int16)
 
 
-def sahte_ses(monkeypatch, ornekler):
-    ses = AudioSegment(
-        ornekler.tobytes(), frame_rate=ORNEK_HIZI, sample_width=2, channels=1
+def fake_audio(monkeypatch, samples):
+    audio = AudioSegment(
+        samples.tobytes(), frame_rate=SAMPLE_RATE, sample_width=2, channels=1
     )
     monkeypatch.setattr(
-        import_module.AudioSegment, "from_file", staticmethod(lambda _yol, **_k: ses)
+        import_module.AudioSegment, "from_file", staticmethod(lambda _path, **_k: audio)
     )
 
 
 @pytest.mark.asyncio
-async def test_olc_ucu_bpm_ve_ton_doner(monkeypatch):
-    sahte_ses(monkeypatch, tiklamali_c_major())
-    depo = SahteStorage()
-    monkeypatch.setattr(main, "import_service", ImportAudioService(depo))
+async def test_measure_endpoint_returns_bpm_and_key(monkeypatch):
+    fake_audio(monkeypatch, clicking_c_major())
+    storage = FakeStorage()
+    monkeypatch.setattr(main, "import_service", ImportAudioService(storage))
 
-    yanit = TestClient(main.app).post(
-        "/ice-aktar-olc", json={"input_key": "imports/u/p/kaynak.mp3"}
+    response = TestClient(main.app).post(
+        "/import-measure", json={"input_key": "imports/u/p/source.mp3"}
     )
 
-    assert yanit.status_code == 200
-    govde = yanit.json()
-    assert govde["bpm"] == pytest.approx(120, abs=3)
-    assert govde["key"] == {"tonic": "C", "scale": "major"}
-    assert depo.indirilen == ["imports/u/p/kaynak.mp3"]
+    assert response.status_code == 200
+    body = response.json()
+    assert body["bpm"] == pytest.approx(120, abs=3)
+    assert body["key"] == {"tonic": "C", "scale": "major"}
+    assert storage.downloaded == ["imports/u/p/source.mp3"]
 
 
 @pytest.mark.asyncio
-async def test_cozulemeyen_dosya_422(monkeypatch):
-    def patla(_yol):
+async def test_undecodable_file_422(monkeypatch):
+    def pop(_path):
         raise RuntimeError("bad file")
 
-    monkeypatch.setattr(import_module.AudioSegment, "from_file", staticmethod(patla))
+    monkeypatch.setattr(import_module.AudioSegment, "from_file", staticmethod(pop))
     with pytest.raises(ImportUnreadable):
-        await ImportAudioService(SahteStorage()).measure("imports/u/p/x.mp3")
+        await ImportAudioService(FakeStorage()).measure("imports/u/p/x.mp3")
 
-    monkeypatch.setattr(main, "import_service", ImportAudioService(SahteStorage()))
-    yanit = TestClient(main.app).post("/ice-aktar-olc", json={"input_key": "k.mp3"})
-    assert yanit.status_code == 422
+    monkeypatch.setattr(main, "import_service", ImportAudioService(FakeStorage()))
+    response = TestClient(main.app).post("/import-measure", json={"input_key": "k.mp3"})
+    assert response.status_code == 422
 
 
-def test_olc_istegi_fazla_alan_reddedilir():
-    yanit = TestClient(main.app).post(
-        "/ice-aktar-olc", json={"input_key": "k.mp3", "input_url": "x"}
+def test_measure_request_rejects_extra_field():
+    response = TestClient(main.app).post(
+        "/import-measure", json={"input_key": "k.mp3", "input_url": "x"}
     )
-    assert yanit.status_code == 422
+    assert response.status_code == 422
 
 
-class YukleyenDepo(SahteStorage):
+class UploaderStorage(FakeStorage):
     def __init__(self):
         super().__init__()
-        self.yuklenen = {}
+        self.uploaded = {}
 
     def upload_file(self, key, path, content_type):
         with open(path, "rb") as f:
-            self.yuklenen[key] = (f.read(), content_type)
+            self.uploaded[key] = (f.read(), content_type)
         return f"https://r2.test/{key}"
 
 
-def sinus(hz, saniye, hiz=ORNEK_HIZI, genlik=0.5):
-    t = np.arange(int(hiz * saniye)) / hiz
-    return genlik * np.sin(2 * np.pi * hz * t)
+def sine(hz, seconds, rate=SAMPLE_RATE, magnitude=0.5):
+    t = np.arange(int(rate * seconds)) / rate
+    return magnitude * np.sin(2 * np.pi * hz * t)
 
 
-def tam_sayi(ornekler):
-    return np.round(np.clip(ornekler, -1, 1) * 32767).astype(np.int16)
+def integer(samples):
+    return np.round(np.clip(samples, -1, 1) * 32767).astype(np.int16)
 
 
 @pytest.mark.asyncio
-async def test_hazirla_tum_sureyi_olcer(monkeypatch):
-    sahte_ses(monkeypatch, tam_sayi(sinus(220, 45)))
-    depo = SahteStorage()
-    monkeypatch.setattr(main, "import_service", ImportAudioService(depo))
+async def test_prepare_measures_whole_duration(monkeypatch):
+    fake_audio(monkeypatch, integer(sine(220, 45)))
+    storage = FakeStorage()
+    monkeypatch.setattr(main, "import_service", ImportAudioService(storage))
 
-    yanit = TestClient(main.app).post(
-        "/ice-aktar-hazirla", json={"input_key": "imports/u/p/kaynak.mp3"}
+    response = TestClient(main.app).post(
+        "/import-prepare", json={"input_key": "imports/u/p/source.mp3"}
     )
 
-    assert yanit.status_code == 200
-    assert yanit.json()["duration_ms"] == pytest.approx(45000, abs=50)
-    assert depo.indirilen == ["imports/u/p/kaynak.mp3"]
+    assert response.status_code == 200
+    assert response.json()["duration_ms"] == pytest.approx(45000, abs=50)
+    assert storage.downloaded == ["imports/u/p/source.mp3"]
 
 
 @pytest.mark.asyncio
-async def test_hazirla_bozuk_dosya_422(monkeypatch):
-    def patla(_yol, **_k):
+async def test_prepare_corrupt_file_422(monkeypatch):
+    def pop(_path, **_k):
         raise RuntimeError("bad file")
 
-    monkeypatch.setattr(import_module.AudioSegment, "from_file", staticmethod(patla))
+    monkeypatch.setattr(import_module.AudioSegment, "from_file", staticmethod(pop))
     with pytest.raises(ImportUnreadable):
-        await ImportAudioService(SahteStorage()).prepare("imports/u/p/x.mp3")
+        await ImportAudioService(FakeStorage()).prepare("imports/u/p/x.mp3")
 
-    monkeypatch.setattr(main, "import_service", ImportAudioService(SahteStorage()))
-    yanit = TestClient(main.app).post("/ice-aktar-hazirla", json={"input_key": "k.mp3"})
-    assert yanit.status_code == 422
-    assert yanit.json()["detail"] == "undecodable"
+    monkeypatch.setattr(main, "import_service", ImportAudioService(FakeStorage()))
+    response = TestClient(main.app).post("/import-prepare", json={"input_key": "k.mp3"})
+    assert response.status_code == 422
+    assert response.json()["detail"] == "undecodable"
 
 
-def vokal(hz):
+def vocal(hz):
     return np.concatenate(
         [
-            np.zeros(ORNEK_HIZI // 2),
-            sinus(hz, 0.6),
-            np.zeros(ORNEK_HIZI // 2),
-            sinus(hz * 2 ** (2 / 12), 0.8),
-            np.zeros(ORNEK_HIZI // 2),
+            np.zeros(SAMPLE_RATE // 2),
+            sine(hz, 0.6),
+            np.zeros(SAMPLE_RATE // 2),
+            sine(hz * 2 ** (2 / 12), 0.8),
+            np.zeros(SAMPLE_RATE // 2),
         ]
     )
 
 
-def kelime(metin, bas, son):
-    return {"word": metin, "start_s": bas, "end_s": son, "success": True}
+def word(text, start, end):
+    return {"word": text, "start_s": start, "end_s": end, "success": True}
 
 
-async def notalari_uret(monkeypatch, hz, sections, words):
-    sahte_ses(monkeypatch, tam_sayi(vokal(hz)))
-    depo = YukleyenDepo()
-    sonuc = await ImportAudioService(depo).notes(
+async def generate_notes(monkeypatch, hz, sections, words):
+    fake_audio(monkeypatch, integer(vocal(hz)))
+    storage = UploaderStorage()
+    result = await ImportAudioService(storage).notes(
         "imports/u/p/vokal.mp3", words, sections, 100.0, "imports/u/p/notes.json"
     )
-    return sonuc, depo
+    return result, storage
 
 
 @pytest.mark.asyncio
-async def test_notalar_kayma_sifir_ve_surum_1(monkeypatch):
+async def test_notes_shift_zero_and_version_1(monkeypatch):
     sections = [{"id": "v1", "lines": ["la la", "si si"]}]
     words = [
-        kelime("la", 0.5, 1.0),
-        kelime("la", 1.0, 1.1),
-        kelime("si", 1.6, 2.0),
-        kelime("si", 2.0, 2.4),
+        word("la", 0.5, 1.0),
+        word("la", 1.0, 1.1),
+        word("si", 1.6, 2.0),
+        word("si", 2.0, 2.4),
     ]
-    sonuc, depo = await notalari_uret(monkeypatch, 220, sections, words)
+    result, storage = await generate_notes(monkeypatch, 220, sections, words)
 
-    assert sonuc["notes_url"] == "https://r2.test/imports/u/p/notes.json"
-    belge = json.loads(depo.yuklenen["imports/u/p/notes.json"][0])
-    assert depo.yuklenen["imports/u/p/notes.json"][1] == "application/json"
-    assert belge["version"] == 1
-    assert belge["offsetMs"] == 0
-    assert belge["pitchShiftSemitones"] == 0
-    assert len(belge["lines"]) == 2
-    assert belge["lines"][0]["sectionId"] == "v1"
-    assert sonuc["range_midi"] is not None
-    assert sonuc["lines_matched"] >= 1
+    assert result["notes_url"] == "https://r2.test/imports/u/p/notes.json"
+    doc = json.loads(storage.uploaded["imports/u/p/notes.json"][0])
+    assert storage.uploaded["imports/u/p/notes.json"][1] == "application/json"
+    assert doc["version"] == 1
+    assert doc["offsetMs"] == 0
+    assert doc["pitchShiftSemitones"] == 0
+    assert len(doc["lines"]) == 2
+    assert doc["lines"][0]["sectionId"] == "v1"
+    assert result["range_midi"] is not None
+    assert result["lines_matched"] >= 1
 
 
 @pytest.mark.asyncio
-async def test_kadin_araligi_secilir(monkeypatch):
+async def test_female_range_picked(monkeypatch):
     sections = [{"id": "v1", "lines": ["la la"]}]
-    words = [kelime("la", 0.5, 1.1), kelime("la", 1.6, 2.4)]
-    _sonuc, depo = await notalari_uret(monkeypatch, 440, sections, words)
+    words = [word("la", 0.5, 1.1), word("la", 1.6, 2.4)]
+    _result, storage = await generate_notes(monkeypatch, 440, sections, words)
 
-    belge = json.loads(depo.yuklenen["imports/u/p/notes.json"][0])
-    midiler = [
+    doc = json.loads(storage.uploaded["imports/u/p/notes.json"][0])
+    midis = [
         n["midi"]
-        for satir in belge["lines"]
-        for s in satir["syllables"]
+        for line in doc["lines"]
+        for s in line["syllables"]
         for n in s["notes"]
     ]
-    assert any(abs(m - 69) <= 1 for m in midiler)
+    assert any(abs(m - 69) <= 1 for m in midis)
 
 
-class GercekDosyaStorage:
+class RealFileStorage:
     """Depo sahtesi: indirilen dosyaya gercek bir wav yazar."""
 
-    def __init__(self, ses):
-        self.ses = ses
+    def __init__(self, audio):
+        self.audio = audio
 
     def download_key_to_file(self, key, path):
-        self.ses.export(path, format="wav")
+        self.audio.export(path, format="wav")
 
 
 @pytest.mark.asyncio
-async def test_hazirla_uzun_dosya_sinirda_kesilir():
+async def test_prepare_long_file_cut_at_limit():
     # 500 s sessizlik, 8 kHz mono: sinirin (482 s) uzerinde.
-    uzun = AudioSegment.silent(duration=500_000, frame_rate=8000).set_channels(1)
+    long = AudioSegment.silent(duration=500_000, frame_rate=8000).set_channels(1)
 
-    sonuc = await ImportAudioService(GercekDosyaStorage(uzun)).prepare(
+    result = await ImportAudioService(RealFileStorage(long)).prepare(
         "imports/u/p/uzun.wav"
     )
 
     # Core 480 500 ms ustunu reddeder; kesik okuma yine de bu esigi asar.
-    assert 480_500 < sonuc["duration_ms"] <= 482_000
+    assert 480_500 < result["duration_ms"] <= 482_000
