@@ -19,7 +19,7 @@ type ImportStartResponse struct {
 	DurationMs int    `json:"durationMs"`
 }
 
-// ImportPayload is the input of an import job (column girdi). The project
+// ImportPayload is the input of an import job (column input). The project
 // name lives in the job row (ProjectName), not here.
 type ImportPayload struct {
 	SourceKey   string `json:"sourceKey"`

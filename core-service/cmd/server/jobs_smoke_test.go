@@ -56,7 +56,7 @@ func TestLyricsJobs_EndToEndWithMockProvider(t *testing.T) {
 	if err := jobs.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `TRUNCATE uretim.isler, uretim.is_olaylari, uretim.cihazlar`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE jobs.jobs, jobs.job_events, jobs.devices`); err != nil {
 		t.Fatal(err)
 	}
 

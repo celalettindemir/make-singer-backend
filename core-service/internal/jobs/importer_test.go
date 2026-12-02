@@ -42,7 +42,7 @@ func TestImportRedisJobs_CopiesAndRefreshesNonTerminal(t *testing.T) {
 		t.Fatalf("copied A: %+v %v", got, err)
 	}
 	var expires time.Time
-	if err := pool.QueryRow(ctx, `SELECT son_kullanma FROM uretim.isler WHERE id=$1`, a.ID).Scan(&expires); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT expires_at FROM jobs.jobs WHERE id=$1`, a.ID).Scan(&expires); err != nil {
 		t.Fatal(err)
 	}
 	if !expires.Equal(created.Add(ResultRetention)) {

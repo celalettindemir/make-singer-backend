@@ -34,7 +34,7 @@ func TestRenderService_PostgresClaimCancelRace(t *testing.T) {
 	if err := jobs.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), `TRUNCATE uretim.isler, uretim.is_olaylari, uretim.cihazlar`); err != nil {
+	if _, err := pool.Exec(context.Background(), `TRUNCATE jobs.jobs, jobs.job_events, jobs.devices`); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()

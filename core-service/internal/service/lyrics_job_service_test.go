@@ -415,7 +415,7 @@ type uniqueRepo struct {
 
 func (u *uniqueRepo) UpdateWith(ctx context.Context, id string, fn func(*model.Job, jobs.Emitter) error) error {
 	if u.fail {
-		return &pgconn.PgError{Code: "23505", ConstraintName: "isler_sozler_aktif"}
+		return &pgconn.PgError{Code: "23505", ConstraintName: "jobs_active_lyrics"}
 	}
 	return u.Repo.UpdateWith(ctx, id, fn)
 }

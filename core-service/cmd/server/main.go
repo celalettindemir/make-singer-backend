@@ -147,7 +147,7 @@ func main() {
 		log.Println("Credits: shadow mode (CREDITS_ENFORCE=false), spends are metered but never refused")
 	}
 
-	// Jobs (uretim): same database, own pool, own schema and migration table.
+	// Jobs (schema jobs): same database, own pool, own schema and migration table.
 	// FATAL like social/credit: render and master jobs live here. The bus
 	// bus publishes committed events to every pod.
 	jobsPool, err := identity.Connect(ctx, cfg.Auth.DBURL)

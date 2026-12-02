@@ -12,7 +12,7 @@ import (
 func TestMemoryStore_MatchesPostgres(t *testing.T) {
 	type env struct {
 		repo     Repo
-		sonSeq   func(id string) int64
+		lastSeq  func(id string) int64
 		backdate func(id string, created, completed time.Time)
 		hook     func(func(context.Context, model.Job))
 	}
@@ -20,7 +20,7 @@ func TestMemoryStore_MatchesPostgres(t *testing.T) {
 		m := NewMemoryStore(nil)
 		return env{
 			repo: m,
-			sonSeq: func(id string) int64 {
+			lastSeq: func(id string) int64 {
 				j, _ := m.Get(ctx(), id)
 				return j.LastSeq
 			},
@@ -41,9 +41,9 @@ func TestMemoryStore_MatchesPostgres(t *testing.T) {
 		pool := testPool(t)
 		s := NewPostgresStore(pool, nil)
 		return env{repo: s,
-			sonSeq: func(id string) int64 {
+			lastSeq: func(id string) int64 {
 				var n int64
-				_ = pool.QueryRow(ctx(), `SELECT son_seq FROM uretim.isler WHERE id=$1`, id).Scan(&n)
+				_ = pool.QueryRow(ctx(), `SELECT last_seq FROM jobs.jobs WHERE id=$1`, id).Scan(&n)
 				return n
 			},
 			backdate: pgBackdate(pool), hook: s.OnFinished}
@@ -54,7 +54,7 @@ func TestMemoryStore_MatchesPostgres(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			scenarios := map[string]func(*testing.T, env){
-				"seq":      func(t *testing.T, e env) { scenarioConsecutiveSeq(t, e.repo, e.sonSeq) },
+				"seq":      func(t *testing.T, e env) { scenarioConsecutiveSeq(t, e.repo, e.lastSeq) },
 				"skip":     func(t *testing.T, e env) { scenarioSkipWrite(t, e.repo) },
 				"owner":    func(t *testing.T, e env) { scenarioOwnerOnly(t, e.repo) },
 				"lyrics":   func(t *testing.T, e env) { scenarioActiveLyrics(t, e.repo) },
