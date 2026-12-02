@@ -17,7 +17,7 @@ import (
 // variable; the default value is for a throwaway, TEST-LOCAL container (not a production secret).
 func testPostgresUserStore(t *testing.T) *PostgresUserStore {
 	t.Helper()
-	dsn := os.Getenv("KIMLIK_TEST_DB_URL")
+	dsn := os.Getenv("AUTH_TEST_DB_URL")
 	if dsn == "" {
 		dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
 	}

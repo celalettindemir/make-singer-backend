@@ -218,7 +218,7 @@ func (f *FederationPages) resolveUser(
 	// 3) No account (or a private relay address) -> new federated account.
 	//
 	// BUT if the email is EMPTY, NO account is opened. The users table has
-	// "email NOT NULL" and "UNIQUE (lower(email))" (migrations/001_kullanici.sql),
+	// "email NOT NULL" and "UNIQUE (lower(email))" (migrations/001_users.sql),
 	// so AT MOST ONE federated account without an email can exist. If upstream
 	// omits the email once, the second such user fails with 23505 ->
 	// ErrEmailInUse and lands on a 409 conflict page showing an EMPTY email;

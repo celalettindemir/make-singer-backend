@@ -36,7 +36,7 @@ func TestServer_DeleteAccountCascades(t *testing.T) {
 	}
 
 	var federatedCount, refreshCount int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM federe_kimlikler WHERE user_id = $1`, k.ID).Scan(&federatedCount)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM federated_identities WHERE user_id = $1`, k.ID).Scan(&federatedCount)
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM refresh_tokens WHERE user_id = $1`, k.ID).Scan(&refreshCount)
 	if federatedCount != 0 || refreshCount != 0 {
 		t.Fatalf("cascade did not work: federated=%d refresh=%d", federatedCount, refreshCount)

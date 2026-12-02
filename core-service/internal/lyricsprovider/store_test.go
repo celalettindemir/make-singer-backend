@@ -13,7 +13,7 @@ import (
 // TestPostgresStore_GetSet runs against the local test Postgres (same DSN as
 // the credit tests) and is skipped without it.
 func TestPostgresStore_GetSet(t *testing.T) {
-	dsn := os.Getenv("KIMLIK_TEST_DB_URL")
+	dsn := os.Getenv("AUTH_TEST_DB_URL")
 	if dsn == "" {
 		dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
 	}

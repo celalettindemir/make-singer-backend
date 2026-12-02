@@ -25,6 +25,7 @@ import (
 	"github.com/makeasinger/api/internal/client"
 	"github.com/makeasinger/api/internal/config"
 	"github.com/makeasinger/api/internal/credit"
+	"github.com/makeasinger/api/internal/dbrename"
 	"github.com/makeasinger/api/internal/deletionmark"
 	"github.com/makeasinger/api/internal/googleplay"
 	"github.com/makeasinger/api/internal/handler"
@@ -93,6 +94,18 @@ func main() {
 	if cfg.Auth.Issuer == "" {
 		log.Fatalf("AUTH_ISSUER is required: /api cannot be protected without an identity provider")
 	}
+	// Existing databases are converted from Turkish to English names before
+	// ANY migrator runs (identity.Start migrates, then social/credit/jobs).
+	// FATAL: a half-renamed schema must never reach a migrator.
+	renamePool, err := identity.Connect(ctx, cfg.Auth.DBURL)
+	if err != nil {
+		log.Fatalf("Could not connect to the database for the rename step: %v", err)
+	}
+	if err := dbrename.Run(ctx, renamePool, cfg.Auth.ClientID); err != nil {
+		log.Fatalf("Database rename step failed: %v", err)
+	}
+	renamePool.Close()
+
 	identityServer, err := identity.Start(ctx, &cfg.Auth, redisClient, cfg.Server.Env)
 	if err != nil {
 		log.Fatalf("Could not start the identity provider, the service is not starting: %v", err)

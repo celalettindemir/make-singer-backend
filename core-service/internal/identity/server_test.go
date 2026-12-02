@@ -325,7 +325,7 @@ func TestServer_ReadyReflectsListener(t *testing.T) {
 // are absent the test is skipped (see testRedis, testPostgres).
 func TestStart_FailsWhenRateLimiterInvalid(t *testing.T) {
 	rdb := testRedis(t)
-	dsn := os.Getenv("KIMLIK_TEST_DB_URL")
+	dsn := os.Getenv("AUTH_TEST_DB_URL")
 	if dsn == "" {
 		dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
 	}

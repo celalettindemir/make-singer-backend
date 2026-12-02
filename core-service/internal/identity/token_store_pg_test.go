@@ -18,7 +18,7 @@ import (
 // production secret, and no production secret is ever written into source).
 func testPostgres(t *testing.T) *PostgresTokenStore {
 	t.Helper()
-	dsn := os.Getenv("KIMLIK_TEST_DB_URL")
+	dsn := os.Getenv("AUTH_TEST_DB_URL")
 	if dsn == "" {
 		dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
 	}

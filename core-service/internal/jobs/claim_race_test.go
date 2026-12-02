@@ -20,7 +20,7 @@ import (
 // lets exactly one win. When the cancel wins the claim returns false and the
 // job is refunded once; when the claim wins the charge is kept.
 func TestRenderService_PostgresClaimCancelRace(t *testing.T) {
-	dsn := os.Getenv("KIMLIK_TEST_DB_URL")
+	dsn := os.Getenv("AUTH_TEST_DB_URL")
 	if dsn == "" {
 		dsn = "postgres://postgres:kimlik-test-yerel@localhost:55432/postgres?sslmode=disable"
 	}

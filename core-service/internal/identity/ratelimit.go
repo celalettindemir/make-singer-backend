@@ -399,7 +399,7 @@ func (h *RateLimiter) ipKey(name string, r *http.Request) string {
 // emailCounterInput produces the HMAC input of the rate-limit counter.
 //
 // WHY LOWERCASING: the account identity is CASE-INSENSITIVE in Postgres
-// (migrations/001_kullanici.sql: UNIQUE (lower(email)) and ByEmail
+// (migrations/001_users.sql: UNIQUE (lower(email)) and ByEmail
 // "WHERE lower(email) = lower($1)"). The counter key, however, used to be
 // derived from normalizeEmail (TrimSpace only, see user_store.go), so
 // "Kurban@x.com" meant the SAME account but a DIFFERENT key: a distributed
