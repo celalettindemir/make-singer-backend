@@ -584,8 +584,8 @@ func TestConfig_AdminDefaults(t *testing.T) {
 		t.Errorf("admin client = %q / secret set=%v", cfg.Auth.AdminClientID, cfg.Auth.AdminClientSecret != "")
 	}
 	if len(cfg.Auth.AdminRedirectURIs) != 2 ||
-		cfg.Auth.AdminRedirectURIs[0] != "https://makesinger.celalettindemir.dev/admin/callback" ||
-		cfg.Auth.AdminRedirectURIs[1] != "https://makesinger.celalettindemir.dev/admin" {
+		cfg.Auth.AdminRedirectURIs[0] != "https://makesinger.devcel.app/admin/callback" ||
+		cfg.Auth.AdminRedirectURIs[1] != "https://makesinger.devcel.app/admin" {
 		t.Errorf("AdminRedirectURIs = %q", cfg.Auth.AdminRedirectURIs)
 	}
 }

@@ -284,9 +284,9 @@ type LyricsConfig struct {
 	DefaultProvider string
 }
 
-// R2Config holds the public and private bucket configuration for
-// Cloudflare R2. The public bucket is for export files, the private bucket
-// for user working files.
+// R2Config holds the bucket configuration for Cloudflare R2. There is one
+// private bucket: every key, exports included, is served through a signed URL
+// that lives for PresignTTL.
 type R2Config struct {
 	AccountID       string
 	AccessKeyID     string
@@ -328,7 +328,7 @@ type AudioConfig struct {
 // Issuer is required: if empty the service does not start (there is no
 // other auth path for /api).
 type AuthConfig struct {
-	Issuer        string   // https://makesinger-auth.celalettindemir.dev
+	Issuer        string   // https://makesinger.devcel.app/auth
 	Port          string   // port of the second listener
 	DBURL         string   // Postgres DSN
 	SigningKeyPEM string   // RSA private key, PEM
@@ -606,7 +606,7 @@ func Load() (*Config, error) {
 	viper.SetDefault("jobs.sweep_interval", "1h")
 	viper.SetDefault("jobs.stale_sweep_interval", "5m")
 	viper.SetDefault("auth.admin_client_id", "admin-web")
-	viper.SetDefault("auth.admin_redirect_uris", "https://makesinger.celalettindemir.dev/admin/callback,https://makesinger.celalettindemir.dev/admin")
+	viper.SetDefault("auth.admin_redirect_uris", "https://makesinger.devcel.app/admin/callback,https://makesinger.devcel.app/admin")
 	viper.SetDefault("ratelimit.cloudflare_ranges", strings.Join(clientip.DefaultCloudflareRanges, ","))
 
 	// Groq defaults
@@ -634,7 +634,7 @@ func Load() (*Config, error) {
 	// Suno defaults
 	viper.SetDefault("suno.base_url", "https://api.sunoapi.org")
 	viper.SetDefault("suno.model", "V6")
-	viper.SetDefault("suno.callback_url", "https://makesinger-api.celalettindemir.dev/suno/callback")
+	viper.SetDefault("suno.callback_url", "https://makesinger.devcel.app/api/webhooks/suno/<token>")
 
 	// Audio service defaults
 	viper.SetDefault("audio.service_url", "http://localhost:8084")

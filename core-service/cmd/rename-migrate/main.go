@@ -159,6 +159,14 @@ func run(ctx context.Context, args []string, d *deps, out io.Writer) int {
 			fmt.Fprintln(out, "--from-bucket is required for the exports subcommand")
 			return exitUsage
 		}
+		if strings.TrimSpace(d.privateBucket) == "" {
+			fmt.Fprintln(out, "the private bucket (R2_PRIVATE_BUCKET) is empty; refusing to copy")
+			return exitUsage
+		}
+		if strings.TrimSpace(*fromBucket) == d.privateBucket {
+			fmt.Fprintln(out, "--from-bucket equals the private bucket; refusing to copy a bucket onto itself")
+			return exitUsage
+		}
 	} else if *fromBucket != "" {
 		fmt.Fprintln(out, "--from-bucket applies to the exports subcommand only")
 		return exitFailure

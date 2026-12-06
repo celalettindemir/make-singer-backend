@@ -1,9 +1,9 @@
-FILE	config-yaml	5787cba5e0789fe1a018aad592884005e1ed928636c49adc260f97af3067e5b5
+FILE	config-yaml	8f10c917c7d39a487ad7bfcb961a0bd7efaef025ec5c07b7b93bc74955977d20
 FILE	credit-migration-001	4aaa839373cd1953c26d8f6595f1870955d5d3e1bae76f0ac2c191959a7ddbde
 FILE	credit-migration-002	c2af6eb4ba597eaa66c7846e071ac542ddd2b24ab80c09f17e604bd98f19c9fd
 FILE	credit-migration-003	7e2a1fde46192c1e4da0c02467f69d73bde5c7b885d8f7479b19ec5f0e8a826f
 FILE	credit-migration-004	7f518c0cd4dd802881bd4161e4e6980d2d91cf0c8d7bd841e63a35eb2e62ac0a
-FILE	env-example	cfecc6db0c5b323bf287550546c92c21c42e89cdf6fb8ba7d72508172044326c
+FILE	env-example	7c5c3d7d28d0b185a76002a54534c18bd7849ff52b7e5321b738c69c3efb45ef
 FILE	filter-list-en	0a2c237321d4aef807b39bda7769950ea7fbea99d626344b13254e21cb41baa3
 FILE	filter-list-fr	80977867fe0ce0a95593d7d031cb62babd8531a9fb692cf6891ee5d4a5e4fc52
 FILE	filter-list-tr	d765c47c9f9b316209ccf71eac899a7ff1d9b02f6eb50fee5797d562bf936017
@@ -2888,8 +2888,8 @@ STR	"https://appleid.apple.com/auth/authorize"
 STR	"https://appleid.apple.com/auth/keys"
 STR	"https://appleid.apple.com/auth/token"
 STR	"https://fcm.googleapis.com"
-STR	"https://makesinger-api.celalettindemir.dev/suno/callback"
-STR	"https://makesinger.celalettindemir.dev/admin/callback,https://makesinger.celalettindemir.dev/admin"
+STR	"https://makesinger.devcel.app/admin/callback,https://makesinger.devcel.app/admin"
+STR	"https://makesinger.devcel.app/api/webhooks/suno/<token>"
 STR	"https://oauth2.googleapis.com/token"
 STR	"https://www.googleapis.com/auth/androidpublisher"
 STR	"https://www.googleapis.com/auth/firebase.messaging"

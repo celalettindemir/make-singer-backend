@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"sort"
 	"strings"
 
@@ -161,7 +162,18 @@ func (s *s3BucketStore) Copy(ctx context.Context, srcBucket, dstBucket, key stri
 	_, err := s.s3.CopyObject(ctx, &s3.CopyObjectInput{
 		Bucket:     aws.String(dstBucket),
 		Key:        aws.String(key),
-		CopySource: aws.String(srcBucket + "/" + key),
+		CopySource: aws.String(copySource(srcBucket, key)),
 	})
 	return err
+}
+
+// copySource is the x-amz-copy-source value: bucket/key with every key
+// segment percent-encoded (a space or "+" in a key would otherwise name a
+// different object), the "/" separators kept.
+func copySource(bucket, key string) string {
+	segs := strings.Split(key, "/")
+	for i, s := range segs {
+		segs[i] = url.PathEscape(s)
+	}
+	return bucket + "/" + strings.Join(segs, "/")
 }

@@ -1295,8 +1295,8 @@ func TestFederationCallback_SuccessClearsFederationCookie(t *testing.T) {
 }
 
 func TestFederationCallbackURL(t *testing.T) {
-	got := (&FederationPages{issuer: "https://makesinger-auth.celalettindemir.dev"}).upstreamRedirectURI("google")
-	want := "https://makesinger-auth.celalettindemir.dev/federation/google/callback"
+	got := (&FederationPages{issuer: "https://makesinger.devcel.app/auth"}).upstreamRedirectURI("google")
+	want := "https://makesinger.devcel.app/auth/federation/google/callback"
 	if got != want {
 		t.Errorf("upstreamRedirectURI = %q, want %q", got, want)
 	}

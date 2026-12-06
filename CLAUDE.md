@@ -112,6 +112,8 @@ Package `core-service/internal/credit` (spec v2: make-singer-doc `native/specs/2
 
 Bearer token required on all `/api/*` routes, except the store webhooks `POST /api/webhooks/appstore|googleplay` (see Credit) and `GET /api/public/s/{slug}` (Keşfet web preview; per-IP limit `RATELIMIT_PUBLIC_PER_MIN`, web server bypass via `X-Web-Key` = `SOCIAL_WEB_KEY` with the shared `RATELIMIT_PUBLIC_WEB_PER_MIN` plus the per-visitor `RATELIMIT_PUBLIC_WEB_VISITOR_PER_MIN` keyed on `X-Visitor-Ip`; empty key disables the bypass). 
 
+**Single host (native 18):** everything is served from `https://makesinger.devcel.app`: `/api`, `/ws`, `/health`, the OP under `/auth` (issuer `https://makesinger.devcel.app/auth`, federation callbacks `/auth/federation/{google,apple}/callback`, OP cookies `Path=/auth` and `Path=/auth/federation`) and the web app. There is one R2 bucket (`makeasinger-private`, exports included); every file URL is a signed URL (`R2_PRESIGN_TTL`). The retired cdn host is only recognised by `client.KeyFromURL`.
+
 **`AUTH_ISSUER` is required.** The middleware validates RS256 access tokens issued by the custom OpenID Provider (`internal/identity/`). The public key is read from the provider process (no network call to a separate JWKS endpoint), avoiding circular startup dependencies. Token validation enforces:
 - Algorithm: RS256 only (no HMAC or "none")
 - Issuer (`iss`): exact match to `AUTH_ISSUER`

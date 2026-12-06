@@ -109,3 +109,22 @@ func TestExports_FromBucketRequired(t *testing.T) {
 		}
 	}
 }
+
+func TestExports_RefusesEmptyOrSameBucket(t *testing.T) {
+	for name, private := range map[string]string{"empty": "", "same": "pub"} {
+		st := newFakeBuckets()
+		var out bytes.Buffer
+		code := run(context.Background(), []string{"exports", "--from-bucket", "pub"}, &deps{buckets: st, privateBucket: private}, &out)
+		if code != exitUsage || st.copies != 0 || !strings.Contains(out.String(), "refusing") {
+			t.Errorf("%s: code %d copies %d out %q", name, code, st.copies, out.String())
+		}
+	}
+}
+
+func TestCopySource_EscapesEachSegment(t *testing.T) {
+	got := copySource("pub", "exports/u 1/my song+v2.mp3")
+	want := "pub/exports/u%201/my%20song+v2.mp3"
+	if got != want {
+		t.Errorf("copySource = %q, want %q", got, want)
+	}
+}

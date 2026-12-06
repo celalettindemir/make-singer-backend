@@ -266,7 +266,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Re-sign stored file URLs (1-50) owned by the caller. Response keeps the request order. Public export URLs have no expiresAt.",
+                "description": "Re-sign stored file URLs (1-50) owned by the caller. Response keeps the request order.",
                 "consumes": [
                     "application/json"
                 ],

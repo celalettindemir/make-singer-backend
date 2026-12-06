@@ -22,14 +22,12 @@ import (
 // StorageClient defines the interface for object storage operations
 type StorageClient interface {
 	// Upload writes the object and produces the URL to give the client in ONE
-	// step (public: permanent CDN URL and zero time, private: signed URL and
-	// expiry time). The caller does not need to call URLFor separately.
+	// step (signed URL and its expiry time). The caller does not need to call
+	// URLFor separately.
 	Upload(ctx context.Context, key string, body io.Reader, contentType string) (string, time.Time, error)
 	Delete(ctx context.Context, key string) error
 	GetSignedURL(ctx context.Context, key string, expiry time.Duration) (string, error)
-	// URLFor produces the right URL based on the key's prefix: a permanent CDN
-	// URL for a public key (zero expiry), a presigned URL and its expiry time
-	// for a private key.
+	// URLFor produces a presigned URL and its expiry time for the key.
 	URLFor(ctx context.Context, key string) (string, time.Time, error)
 }
 
@@ -82,8 +80,7 @@ func NewR2Client(cfg *config.R2Config) (*R2Client, error) {
 	}, nil
 }
 
-// Upload uploads a file to R2 and returns its URL and expiry (public keys:
-// CDN address with zero time, private keys: presigned URL with expiry).
+// Upload uploads a file to R2 and returns its presigned URL and expiry.
 func (c *R2Client) Upload(ctx context.Context, key string, body io.Reader, contentType string) (string, time.Time, error) {
 	return c.UploadWithMetadata(ctx, key, body, contentType, nil)
 }
