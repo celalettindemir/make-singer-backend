@@ -35,6 +35,7 @@ const testRedirectURI = "com.makesinger.app:/oauth2redirect"
 
 type flowEnv struct {
 	issuer   string
+	baseURL  string // issuer without its base path
 	users    UserStore
 	requests *RequestStore
 
@@ -95,6 +96,16 @@ func setupTestServerWithUpstream(
 	t *testing.T, limits RateLimitConfig, federated bool, upstreamCfg fakeOPConfig,
 ) *flowEnv {
 	t.Helper()
+	return setupTestServerAt(t, limits, federated, upstreamCfg, "")
+}
+
+// setupTestServerAt is the variant with a base path on the issuer
+// ("/auth" gives the issuer http://127.0.0.1:port/auth, like the shared
+// host). An empty issuerPath is the root issuer every other test uses.
+func setupTestServerAt(
+	t *testing.T, limits RateLimitConfig, federated bool, upstreamCfg fakeOPConfig, issuerPath string,
+) *flowEnv {
+	t.Helper()
 	rdb := testRedis(t) // Skipped here if there is no Redis
 
 	key, err := LoadSigningKey(testPEM(t))
@@ -110,7 +121,8 @@ func setupTestServerWithUpstream(
 	if err != nil {
 		t.Fatalf("could not open listener: %v", err)
 	}
-	issuer := "http://" + listener.Addr().String()
+	baseURL := "http://" + listener.Addr().String()
+	issuer := baseURL + issuerPath
 
 	cfg := testAuthCfg()
 	cfg.Issuer = issuer
@@ -177,6 +189,7 @@ func setupTestServerWithUpstream(
 
 	return &flowEnv{
 		issuer:    issuer,
+		baseURL:   baseURL,
 		users:     users,
 		requests:  reqLog,
 		federated: fakeFederated,

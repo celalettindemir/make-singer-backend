@@ -461,8 +461,9 @@ func buildMux(
 	issuer string,
 	secureCookie bool,
 	rateLimiter *RateLimiter,
-) *http.ServeMux {
+) http.Handler {
 	mux := http.NewServeMux()
+	base := basePath(issuer)
 
 	// Mounts the /login and /signup pages. The POST handlers are wrapped with
 	// op.NewIssuerInterceptor: the interceptor puts the issuer into the
@@ -477,6 +478,7 @@ func buildMux(
 		op.AuthCallbackURL(provider),
 		secureCookie,
 	)
+	pages.SetBasePath(base)
 	pages.SetCallbackDelegate(http.HandlerFunc(op.AuthorizeCallbackHandler(provider)))
 
 	if len(upstreams) > 0 {
@@ -549,7 +551,9 @@ func buildMux(
 	// (/oauth/token, /userinfo, /keys, /end_session) go through here.
 	mux.Handle("/", provider)
 
-	return mux
+	// The reverse proxy does not strip the issuer's base path, so the OP
+	// strips it itself and answers 404 for anything outside it.
+	return serveUnderBase(base, mux)
 }
 
 // trimDiscovery cuts the discovery document down to the flows we REALLY

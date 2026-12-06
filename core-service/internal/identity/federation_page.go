@@ -128,6 +128,7 @@ type FederationPages struct {
 	sessions     SessionStore
 	authCallback func(context.Context, string) string
 	issuer       string
+	base         string // basePath(issuer)
 	secureCookie bool
 
 	// httpClient is used for calls to the upstream token endpoint. It is kept
@@ -174,6 +175,7 @@ func NewFederationPages(
 		sessions:     sessions,
 		authCallback: authCallback,
 		issuer:       issuer,
+		base:         basePath(issuer),
 		secureCookie: cookieSecure,
 		httpClient:   &http.Client{Timeout: federationHTTPTimeout},
 	}
@@ -234,7 +236,7 @@ func (f *FederationPages) federationCookie(value string) *http.Cookie {
 	return &http.Cookie{
 		Name:     cookieNameFederation,
 		Value:    value,
-		Path:     "/federation",
+		Path:     withBase(f.base, "/federation"),
 		HttpOnly: true,
 		Secure:   f.secureCookie,
 		SameSite: http.SameSiteNoneMode,
