@@ -6,6 +6,7 @@
 //	rename-migrate check-queues          refuse (exit 2) while a legacy asynq queue holds tasks
 //	rename-migrate redis [--reverse]     move the durable Redis keys to the new prefixes (or back)
 //	rename-migrate r2                    copy live Discover publication objects sosyal/ -> social/ and update the rows (deletes nothing)
+//	rename-migrate exports --from-bucket <old public bucket>   copy exports/ objects to the private bucket (deletes nothing)
 //	rename-migrate r2 --delete-old       afterwards, delete everything under sosyal/ once every live row is verified on social/
 //
 // Every subcommand is idempotent and safe to re-run after a partial failure;
@@ -21,6 +22,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -38,9 +40,10 @@ const (
 	exitOK             = 0
 	exitFailure        = 1
 	exitQueuesNotEmpty = 2
+	exitUsage          = 2 // a required flag is missing or empty
 )
 
-const usage = "usage: rename-migrate <requeue|check-queues|redis|r2> [--dry-run] [--reverse (redis only)] [--delete-old (r2 only)]"
+const usage = "usage: rename-migrate <requeue|check-queues|redis|r2|exports> [--dry-run] [--reverse (redis only)] [--delete-old (r2 only)] [--from-bucket <name> (exports only, required)]"
 
 // Storage is the minimal object store the r2 subcommand needs.
 type Storage interface {
@@ -62,6 +65,9 @@ type deps struct {
 	enqueuer  Enqueuer
 	pool      *pgxpool.Pool
 	storage   Storage
+	// buckets and privateBucket serve the exports subcommand.
+	buckets       BucketStore
+	privateBucket string
 }
 
 func main() {
@@ -95,6 +101,13 @@ func main() {
 	case "redis":
 		d.rdb = redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr, Password: cfg.Redis.Password, DB: cfg.Redis.DB})
 		defer d.rdb.Close()
+	case "exports":
+		bs, err := newBucketStore(&cfg.R2)
+		if err != nil {
+			log.Fatalf("R2 client: %v", err)
+		}
+		d.buckets = bs
+		d.privateBucket = cfg.R2.PrivateBucket
 	case "r2":
 		if cfg.R2.AccessKeyID == "" || cfg.R2.SecretAccessKey == "" {
 			log.Fatalf("R2 is not configured")
@@ -126,6 +139,7 @@ func run(ctx context.Context, args []string, d *deps, out io.Writer) int {
 	dryRun := fs.Bool("dry-run", false, "report what would change, change nothing")
 	reverse := fs.Bool("reverse", false, "redis only: move keys back to the legacy prefixes (rollback)")
 	deleteOld := fs.Bool("delete-old", false, "r2 only: delete every object under sosyal/ once every live row is verified on social/ (run after the window is confirmed)")
+	fromBucket := fs.String("from-bucket", "", "exports only: the old public bucket to copy exports/ from (required)")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
 		fmt.Fprintln(out, usage)
 		return exitFailure
@@ -137,6 +151,16 @@ func run(ctx context.Context, args []string, d *deps, out io.Writer) int {
 
 	if *deleteOld && args[0] != "r2" {
 		fmt.Fprintln(out, "--delete-old applies to the r2 subcommand only")
+		return exitFailure
+	}
+
+	if args[0] == "exports" {
+		if strings.TrimSpace(*fromBucket) == "" {
+			fmt.Fprintln(out, "--from-bucket is required for the exports subcommand")
+			return exitUsage
+		}
+	} else if *fromBucket != "" {
+		fmt.Fprintln(out, "--from-bucket applies to the exports subcommand only")
 		return exitFailure
 	}
 
@@ -156,6 +180,8 @@ func run(ctx context.Context, args []string, d *deps, out io.Writer) int {
 		}
 	case "redis":
 		err = migrateRedis(ctx, d.rdb, *reverse, *dryRun, out)
+	case "exports":
+		err = migrateExports(ctx, d.buckets, strings.TrimSpace(*fromBucket), d.privateBucket, *dryRun, out)
 	case "r2":
 		if *deleteOld {
 			err = deleteOldR2(ctx, d.pool, d.storage, *dryRun, out)
