@@ -43,7 +43,7 @@ func (p humTestPreparer) PrepareHum(context.Context, *client.HumPrepareRequest) 
 
 func humApp(ms int) (*fiber.App, *humTestStorage) {
 	st := &humTestStorage{}
-	svc := service.NewHumService(st, &config.R2Config{PublicBucket: "pub", PrivateBucket: "priv", PublicURL: "https://cdn"},
+	svc := service.NewHumService(st, &config.R2Config{PrivateBucket: "priv"},
 		humTestPreparer{ms}, nil, time.Second)
 	h := NewHumHandler(svc)
 	app := fiber.New(fiber.Config{BodyLimit: 20 * 1024 * 1024})
@@ -179,7 +179,7 @@ func humLangRequest(t *testing.T, app *fiber.App, language string) int {
 // An unknown language reaches the service as "" and is never sent to OpenAI.
 func TestHumHandler_Upload_LanguageFiltering(t *testing.T) {
 	probe := &langProbe{}
-	svc := service.NewHumService(&humTestStorage{}, &config.R2Config{PublicBucket: "pub", PrivateBucket: "priv", PublicURL: "https://cdn"},
+	svc := service.NewHumService(&humTestStorage{}, &config.R2Config{PrivateBucket: "priv"},
 		humTestPreparer{12000}, probe, time.Second)
 	h := NewHumHandler(svc)
 	app := fiber.New()

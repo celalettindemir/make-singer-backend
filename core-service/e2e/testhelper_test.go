@@ -44,9 +44,7 @@ var testKey = func() *rsa.PrivateKey {
 func e2eR2Cfg() *config.R2Config {
 	return &config.R2Config{
 		AccountID:     "hesap123",
-		PublicBucket:  "makeasinger-public",
 		PrivateBucket: "makeasinger-private",
-		PublicURL:     "https://makesinger-cdn.celalettindemir.dev",
 	}
 }
 

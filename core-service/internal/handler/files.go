@@ -23,7 +23,7 @@ func NewFileHandler(svc *service.FileService, v *validator.Validate) *FileHandle
 
 // Sign handles POST /api/files/sign
 // @Summary      Refresh file URLs
-// @Description  Re-sign stored file URLs (1-50) owned by the caller. Response keeps the request order. Public export URLs have no expiresAt.
+// @Description  Re-sign stored file URLs (1-50) owned by the caller. Response keeps the request order.
 // @Tags         Files
 // @Accept       json
 // @Produce      json

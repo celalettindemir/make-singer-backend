@@ -64,8 +64,8 @@ func (s *Service) enqueuePrepare(pubID string) error {
 }
 
 // resolveKey turns the address the client sent (a full URL or a bare key)
-// into a key, with an ownership check. A file in the public bucket
-// (exports/) is rejected: the copy is made within the same bucket.
+// into a key, with an ownership check. An export (exports/) is
+// rejected: only files meant for publishing may be copied.
 func (s *Service) resolveKey(raw, userID, field string) (string, error) {
 	key, err := client.ResolveOwnedKeyOrURL(raw, userID, s.r2)
 	switch {
@@ -73,7 +73,7 @@ func (s *Service) resolveKey(raw, userID, field string) (string, error) {
 		return "", ErrOwnership
 	case err != nil:
 		return "", invalid(i18n.KeyFieldFileURLInvalid, field)
-	case client.IsPublicKey(key):
+	case client.IsExportKey(key):
 		return "", invalid(i18n.KeyFieldFileNotPrivate, field)
 	}
 	return key, nil

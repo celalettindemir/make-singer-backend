@@ -21,28 +21,34 @@ func testR2Cfg() *config.R2Config {
 		AccountID:       "hesap123",
 		AccessKeyID:     "key",
 		SecretAccessKey: "gizli",
-		PublicBucket:    "makeasinger-public",
 		PrivateBucket:   "makeasinger-private",
-		PublicURL:       "https://makesinger-cdn.celalettindemir.dev",
 		PresignTTL:      time.Hour,
 	}
 }
 
-func TestURLFor_PublicKeyPermanentCDNURL(t *testing.T) {
+func TestURLFor_ExportIsSigned(t *testing.T) {
 	c, err := NewR2Client(testR2Cfg())
 	if err != nil {
 		t.Fatalf("NewR2Client: %v", err)
 	}
 
-	url, expires, err := c.URLFor(context.Background(), "exports/abc.mp3")
+	before := time.Now()
+	url, expires, err := c.URLFor(context.Background(), "exports/u1/e1.mp3")
 	if err != nil {
 		t.Fatalf("URLFor: %v", err)
 	}
-	if url != "https://makesinger-cdn.celalettindemir.dev/exports/abc.mp3" {
-		t.Errorf("public URL = %q", url)
+	u, err := neturl.Parse(url)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
 	}
-	if !expires.IsZero() {
-		t.Errorf("expires must be zero for a public key, got: %v", expires)
+	if u.Host != "makeasinger-private.hesap123.r2.cloudflarestorage.com" {
+		t.Errorf("host = %q, want the private bucket host", u.Host)
+	}
+	if u.Query().Get("X-Amz-Signature") == "" {
+		t.Errorf("export URL is not signed: %q", url)
+	}
+	if !expires.After(before) {
+		t.Errorf("expiry must be in the future, got %v", expires)
 	}
 }
 
@@ -89,17 +95,6 @@ func TestNewR2Client_RequiresBucketNames(t *testing.T) {
 	cfg.PrivateBucket = ""
 	if _, err := NewR2Client(cfg); err == nil {
 		t.Error("expected an error when the private bucket name is empty")
-	}
-}
-
-// TestNewR2Client_RequiresPublicURL: an empty R2_PUBLIC_URL produces neither a
-// valid CDN URL nor a recognized host. Like the bucket names, it must fail at
-// startup.
-func TestNewR2Client_RequiresPublicURL(t *testing.T) {
-	cfg := testR2Cfg()
-	cfg.PublicURL = ""
-	if _, err := NewR2Client(cfg); err == nil {
-		t.Error("expected an error when R2_PUBLIC_URL is empty")
 	}
 }
 

@@ -52,14 +52,8 @@ func NewR2Client(cfg *config.R2Config) (*R2Client, error) {
 	if cfg.AccountID == "" || cfg.AccessKeyID == "" || cfg.SecretAccessKey == "" {
 		return nil, fmt.Errorf("R2 configuration incomplete")
 	}
-	if cfg.PublicBucket == "" || cfg.PrivateBucket == "" {
-		return nil, fmt.Errorf("R2 bucket names missing: public=%q private=%q", cfg.PublicBucket, cfg.PrivateBucket)
-	}
-	// R2_PUBLIC_URL is required: if empty, public keys produce neither a valid
-	// CDN URL nor a correct R2 URL, and KeyFromURL does not recognize CDN URLs.
-	// Failing at startup beats silently breaking in production.
-	if cfg.PublicURL == "" {
-		return nil, fmt.Errorf("R2_PUBLIC_URL missing: the CDN address is required for the public bucket")
+	if cfg.PrivateBucket == "" {
+		return nil, fmt.Errorf("R2 private bucket name missing")
 	}
 
 	endpoint := fmt.Sprintf("https://%s.r2.cloudflarestorage.com", cfg.AccountID)
@@ -141,15 +135,9 @@ func (c *R2Client) GetSignedURL(ctx context.Context, key string, expiry time.Dur
 	return presignedReq.URL, nil
 }
 
-// URLFor returns the address a client should use for this key.
+// URLFor returns the address a client should use for this key: always a
+// freshly signed URL (exports included) and its expiry.
 func (c *R2Client) URLFor(ctx context.Context, key string) (string, time.Time, error) {
-	if IsPublicKey(key) {
-		if c.cfg.PublicURL != "" {
-			return fmt.Sprintf("%s/%s", c.cfg.PublicURL, key), time.Time{}, nil
-		}
-		return fmt.Sprintf("https://%s.r2.cloudflarestorage.com/%s", c.cfg.PublicBucket, key), time.Time{}, nil
-	}
-
 	url, err := c.GetSignedURL(ctx, key, c.cfg.PresignTTL)
 	if err != nil {
 		return "", time.Time{}, err

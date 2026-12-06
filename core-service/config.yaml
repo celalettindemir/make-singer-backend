@@ -137,9 +137,7 @@ r2:
   account_id: "" # Set via R2_ACCOUNT_ID env var
   access_key_id: "" # Set via R2_ACCESS_KEY_ID env var
   secret_access_key: "" # Set via R2_SECRET_ACCESS_KEY env var
-  public_bucket: "makeasinger-public"
   private_bucket: "makeasinger-private"
-  public_url: "https://makesinger-cdn.celalettindemir.dev" # required; can be overridden by R2_PUBLIC_URL
   presign_ttl: "1h" # lifetime of presigned URLs for private objects
 
 # Suno API Configuration

@@ -10,7 +10,7 @@ import (
 func TestDeletePrefix_RejectsUnsafePrefix(t *testing.T) {
 	c, err := NewR2Client(&config.R2Config{
 		AccountID: "hesap", AccessKeyID: "a", SecretAccessKey: "s",
-		PublicBucket: "pub", PrivateBucket: "priv", PublicURL: "https://cdn.ornek",
+		PrivateBucket: "priv",
 	})
 	if err != nil {
 		t.Fatalf("could not set up client: %v", err)

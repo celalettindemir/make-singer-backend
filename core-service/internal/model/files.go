@@ -8,8 +8,7 @@ type FileSignRequest struct {
 	URLs []string `json:"urls" validate:"required,min=1,max=50,dive,required"`
 }
 
-// SignedFile is the fresh form of a URL. Public (exports/) keys have no
-// ExpiresAt.
+// SignedFile is the fresh form of a URL. ExpiresAt is the signed URL's expiry.
 type SignedFile struct {
 	URL       string     `json:"url"`
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`

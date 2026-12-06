@@ -22,7 +22,7 @@ func TestMasterHandler_InsufficientIs402(t *testing.T) {
 	liveRedis(t)
 	repo := jobs.NewMemoryStore(nil)
 	fake := &credit.FakeSpender{IsEnforced: true, Insufficient: true, Required: 3, Bal: 1, Debt: 70}
-	cfg := &config.R2Config{AccountID: "hesap123", PublicBucket: "pub", PrivateBucket: "priv", PublicURL: "https://cdn.example.com"}
+	cfg := &config.R2Config{AccountID: "hesap123", PrivateBucket: "priv"}
 	svc := service.NewMasterService(repo, nil, nil, cfg).WithCredits(fake)
 	h := NewMasterHandler(svc, validator.New())
 	app := fiber.New()
@@ -61,7 +61,7 @@ func TestMasterHandler_GuidesKeyNeedsPlusIs403(t *testing.T) {
 	liveRedis(t)
 	repo := jobs.NewMemoryStore(nil)
 	fake := &credit.FakeSpender{IsEnforced: true}
-	cfg := &config.R2Config{AccountID: "hesap123", PublicBucket: "pub", PrivateBucket: "priv", PublicURL: "https://cdn.example.com"}
+	cfg := &config.R2Config{AccountID: "hesap123", PrivateBucket: "priv"}
 	svc := service.NewMasterService(repo, nil, nil, cfg).WithCredits(fake)
 	h := NewMasterHandler(svc, validator.New())
 	app := fiber.New()
@@ -103,7 +103,7 @@ func TestMasterHandler_VocalBalanceOutOfRangeIs400(t *testing.T) {
 	liveRedis(t)
 	repo := jobs.NewMemoryStore(nil)
 	fake := &credit.FakeSpender{IsEnforced: true}
-	cfg := &config.R2Config{AccountID: "hesap123", PublicBucket: "pub", PrivateBucket: "priv", PublicURL: "https://cdn.example.com"}
+	cfg := &config.R2Config{AccountID: "hesap123", PrivateBucket: "priv"}
 	svc := service.NewMasterService(repo, nil, nil, cfg).WithCredits(fake)
 	h := NewMasterHandler(svc, validator.New())
 	app := fiber.New()

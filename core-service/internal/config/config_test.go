@@ -10,12 +10,10 @@ import (
 	"github.com/spf13/viper"
 )
 
-func TestLoad_R2TwoBuckets(t *testing.T) {
-	os.Setenv("R2_PUBLIC_BUCKET", "makeasinger-public")
+func TestLoad_R2PrivateBucket(t *testing.T) {
 	os.Setenv("R2_PRIVATE_BUCKET", "makeasinger-private")
 	os.Setenv("R2_PRESIGN_TTL", "1h")
 	defer func() {
-		os.Unsetenv("R2_PUBLIC_BUCKET")
 		os.Unsetenv("R2_PRIVATE_BUCKET")
 		os.Unsetenv("R2_PRESIGN_TTL")
 	}()
@@ -23,9 +21,6 @@ func TestLoad_R2TwoBuckets(t *testing.T) {
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
-	}
-	if cfg.R2.PublicBucket != "makeasinger-public" {
-		t.Errorf("PublicBucket = %q, want makeasinger-public", cfg.R2.PublicBucket)
 	}
 	if cfg.R2.PrivateBucket != "makeasinger-private" {
 		t.Errorf("PrivateBucket = %q, want makeasinger-private", cfg.R2.PrivateBucket)

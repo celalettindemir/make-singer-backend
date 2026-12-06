@@ -61,14 +61,14 @@ func TestFileService_SignSignsNothingWhenAnyForeign(t *testing.T) {
 	}
 }
 
-func TestFileService_SignPublicKeyHasNoExpiry(t *testing.T) {
-	// storage nil: ResolveURL returns an unsigned URL and a zero time.
-	got, err := NewFileService(nil, testR2Cfg()).Sign(context.Background(), signUserID,
-		[]string{"https://makesinger-cdn.celalettindemir.dev/exports/u1/e1.mp3"})
+func TestFileService_SignLegacyExportURLGetsExpiry(t *testing.T) {
+	storage := &fakeStorage{}
+	got, err := NewFileService(storage, testR2Cfg()).Sign(context.Background(), signUserID,
+		[]string{"https://makesinger-cdn.celalettindemir.dev/exports/u1/e1.mp3"}) // legacy-names:ignore
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got.Files[0].ExpiresAt != nil {
-		t.Fatalf("a public key must not have expiresAt: %v", got.Files[0].ExpiresAt)
+	if !strings.Contains(got.Files[0].URL, "exports/u1/e1.mp3") || got.Files[0].ExpiresAt == nil {
+		t.Fatalf("a legacy export URL must be re-signed with an expiry: %+v", got.Files[0])
 	}
 }

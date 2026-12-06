@@ -54,13 +54,3 @@ func TestCopy_SameBucketUsesCopyObject(t *testing.T) {
 		t.Fatalf("kopya kaynagi = %q", got)
 	}
 }
-
-func TestCopy_RejectsCrossBucket(t *testing.T) {
-	c, requests := fakeS3(t)
-	if err := c.Copy(context.Background(), "exports/u1/e1.mp3", "social/y1/master.mp3"); err == nil {
-		t.Fatal("public -> private copy should have been rejected")
-	}
-	if len(*requests) != 0 {
-		t.Fatal("the rejected copy must not reach R2")
-	}
-}

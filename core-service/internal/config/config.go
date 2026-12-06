@@ -291,9 +291,7 @@ type R2Config struct {
 	AccountID       string
 	AccessKeyID     string
 	SecretAccessKey string
-	PublicBucket    string
 	PrivateBucket   string
-	PublicURL       string
 	PresignTTL      time.Duration
 }
 
@@ -451,9 +449,7 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("r2.account_id", "R2_ACCOUNT_ID")
 	_ = viper.BindEnv("r2.access_key_id", "R2_ACCESS_KEY_ID")
 	_ = viper.BindEnv("r2.secret_access_key", "R2_SECRET_ACCESS_KEY")
-	_ = viper.BindEnv("r2.public_bucket", "R2_PUBLIC_BUCKET")
 	_ = viper.BindEnv("r2.private_bucket", "R2_PRIVATE_BUCKET")
-	_ = viper.BindEnv("r2.public_url", "R2_PUBLIC_URL")
 	_ = viper.BindEnv("r2.presign_ttl", "R2_PRESIGN_TTL")
 	_ = viper.BindEnv("suno.api_key", "SUNO_API_KEY")
 	_ = viper.BindEnv("suno.base_url", "SUNO_BASE_URL")
@@ -786,9 +782,7 @@ func Load() (*Config, error) {
 			AccountID:       viper.GetString("r2.account_id"),
 			AccessKeyID:     viper.GetString("r2.access_key_id"),
 			SecretAccessKey: viper.GetString("r2.secret_access_key"),
-			PublicBucket:    viper.GetString("r2.public_bucket"),
 			PrivateBucket:   viper.GetString("r2.private_bucket"),
-			PublicURL:       viper.GetString("r2.public_url"),
 			PresignTTL:      viper.GetDuration("r2.presign_ttl"),
 		},
 		Suno: SunoConfig{

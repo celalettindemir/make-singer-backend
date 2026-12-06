@@ -12,9 +12,7 @@ import (
 func testCfg() *config.R2Config {
 	return &config.R2Config{
 		AccountID:     "hesap123",
-		PublicBucket:  "makeasinger-public",
 		PrivateBucket: "makeasinger-private",
-		PublicURL:     "https://makesinger-cdn.celalettindemir.dev",
 	}
 }
 
@@ -24,9 +22,9 @@ func TestBucketFor(t *testing.T) {
 		key  string
 		want string
 	}{
-		{"exports/abc.mp3", "makeasinger-public"},
-		{"exports/abc.wav", "makeasinger-public"},
-		{"exports/abc.zip", "makeasinger-public"},
+		{"exports/abc.mp3", "makeasinger-private"},
+		{"exports/abc.wav", "makeasinger-private"},
+		{"exports/abc.zip", "makeasinger-private"},
 		{"vocals/p1/s1/t1.wav", "makeasinger-private"},
 		{"masters/p1/m1.wav", "makeasinger-private"},
 		{"stems/p1/s1.wav", "makeasinger-private"},
@@ -41,6 +39,33 @@ func TestBucketFor(t *testing.T) {
 	}
 }
 
+func TestBucketFor_ExportsArePrivate(t *testing.T) {
+	if got := BucketFor("exports/u1/e1.mp3", testCfg()); got != "makeasinger-private" {
+		t.Errorf("BucketFor(exports/...) = %q, want makeasinger-private", got)
+	}
+}
+
+func TestIsExportKey(t *testing.T) {
+	for key, want := range map[string]bool{
+		"exports/u1/e1.mp3": true, "exportsa.mp3": false, "vocals/u1/a.wav": false, "": false,
+	} {
+		if got := IsExportKey(key); got != want {
+			t.Errorf("IsExportKey(%q) = %v, want %v", key, got, want)
+		}
+	}
+}
+
+func TestKeyFromURL_LegacyCDNHost(t *testing.T) {
+	cfg := testCfg()
+	got, err := KeyFromURL("https://makesinger-cdn.celalettindemir.dev/exports/u1/e1.mp3", cfg) // legacy-names:ignore
+	if err != nil || got != "exports/u1/e1.mp3" {
+		t.Fatalf("KeyFromURL legacy = %q, %v", got, err)
+	}
+	if _, err := KeyFromURL("https://kotu.example.com/exports/u1/e1.mp3", cfg); !errors.Is(err, ErrInvalidURL) {
+		t.Errorf("unknown host: want ErrInvalidURL, got %v", err)
+	}
+}
+
 func TestKeyFromURL(t *testing.T) {
 	cfg := testCfg()
 	cases := []struct {
@@ -48,13 +73,13 @@ func TestKeyFromURL(t *testing.T) {
 		url  string
 		want string
 	}{
-		{"cdn address", "https://makesinger-cdn.celalettindemir.dev/exports/a.mp3", "exports/a.mp3"},
+		{"legacy cdn address", "https://makesinger-cdn.celalettindemir.dev/exports/a.mp3", "exports/a.mp3"}, // legacy-names:ignore
 		{"r2 endpoint", "https://makeasinger-private.r2.cloudflarestorage.com/vocals/p/s/t.wav", "vocals/p/s/t.wav"},
 		{"presigned", "https://makeasinger-private.r2.cloudflarestorage.com/masters/p/m.wav?X-Amz-Signature=abc&X-Amz-Expires=3600", "masters/p/m.wav"},
 		// The form the AWS SDK presigner really produces: bucket AND account id in
 		// the host. Hand-written "bucket.r2..." tests did not catch this.
 		{"account-scoped host", "https://makeasinger-private.hesap123.r2.cloudflarestorage.com/vocals/p/s/t.wav", "vocals/p/s/t.wav"},
-		{"account-scoped public", "https://makeasinger-public.hesap123.r2.cloudflarestorage.com/exports/a.mp3", "exports/a.mp3"},
+		{"account-scoped export", "https://makeasinger-private.hesap123.r2.cloudflarestorage.com/exports/a.mp3", "exports/a.mp3"},
 	}
 	for _, tc := range cases {
 		got, err := KeyFromURL(tc.url, cfg)
@@ -76,7 +101,7 @@ func TestKeyFromURL_UnknownHost(t *testing.T) {
 		"https://kotu-makeasinger-private.r2.cloudflarestorage.com/vocals/a.wav",
 		"https://makeasinger-private.r2.cloudflarestorage.com.kotu.com/vocals/a.wav",
 		"https://makeasinger-private.baskahesap.r2.cloudflarestorage.com/vocals/a.wav",
-		"https://makesinger-cdn.celalettindemir.dev.kotu.com/exports/a.mp3",
+		"https://makesinger-cdn.celalettindemir.dev.kotu.com/exports/a.mp3", // legacy-names:ignore
 	}
 	for _, u := range badHosts {
 		if _, err := KeyFromURL(u, cfg); err == nil {
@@ -143,7 +168,7 @@ func TestUnsignedURL_RoundTrip(t *testing.T) {
 
 func TestKeyFromURL_EmptyAndMalformed(t *testing.T) {
 	cfg := testCfg()
-	for _, u := range []string{"", "://bozuk", "https://makesinger-cdn.celalettindemir.dev/"} {
+	for _, u := range []string{"", "://bozuk", "https://makesinger-cdn.celalettindemir.dev/"} { // legacy-names:ignore
 		if _, err := KeyFromURL(u, cfg); err == nil {
 			t.Errorf("expected an error for %q", u)
 		}
@@ -152,7 +177,7 @@ func TestKeyFromURL_EmptyAndMalformed(t *testing.T) {
 
 func TestKeyFromURL_ErrorsWrapErrInvalidURL(t *testing.T) {
 	cfg := testCfg()
-	for _, u := range []string{"", "://bozuk", "/sadece/yol", "https://cdn.example.com/stems/a.mp3", "https://makesinger-cdn.celalettindemir.dev/"} {
+	for _, u := range []string{"", "://bozuk", "/sadece/yol", "https://cdn.example.com/stems/a.mp3", "https://makesinger-cdn.celalettindemir.dev/"} { // legacy-names:ignore
 		_, err := KeyFromURL(u, cfg)
 		if !errors.Is(err, ErrInvalidURL) {
 			t.Errorf("%q: expected ErrInvalidURL, got: %v", u, err)

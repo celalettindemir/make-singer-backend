@@ -10,25 +10,26 @@ import (
 	"github.com/makeasinger/api/internal/config"
 )
 
-// publicPrefix: only objects under this prefix go to the public bucket. If the
-// list grows, this is the single point of change (the same rule lives in
-// Python's bucket_for).
-const publicPrefix = "exports/"
+// exportPrefix: keys under this prefix are user exports. They live in the
+// private bucket like every other key and are served through signed URLs;
+// the prefix only matters for rules such as "an export cannot be published".
+const exportPrefix = "exports/"
 
-// IsPublicKey reports whether the key belongs to the public bucket.
-func IsPublicKey(key string) bool {
-	return strings.HasPrefix(key, publicPrefix)
+// IsExportKey reports whether the key is a user export.
+func IsExportKey(key string) bool {
+	return strings.HasPrefix(key, exportPrefix)
 }
 
 // BucketFor returns the name of the bucket the key is written to or read from.
-// An unknown prefix falls to PRIVATE: a file on the wrong side should cause
-// only unreachability, not a leak.
-func BucketFor(key string, cfg *config.R2Config) string {
-	if IsPublicKey(key) {
-		return cfg.PublicBucket
-	}
+// There is a single (private) bucket: every key, exports included.
+func BucketFor(_ string, cfg *config.R2Config) string {
 	return cfg.PrivateBucket
 }
+
+// legacyCDNHost is the retired public CDN host. Export URLs stored in project
+// data still point at it, so KeyFromURL keeps recognising it (the app re-signs
+// them via files/sign). Nothing is ever served from it any more.
+const legacyCDNHost = "makesinger-cdn.celalettindemir.dev" // legacy-names:ignore
 
 // r2Host is the common domain suffix of the R2 S3 API.
 const r2Host = "r2.cloudflarestorage.com"
@@ -39,7 +40,7 @@ const r2Host = "r2.cloudflarestorage.com"
 // accepted by a suffix match.
 //
 // Accepted forms:
-//   - <R2_PUBLIC_URL> host (CDN)
+//   - the retired CDN host (legacyCDNHost), for stored export URLs
 //   - <bucket>.<accountID>.r2.cloudflarestorage.com  (the real form the AWS SDK
 //     presigner produces through the account endpoint)
 //   - <bucket>.r2.cloudflarestorage.com              (plain virtual-host)
@@ -48,16 +49,9 @@ func knownHosts(cfg *config.R2Config) []string {
 		return nil
 	}
 
-	hosts := make([]string, 0, 5)
-	if cfg.PublicURL != "" {
-		if pu, err := url.Parse(cfg.PublicURL); err == nil && pu.Host != "" {
-			hosts = append(hosts, pu.Host)
-		}
-	}
-	for _, b := range []string{cfg.PublicBucket, cfg.PrivateBucket} {
-		if b == "" {
-			continue
-		}
+	hosts := make([]string, 0, 3)
+	hosts = append(hosts, legacyCDNHost)
+	if b := cfg.PrivateBucket; b != "" {
 		if cfg.AccountID != "" {
 			hosts = append(hosts, fmt.Sprintf("%s.%s.%s", b, cfg.AccountID, r2Host))
 		}
@@ -69,10 +63,6 @@ func knownHosts(cfg *config.R2Config) []string {
 // UnsignedURL produces an unsigned URL for a key that KeyFromURL can still
 // resolve back. It is only for mock/dev paths: real paths use R2Client.URLFor.
 func UnsignedURL(key string, cfg *config.R2Config) string {
-	if cfg != nil && IsPublicKey(key) && cfg.PublicURL != "" {
-		return fmt.Sprintf("%s/%s", cfg.PublicURL, key)
-	}
-
 	bucket := "makeasinger-private"
 	if cfg != nil {
 		if b := BucketFor(key, cfg); b != "" {
@@ -86,8 +76,7 @@ func UnsignedURL(key string, cfg *config.R2Config) string {
 }
 
 // ResolveURL produces the URL to give the client from an object key. If a
-// storage client exists, the real URL is produced (public: permanent CDN,
-// private: freshly signed URL). Without a client (mock/dev) it returns an
+// storage client exists, the real URL is produced (a freshly signed URL). Without a client (mock/dev) it returns an
 // unsigned URL that resolves under the same rules.
 func ResolveURL(ctx context.Context, sc StorageClient, cfg *config.R2Config, key string) (string, time.Time, error) {
 	if sc != nil {
