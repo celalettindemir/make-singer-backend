@@ -152,12 +152,21 @@ services:
         - "traefik.http.routers.ms-api-protected.service=ms-api-svc"
 
         ## Router: Public routes (health, swagger)
-        - "traefik.http.routers.ms-api-public.rule=Host(`${API_DOMAIN:-makesinger.devcel.app}`) && (Path(`/health`) || PathPrefix(`/swagger`) || Path(`/`))"
+        - "traefik.http.routers.ms-api-public.rule=Host(`${API_DOMAIN:-makesinger.devcel.app}`) && (Path(`/health`) || PathPrefix(`/swagger`))"
         - "traefik.http.routers.ms-api-public.entrypoints=web"
         - "traefik.http.routers.ms-api-public.middlewares=ms-secure-headers@docker"
         - "traefik.http.routers.ms-api-public.service=ms-api-svc"
 
         ## Router: WebSocket
+        # OpenID Provider: served under /auth on the single host, port 8001.
+        # The prefix is NOT stripped; the OP strips it itself (AUTH_ISSUER
+        # must end in /auth).
+        - "traefik.http.routers.ms-auth.rule=Host(`${API_DOMAIN:-makesinger.devcel.app}`) && PathPrefix(`/auth`)"
+        - "traefik.http.routers.ms-auth.entrypoints=web"
+        - "traefik.http.routers.ms-auth.middlewares=ms-secure-headers@docker"
+        - "traefik.http.routers.ms-auth.service=ms-auth-svc"
+        - "traefik.http.services.ms-auth-svc.loadbalancer.server.port=8001"
+
         - "traefik.http.routers.ms-api-ws.rule=Host(`${API_DOMAIN:-makesinger.devcel.app}`) && PathPrefix(`/ws`)"
         - "traefik.http.routers.ms-api-ws.entrypoints=web"
         - "traefik.http.routers.ms-api-ws.service=ms-api-svc"

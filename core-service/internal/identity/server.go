@@ -136,6 +136,10 @@ func Start(ctx context.Context, cfg *config.AuthConfig, rdb *redis.Client, env s
 
 	opCfg := &op.Config{
 		CryptoKey: cryptoKey,
+		// end_session without a post_logout_redirect_uri: the library would
+		// redirect to "" (Location "/"). Send it to the issuer's origin, the
+		// site home, instead.
+		DefaultLogoutRedirectURI: issuerOrigin(cfg.Issuer) + "/",
 		// NOTE: CodeMethodS256 ONLY feeds the discovery document
 		// (pkg/op/op.go CodeMethodS256Supported -> pkg/op/discovery.go);
 		// no validation uses it, so on its own it ENFORCES NOTHING. WE

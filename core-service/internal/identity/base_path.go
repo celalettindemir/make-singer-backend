@@ -3,6 +3,7 @@ package identity
 import (
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 )
 
@@ -16,6 +17,16 @@ func basePath(issuer string) string {
 		return ""
 	}
 	return strings.TrimRight(u.Path, "/")
+}
+
+// issuerOrigin returns scheme://host of the issuer URL without any path, or
+// "" if the issuer cannot be parsed.
+func issuerOrigin(issuer string) string {
+	u, err := url.Parse(issuer)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // withBase prefixes a root-relative path with the base path.
@@ -32,11 +43,33 @@ func sessionCookiePath(base string) string {
 	return base
 }
 
-// serveUnderBase serves h below the base path and answers 404 for anything
-// outside it. An empty base returns h unchanged.
+// serveUnderBase serves h below the base path. Anything that is not under
+// base+"/" answers 404: "/auth" itself, "/authx" and "/authorize" would
+// otherwise reach the mux with a stripped path and be redirected to a root
+// path of another app. Unclean paths under the prefix ("/auth//login",
+// "/auth/a/../x") also answer 404 rather than the mux's clean-path redirect,
+// whose Location would drop the prefix. An empty base returns h unchanged.
 func serveUnderBase(base string, h http.Handler) http.Handler {
 	if base == "" {
 		return h
 	}
-	return http.StripPrefix(base, h)
+	stripped := http.StripPrefix(base, h)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if !strings.HasPrefix(p, base+"/") || !isCleanPath(p) {
+			http.NotFound(w, r)
+			return
+		}
+		stripped.ServeHTTP(w, r)
+	})
+}
+
+// isCleanPath reports whether p is already in the form path.Clean would
+// give it (a trailing slash is allowed).
+func isCleanPath(p string) bool {
+	c := path.Clean(p)
+	if strings.HasSuffix(p, "/") && c != "/" {
+		c += "/"
+	}
+	return c == p
 }

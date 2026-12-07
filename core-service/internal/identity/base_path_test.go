@@ -275,3 +275,79 @@ func TestPages_LinkAndConflictUnderPrefix(t *testing.T) {
 	f.renderConflict(rec, "id1", "a@b.c", []string{providerGoogle})
 	assertInternalLinksPrefixed(t, "conflict", rec.Body.String())
 }
+
+func TestServeUnderBase_OnlyBasePrefixIsServed(t *testing.T) {
+	var gotPath string
+	inner := http.NewServeMux()
+	inner.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.WriteHeader(http.StatusOK)
+	})
+	h := serveUnderBase("/auth", inner)
+
+	cases := []struct {
+		path     string
+		want     int
+		wantPath string
+	}{
+		{"/auth/login", http.StatusOK, "/login"},
+		{"/auth/", http.StatusOK, "/"},
+		{"/auth", http.StatusNotFound, ""},
+		{"/authx", http.StatusNotFound, ""},
+		{"/authorize", http.StatusNotFound, ""},
+		{"/", http.StatusNotFound, ""},
+		{"/login", http.StatusNotFound, ""},
+		{"/auth//login", http.StatusNotFound, ""},
+		{"/auth/a/../login", http.StatusNotFound, ""},
+	}
+	for _, c := range cases {
+		gotPath = ""
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "http://x", nil)
+		req.URL.Path = c.path
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.want {
+			t.Errorf("%s: status = %d, want %d (Location %q)", c.path, rec.Code, c.want, rec.Header().Get("Location"))
+		}
+		if loc := rec.Header().Get("Location"); loc != "" {
+			t.Errorf("%s: unexpected redirect to %q", c.path, loc)
+		}
+		if c.want == http.StatusOK && gotPath != c.wantPath {
+			t.Errorf("%s: inner saw %q, want %q", c.path, gotPath, c.wantPath)
+		}
+	}
+}
+
+func TestServeUnderBase_RootIssuerUnchanged(t *testing.T) {
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	rec := httptest.NewRecorder()
+	serveUnderBase("", inner).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))
+	if rec.Code != http.StatusTeapot {
+		t.Errorf("root issuer status = %d, want pass-through", rec.Code)
+	}
+}
+
+func TestServer_UnderAuthPrefix_EndSessionDefaultRedirect(t *testing.T) {
+	o := setupTestServerAt(t, highLimits(), false, fakeOPConfig{}, testPrefix)
+	c := newBrowser(t)
+
+	resp := mustGet(t, c, o.issuer+"/end_session")
+	loc := resp.Header.Get("Location")
+	want := o.baseURL + "/"
+	if loc != want {
+		t.Errorf("end_session default Location = %q (status %d), want %q", loc, resp.StatusCode, want)
+	}
+}
+
+func TestIssuerOrigin(t *testing.T) {
+	cases := []struct{ issuer, want string }{
+		{"https://makesinger.devcel.app/auth", "https://makesinger.devcel.app"},
+		{"http://localhost:8001", "http://localhost:8001"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := issuerOrigin(c.issuer); got != c.want {
+			t.Errorf("issuerOrigin(%q) = %q, want %q", c.issuer, got, c.want)
+		}
+	}
+}

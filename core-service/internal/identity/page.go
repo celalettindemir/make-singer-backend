@@ -156,13 +156,13 @@ func NewPages(
 	}
 }
 
-// SetCallbackDelegate wires the library handler to be called once the cookie
-// binding is verified. A separate setter: the handler comes from the library
-// provider and the provider is set up after NewPages.
 // SetBasePath sets the issuer's base path (see basePath). A separate setter
 // so NewPages keeps its signature; the default "" is a root issuer.
 func (s *Pages) SetBasePath(base string) { s.base = base }
 
+// SetCallbackDelegate wires the library handler to be called once the cookie
+// binding is verified. A separate setter: the handler comes from the library
+// provider and the provider is set up after NewPages.
 func (s *Pages) SetCallbackDelegate(h http.Handler) { s.callbackDelegate = h }
 
 // SetFederationProviders sets the upstream providers for which a button is

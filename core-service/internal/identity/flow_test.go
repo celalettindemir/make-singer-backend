@@ -133,11 +133,12 @@ func setupTestServerAt(
 	store := NewStorage(cfg, users, NewFakeTokenStore(), reqLog, key)
 
 	opCfg := &op.Config{
-		CryptoKey:             cryptoKey,
-		CodeMethodS256:        true,
-		AuthMethodPost:        false,
-		GrantTypeRefreshToken: true,
-		SupportedUILocales:    []language.Tag{language.Turkish, language.English},
+		CryptoKey:                cryptoKey,
+		DefaultLogoutRedirectURI: issuerOrigin(issuer) + "/", // same as NewServer
+		CodeMethodS256:           true,
+		AuthMethodPost:           false,
+		GrantTypeRefreshToken:    true,
+		SupportedUILocales:       []language.Tag{language.Turkish, language.English},
 		SupportedScopes: []string{
 			oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopeOfflineAccess,
 		},
