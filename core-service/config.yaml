@@ -137,9 +137,7 @@ r2:
   account_id: "" # Set via R2_ACCOUNT_ID env var
   access_key_id: "" # Set via R2_ACCESS_KEY_ID env var
   secret_access_key: "" # Set via R2_SECRET_ACCESS_KEY env var
-  public_bucket: "makeasinger-public"
   private_bucket: "makeasinger-private"
-  public_url: "https://makesinger-cdn.celalettindemir.dev" # required; can be overridden by R2_PUBLIC_URL
   presign_ttl: "1h" # lifetime of presigned URLs for private objects
 
 # Suno API Configuration
@@ -147,7 +145,7 @@ suno:
   api_key: "" # Set via SUNO_API_KEY env var
   base_url: "https://api.sunoapi.org"
   model: "V6"
-  callback_url: "https://makesinger-api.celalettindemir.dev/suno/callback"
+  callback_url: "https://makesinger.devcel.app/api/webhooks/suno/<token>"
 
 # Audio Processing Service Configuration
 audio:
@@ -158,7 +156,7 @@ audio:
 # auth.issuer is required: the service does not start if it is empty (no legacy path).
 # If the provider fails to start, the service exits with a fatal error (fail-closed).
 auth:
-  issuer: "" # Set via AUTH_ISSUER env var (e.g., https://makesinger-auth.celalettindemir.dev)
+  issuer: "" # Set via AUTH_ISSUER env var (e.g., https://makesinger.devcel.app/auth)
   port: "8001" # Second listener port for the OpenID Provider
   client_id: "" # Set via AUTH_CLIENT_ID env var (e.g., makesinger-mobile). MUST NOT be empty.
   db_url: "" # Set via AUTH_DB_URL env var. PostgreSQL DSN for user database.
@@ -173,7 +171,7 @@ auth:
   admin_client_id: "admin-web" # Set via AUTH_ADMIN_CLIENT_ID
   admin_client_secret: "" # Set via AUTH_ADMIN_CLIENT_SECRET (or _FILE). Never in this file.
   # Comma or whitespace separated; also the post-logout addresses.
-  admin_redirect_uris: "https://makesinger.celalettindemir.dev/admin/callback,https://makesinger.celalettindemir.dev/admin" # Set via AUTH_ADMIN_REDIRECT_URIS
+  admin_redirect_uris: "https://makesinger.devcel.app/admin/callback,https://makesinger.devcel.app/admin" # Set via AUTH_ADMIN_REDIRECT_URIS
   access_ttl: "15m" # Set via AUTH_ACCESS_TTL env var
   refresh_ttl: "1440h" # Set via AUTH_REFRESH_TTL env var (default: 60 days)
   # NOTE: access_ttl / refresh_ttl must be values time.ParseDuration

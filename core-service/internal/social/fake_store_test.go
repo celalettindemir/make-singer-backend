@@ -31,8 +31,7 @@ func (q *fakeQueue) Enqueue(t *asynq.Task, opts ...asynq.Option) (*asynq.TaskInf
 // testR2 is the same configuration as the client tests use.
 func testR2() *config.R2Config {
 	return &config.R2Config{
-		AccountID: "hesap123", PublicBucket: "makeasinger-public", PrivateBucket: "makeasinger-private",
-		PublicURL: "https://makesinger-cdn.celalettindemir.dev", PresignTTL: time.Hour,
+		AccountID: "hesap123", PrivateBucket: "makeasinger-private", PresignTTL: time.Hour,
 	}
 }
 

@@ -161,11 +161,11 @@ func csrfEqual(a, b string) bool {
 // SameSite=Lax: since the flow always proceeds with a form POST from the
 // same site, Lax is sufficient, and the cookie is still sent on the GET
 // redirect coming from /authorize.
-func sessionCookie(session string, secure bool) *http.Cookie {
+func sessionCookie(session string, secure bool, path string) *http.Cookie {
 	return &http.Cookie{
 		Name:     cookieNameSession,
 		Value:    session,
-		Path:     "/",
+		Path:     path,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Secure:   secure,

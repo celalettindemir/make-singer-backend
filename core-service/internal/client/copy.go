@@ -24,16 +24,11 @@ func copySource(bucket, key string) string {
 	return bucket + "/" + key
 }
 
-// Copy copies the source object to the destination key. If the two keys fall
-// into different buckets (e.g. exports/ -> social/) it returns an error:
-// cross-bucket copy needs separate permission in R2, and moving a public
-// object to the private side or vice versa is a classification error.
+// Copy copies the source object to the destination key. There is a single
+// bucket, so the copy is always within it.
 func (c *R2Client) Copy(ctx context.Context, src, dst string) error {
 	srcBucket := BucketFor(src, c.cfg)
 	dstBucket := BucketFor(dst, c.cfg)
-	if srcBucket != dstBucket {
-		return fmt.Errorf("cross-bucket copy rejected: %s -> %s", srcBucket, dstBucket)
-	}
 	_, err := c.s3Client.CopyObject(ctx, &s3.CopyObjectInput{
 		Bucket:     aws.String(dstBucket),
 		Key:        aws.String(dst),

@@ -8,13 +8,11 @@ version: "3.8"
 # AUDIO_IMAGE              - Audio image name (default: make-singer-audio)
 # API_VERSION              - API image tag (default: latest)
 # AUDIO_VERSION            - Audio image tag (default: latest)
-# API_DOMAIN               - API domain (default: makesinger-api.celalettindemir.dev)
+# API_DOMAIN               - API domain (default: makesinger.devcel.app)
 # REDIS_HOST               - Redis host (default: redis) → combined as REDIS_ADDR
 # REDIS_PORT               - Redis port (default: 6379) → combined as REDIS_ADDR
 # REDIS_PASSWORD            - Redis password (optional)
-# R2_PUBLIC_BUCKET         - R2 public bucket adi (default: makeasinger-public)
 # R2_PRIVATE_BUCKET        - R2 private bucket adi (default: makeasinger-private)
-# R2_PUBLIC_URL            - R2 CDN public URL (zorunlu, default: https://makesinger-cdn.celalettindemir.dev)
 # GROQ_BASE_URL            - Groq API URL
 # GROQ_MODEL               - Groq model
 # OPENAI_API_KEY / ANTHROPIC_API_KEY - lyrics provider keys; pass them as
@@ -36,7 +34,7 @@ services:
       SERVER_PORT: "8000"
       SERVER_ENV: production
       LOG_LEVEL: debug
-      API_DOMAIN: ${API_DOMAIN:-makesinger-api.celalettindemir.dev}
+      API_DOMAIN: ${API_DOMAIN:-makesinger.devcel.app}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       REDIS_ADDR: ${REDIS_HOST:-redis}:${REDIS_PORT:-6379}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
@@ -49,9 +47,7 @@ services:
       R2_ACCOUNT_ID_FILE: /run/secrets/r2_account_id
       R2_ACCESS_KEY_ID_FILE: /run/secrets/r2_access_key_id
       R2_SECRET_ACCESS_KEY_FILE: /run/secrets/r2_secret_access_key
-      R2_PUBLIC_BUCKET: ${R2_PUBLIC_BUCKET:-makeasinger-public}
       R2_PRIVATE_BUCKET: ${R2_PRIVATE_BUCKET:-makeasinger-private}
-      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-https://makesinger-cdn.celalettindemir.dev}
       # Kendi OpenID Provider'imiz (zorunlu; bos ise api baslamaz).
       # Yerel Postgres ve anahtar uretimi icin bkz. core-service/.env.example.
       AUTH_ISSUER: ${AUTH_ISSUER}
@@ -64,7 +60,7 @@ services:
       # /api/admin 404 doner. Sir en az 32 bayt olmali.
       AUTH_ADMIN_CLIENT_ID: ${AUTH_ADMIN_CLIENT_ID:-admin-web}
       AUTH_ADMIN_CLIENT_SECRET_FILE: /run/secrets/auth_admin_client_secret
-      AUTH_ADMIN_REDIRECT_URIS: ${AUTH_ADMIN_REDIRECT_URIS:-https://makesinger.celalettindemir.dev/admin/callback,https://makesinger.celalettindemir.dev/admin}
+      AUTH_ADMIN_REDIRECT_URIS: ${AUTH_ADMIN_REDIRECT_URIS:-https://makesinger.devcel.app/admin/callback,https://makesinger.devcel.app/admin}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       SUNO_API_KEY_FILE: /run/secrets/suno_api_key
       SUNO_BASE_URL: ${SUNO_BASE_URL:-https://api.sunoapi.org}
@@ -150,19 +146,28 @@ services:
         - "traefik.http.middlewares.ms-secure-headers.headers.customframeoptionsvalue=SAMEORIGIN"
 
         ## Router: Protected API routes
-        - "traefik.http.routers.ms-api-protected.rule=Host(`${API_DOMAIN:-makesinger-api.celalettindemir.dev}`) && PathPrefix(`/api`)"
+        - "traefik.http.routers.ms-api-protected.rule=Host(`${API_DOMAIN:-makesinger.devcel.app}`) && PathPrefix(`/api`)"
         - "traefik.http.routers.ms-api-protected.entrypoints=web"
         - "traefik.http.routers.ms-api-protected.middlewares=ms-rate-limit@docker,ms-secure-headers@docker"
         - "traefik.http.routers.ms-api-protected.service=ms-api-svc"
 
         ## Router: Public routes (health, swagger)
-        - "traefik.http.routers.ms-api-public.rule=Host(`${API_DOMAIN:-makesinger-api.celalettindemir.dev}`) && (Path(`/health`) || PathPrefix(`/swagger`) || Path(`/`))"
+        - "traefik.http.routers.ms-api-public.rule=Host(`${API_DOMAIN:-makesinger.devcel.app}`) && (Path(`/health`) || PathPrefix(`/swagger`))"
         - "traefik.http.routers.ms-api-public.entrypoints=web"
         - "traefik.http.routers.ms-api-public.middlewares=ms-secure-headers@docker"
         - "traefik.http.routers.ms-api-public.service=ms-api-svc"
 
         ## Router: WebSocket
-        - "traefik.http.routers.ms-api-ws.rule=Host(`${API_DOMAIN:-makesinger-api.celalettindemir.dev}`) && PathPrefix(`/ws`)"
+        # OpenID Provider: served under /auth on the single host, port 8001.
+        # The prefix is NOT stripped; the OP strips it itself (AUTH_ISSUER
+        # must end in /auth).
+        - "traefik.http.routers.ms-auth.rule=Host(`${API_DOMAIN:-makesinger.devcel.app}`) && PathPrefix(`/auth`)"
+        - "traefik.http.routers.ms-auth.entrypoints=web"
+        - "traefik.http.routers.ms-auth.middlewares=ms-secure-headers@docker"
+        - "traefik.http.routers.ms-auth.service=ms-auth-svc"
+        - "traefik.http.services.ms-auth-svc.loadbalancer.server.port=8001"
+
+        - "traefik.http.routers.ms-api-ws.rule=Host(`${API_DOMAIN:-makesinger.devcel.app}`) && PathPrefix(`/ws`)"
         - "traefik.http.routers.ms-api-ws.entrypoints=web"
         - "traefik.http.routers.ms-api-ws.service=ms-api-svc"
 
@@ -187,9 +192,7 @@ services:
       R2_ACCOUNT_ID_FILE: /run/secrets/r2_account_id
       R2_ACCESS_KEY_ID_FILE: /run/secrets/r2_access_key_id
       R2_SECRET_ACCESS_KEY_FILE: /run/secrets/r2_secret_access_key
-      R2_PUBLIC_BUCKET: ${R2_PUBLIC_BUCKET:-makeasinger-public}
       R2_PRIVATE_BUCKET: ${R2_PRIVATE_BUCKET:-makeasinger-private}
-      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-https://makesinger-cdn.celalettindemir.dev}
     secrets:
       - r2_account_id
       - r2_access_key_id
@@ -231,9 +234,7 @@ services:
       R2_ACCOUNT_ID_FILE: /run/secrets/r2_account_id
       R2_ACCESS_KEY_ID_FILE: /run/secrets/r2_access_key_id
       R2_SECRET_ACCESS_KEY_FILE: /run/secrets/r2_secret_access_key
-      R2_PUBLIC_BUCKET: ${R2_PUBLIC_BUCKET:-makeasinger-public}
       R2_PRIVATE_BUCKET: ${R2_PRIVATE_BUCKET:-makeasinger-private}
-      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-https://makesinger-cdn.celalettindemir.dev}
     secrets:
       - r2_account_id
       - r2_access_key_id

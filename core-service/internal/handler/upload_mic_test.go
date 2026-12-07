@@ -38,7 +38,7 @@ func (m *micStorage) URLFor(context.Context, string) (string, time.Time, error) 
 func uploadWithMic(t *testing.T, fields map[string]string) map[string]string {
 	t.Helper()
 	st := &micStorage{}
-	svc := service.NewUploadService(st, &config.R2Config{PublicBucket: "pub", PrivateBucket: "priv", PublicURL: "https://cdn"})
+	svc := service.NewUploadService(st, &config.R2Config{PrivateBucket: "priv"})
 	h := NewUploadHandler(svc, validator.New())
 	app := fiber.New()
 	app.Post("/upload", func(c *fiber.Ctx) error {

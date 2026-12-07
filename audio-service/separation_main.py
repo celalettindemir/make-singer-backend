@@ -28,9 +28,7 @@ logger = logging.getLogger("separation-service")
 R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "")
 R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "")
 R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "")
-R2_PUBLIC_BUCKET = os.getenv("R2_PUBLIC_BUCKET", "makeasinger-public")
 R2_PRIVATE_BUCKET = os.getenv("R2_PRIVATE_BUCKET", "makeasinger-private")
-R2_PUBLIC_URL = os.getenv("R2_PUBLIC_URL", "")
 
 
 class SeparateRequest(BaseModel):
@@ -60,9 +58,7 @@ async def lifespan(app: FastAPI):
         account_id=R2_ACCOUNT_ID,
         access_key_id=R2_ACCESS_KEY_ID,
         secret_access_key=R2_SECRET_ACCESS_KEY,
-        public_bucket=R2_PUBLIC_BUCKET,
-        private_bucket=R2_PRIVATE_BUCKET,
-        public_url=R2_PUBLIC_URL,
+        bucket=R2_PRIVATE_BUCKET,
     )
     service = SeparationService(storage, threads=int(os.getenv("TORCH_THREADS", "2")))
     logger.info("Loading htdemucs model")

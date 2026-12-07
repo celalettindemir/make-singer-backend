@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	"github.com/makeasinger/api/internal/i18n"
 )
 
 const (
@@ -117,6 +118,21 @@ func TestService_CreatePublication_URLErrors(t *testing.T) {
 		if len(store.inserted) != 0 || len(q.tasks) != 0 {
 			t.Errorf("%s: a bad request must not be saved", tc.name)
 		}
+	}
+}
+
+func TestPublish_ExportKeyStillRejected(t *testing.T) {
+	store := storeWithProfile()
+	s, q := newTestService(store)
+	req := publicationRequestA()
+	req.MasterURL = "exports/" + userA + "/e1.mp3"
+	_, err := s.CreatePublication(context.Background(), userA, req)
+	var ve *ValidationError
+	if !errors.As(err, &ve) || ve.Key != i18n.KeyFieldFileNotPrivate {
+		t.Fatalf("want FileNotPrivate validation error, got %v", err)
+	}
+	if len(store.inserted) != 0 || len(q.tasks) != 0 {
+		t.Fatal("a rejected export must not be saved")
 	}
 }
 

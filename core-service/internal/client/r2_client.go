@@ -22,14 +22,12 @@ import (
 // StorageClient defines the interface for object storage operations
 type StorageClient interface {
 	// Upload writes the object and produces the URL to give the client in ONE
-	// step (public: permanent CDN URL and zero time, private: signed URL and
-	// expiry time). The caller does not need to call URLFor separately.
+	// step (signed URL and its expiry time). The caller does not need to call
+	// URLFor separately.
 	Upload(ctx context.Context, key string, body io.Reader, contentType string) (string, time.Time, error)
 	Delete(ctx context.Context, key string) error
 	GetSignedURL(ctx context.Context, key string, expiry time.Duration) (string, error)
-	// URLFor produces the right URL based on the key's prefix: a permanent CDN
-	// URL for a public key (zero expiry), a presigned URL and its expiry time
-	// for a private key.
+	// URLFor produces a presigned URL and its expiry time for the key.
 	URLFor(ctx context.Context, key string) (string, time.Time, error)
 }
 
@@ -52,14 +50,8 @@ func NewR2Client(cfg *config.R2Config) (*R2Client, error) {
 	if cfg.AccountID == "" || cfg.AccessKeyID == "" || cfg.SecretAccessKey == "" {
 		return nil, fmt.Errorf("R2 configuration incomplete")
 	}
-	if cfg.PublicBucket == "" || cfg.PrivateBucket == "" {
-		return nil, fmt.Errorf("R2 bucket names missing: public=%q private=%q", cfg.PublicBucket, cfg.PrivateBucket)
-	}
-	// R2_PUBLIC_URL is required: if empty, public keys produce neither a valid
-	// CDN URL nor a correct R2 URL, and KeyFromURL does not recognize CDN URLs.
-	// Failing at startup beats silently breaking in production.
-	if cfg.PublicURL == "" {
-		return nil, fmt.Errorf("R2_PUBLIC_URL missing: the CDN address is required for the public bucket")
+	if cfg.PrivateBucket == "" {
+		return nil, fmt.Errorf("R2 private bucket name missing")
 	}
 
 	endpoint := fmt.Sprintf("https://%s.r2.cloudflarestorage.com", cfg.AccountID)
@@ -88,8 +80,7 @@ func NewR2Client(cfg *config.R2Config) (*R2Client, error) {
 	}, nil
 }
 
-// Upload uploads a file to R2 and returns its URL and expiry (public keys:
-// CDN address with zero time, private keys: presigned URL with expiry).
+// Upload uploads a file to R2 and returns its presigned URL and expiry.
 func (c *R2Client) Upload(ctx context.Context, key string, body io.Reader, contentType string) (string, time.Time, error) {
 	return c.UploadWithMetadata(ctx, key, body, contentType, nil)
 }
@@ -141,15 +132,9 @@ func (c *R2Client) GetSignedURL(ctx context.Context, key string, expiry time.Dur
 	return presignedReq.URL, nil
 }
 
-// URLFor returns the address a client should use for this key.
+// URLFor returns the address a client should use for this key: always a
+// freshly signed URL (exports included) and its expiry.
 func (c *R2Client) URLFor(ctx context.Context, key string) (string, time.Time, error) {
-	if IsPublicKey(key) {
-		if c.cfg.PublicURL != "" {
-			return fmt.Sprintf("%s/%s", c.cfg.PublicURL, key), time.Time{}, nil
-		}
-		return fmt.Sprintf("https://%s.r2.cloudflarestorage.com/%s", c.cfg.PublicBucket, key), time.Time{}, nil
-	}
-
 	url, err := c.GetSignedURL(ctx, key, c.cfg.PresignTTL)
 	if err != nil {
 		return "", time.Time{}, err

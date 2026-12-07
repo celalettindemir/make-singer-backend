@@ -309,7 +309,7 @@ func (f *FederationPages) handleConflict(
 		return
 	}
 	// The URL is built in Go with url.Values, NOT by string concatenation in the template.
-	target := pathLink + "?" + url.Values{fieldPendingID: {c.PendingID}}.Encode()
+	target := withBase(f.base, pathLink) + "?" + url.Values{fieldPendingID: {c.PendingID}}.Encode()
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
@@ -369,7 +369,7 @@ func (f *FederationPages) renderConflict(w http.ResponseWriter, authRequestID, e
 	data := conflictData{
 		Email:        email,
 		ProviderText: providerText(providers),
-		LoginURL:     pathLogin + "?" + url.Values{"authRequestID": {authRequestID}}.Encode(),
+		LoginURL:     withBase(f.base, pathLogin) + "?" + url.Values{"authRequestID": {authRequestID}}.Encode(),
 	}
 	w.WriteHeader(http.StatusConflict)
 	if err := templates.ExecuteTemplate(w, "conflict.html", data); err != nil {
@@ -383,7 +383,7 @@ func (f *FederationPages) renderLink(w http.ResponseWriter, status int, b Pendin
 		PendingID: pendingID,
 		CSRF:      b.CSRF,
 		Error:     errMsg,
-		LinkPath:  pathLink,
+		LinkPath:  withBase(f.base, pathLink),
 	}
 	w.WriteHeader(status)
 	if err := templates.ExecuteTemplate(w, "link.html", data); err != nil {

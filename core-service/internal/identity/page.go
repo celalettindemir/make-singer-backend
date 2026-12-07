@@ -129,6 +129,10 @@ type Pages struct {
 	// page. It MAY BE LEFT EMPTY, in which case no button appears; this is the
 	// correct behavior for a setup where federation is not configured.
 	federationProviders []string
+
+	// base is the issuer's base path ("" for a root issuer, "/auth" on the
+	// shared host). Every path the pages emit goes through it.
+	base string
 }
 
 // NewPages builds Pages with a valid UserStore, RequestStore, SessionStore
@@ -151,6 +155,10 @@ func NewPages(
 		secureCookie: cookieSecure,
 	}
 }
+
+// SetBasePath sets the issuer's base path (see basePath). A separate setter
+// so NewPages keeps its signature; the default "" is a root issuer.
+func (s *Pages) SetBasePath(base string) { s.base = base }
 
 // SetCallbackDelegate wires the library handler to be called once the cookie
 // binding is verified. A separate setter: the handler comes from the library
@@ -185,7 +193,7 @@ func (s *Pages) federationButtons(id string) []ProviderButton {
 		buttons = append(buttons, ProviderButton{
 			Name:  name,
 			Label: providerLabel(name) + " ile giris yap",
-			Path:  federationStartLocation(name, id),
+			Path:  federationStartLocation(s.base, name, id),
 		})
 	}
 	return buttons
@@ -274,7 +282,7 @@ func (s *Pages) BindSession(w http.ResponseWriter, r *http.Request, id string) e
 	}
 	// The cookie is rewritten on every path: required for a new session, and
 	// for an existing session it refreshes MaxAge for the request TTL.
-	http.SetCookie(w, sessionCookie(session, s.secureCookie))
+	http.SetCookie(w, sessionCookie(session, s.secureCookie, sessionCookiePath(s.base)))
 	return nil
 }
 
@@ -327,7 +335,7 @@ func (s *Pages) WrapAuthorize(next http.Handler) http.Handler {
 			if status != http.StatusFound && status != http.StatusSeeOther {
 				return nil
 			}
-			id := loginRedirectID(w.Header().Get("Location"))
+			id := loginRedirectID(s.base, w.Header().Get("Location"))
 			if id == "" {
 				return nil
 			}
@@ -351,7 +359,7 @@ func (s *Pages) WrapAuthorize(next http.Handler) http.Handler {
 			// requires exactly this binding (see FederationPages.Start), so the
 			// hint is a shortcut past the login PAGE, not past any check.
 			if provider := s.providerHint(r); provider != "" {
-				w.Header().Set("Location", federationStartLocation(provider, id))
+				w.Header().Set("Location", federationStartLocation(s.base, provider, id))
 			}
 			return nil
 		}
@@ -447,9 +455,9 @@ func (s *Pages) providerHint(r *http.Request) string {
 // (see federationButtons), so skipping the page changes nothing downstream.
 // It is built with the url package: the authRequestID is never concatenated
 // unescaped into the query string.
-func federationStartLocation(provider, id string) string {
+func federationStartLocation(base, provider, id string) string {
 	u := url.URL{
-		Path:     federationStartPath(provider),
+		Path:     withBase(base, federationStartPath(provider)),
 		RawQuery: url.Values{"authRequestID": {id}}.Encode(),
 	}
 	return u.String()
@@ -459,12 +467,12 @@ func federationStartLocation(provider, id string) string {
 // by the library goes to OUR login page, otherwise an empty string. The path
 // check is mandatory: the binding must not be set on error redirects
 // returning to the client's redirect_uri.
-func loginRedirectID(location string) string {
+func loginRedirectID(base, location string) string {
 	if location == "" {
 		return ""
 	}
 	u, err := url.Parse(location)
-	if err != nil || u.Path != pathLogin {
+	if err != nil || u.Path != withBase(base, pathLogin) {
 		return ""
 	}
 	return u.Query().Get("authRequestID")
@@ -630,8 +638,8 @@ func (s *Pages) renderLogin(w http.ResponseWriter, status int, id, csrf, email, 
 		CSRF:          csrf,
 		Email:         email,
 		Error:         errMsg,
-		LoginPath:     pathLogin,
-		SignupPath:    pathSignup,
+		LoginPath:     withBase(s.base, pathLogin),
+		SignupPath:    withBase(s.base, pathSignup),
 		Providers:     s.federationButtons(id),
 	}
 	w.WriteHeader(status)
@@ -724,8 +732,8 @@ func (s *Pages) renderSignup(w http.ResponseWriter, status int, id, csrf, email,
 		Email:         email,
 		Name:          name,
 		Error:         errMsg,
-		LoginPath:     pathLogin,
-		SignupPath:    pathSignup,
+		LoginPath:     withBase(s.base, pathLogin),
+		SignupPath:    withBase(s.base, pathSignup),
 	}
 	w.WriteHeader(status)
 	if err := templates.ExecuteTemplate(w, "signup.html", data); err != nil {

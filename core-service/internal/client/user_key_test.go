@@ -75,7 +75,7 @@ func TestVerifyKeyOwner(t *testing.T) {
 }
 
 func TestResolveOwnedKey(t *testing.T) {
-	cfg := &config.R2Config{AccountID: "hesap123", PublicBucket: "makeasinger-public", PrivateBucket: "makeasinger-private"}
+	cfg := &config.R2Config{AccountID: "hesap123", PrivateBucket: "makeasinger-private"}
 	own := UnsignedURL("stems/kullanici-a/p1/s1.mp3", cfg) + "?X-Amz-Signature=imza"
 
 	key, err := ResolveOwnedKey(own, "kullanici-a", cfg)

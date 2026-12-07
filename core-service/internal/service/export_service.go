@@ -103,10 +103,10 @@ func (s *ExportService) ExportMP3(ctx context.Context, userID string, req *model
 		return nil, fmt.Errorf("MP3 encoding failed: %w", err)
 	}
 
-	// outputKey is public (exports/), so URLFor returns a permanent CDN URL;
-	// resp.OutputURL from audio-service is unsigned and is never handed
-	// directly to the client.
-	fileURL, _, err := s.r2Client.URLFor(ctx, outputKey)
+	// outputKey lives in the private bucket, so URLFor returns a signed URL
+	// with an expiry; resp.OutputURL from audio-service is unsigned and is
+	// never handed directly to the client.
+	fileURL, expiry, err := s.r2Client.URLFor(ctx, outputKey)
 	if err != nil {
 		return nil, fmt.Errorf("could not generate the export URL: %w", err)
 	}
@@ -116,7 +116,7 @@ func (s *ExportService) ExportMP3(ctx context.Context, userID string, req *model
 		Size:      resp.Size,
 		Format:    "mp3",
 		Quality:   quality,
-		ExpiresAt: nil,
+		ExpiresAt: model.ExpiresPtr(expiry),
 	}, nil
 }
 
@@ -165,10 +165,10 @@ func (s *ExportService) ExportWAV(ctx context.Context, userID string, req *model
 		return nil, fmt.Errorf("WAV encoding failed: %w", err)
 	}
 
-	// outputKey is public (exports/), so URLFor returns a permanent CDN URL;
-	// resp.OutputURL from audio-service is unsigned and is never handed
-	// directly to the client.
-	fileURL, _, err := s.r2Client.URLFor(ctx, outputKey)
+	// outputKey lives in the private bucket, so URLFor returns a signed URL
+	// with an expiry; resp.OutputURL from audio-service is unsigned and is
+	// never handed directly to the client.
+	fileURL, expiry, err := s.r2Client.URLFor(ctx, outputKey)
 	if err != nil {
 		return nil, fmt.Errorf("could not generate the export URL: %w", err)
 	}
@@ -179,7 +179,7 @@ func (s *ExportService) ExportWAV(ctx context.Context, userID string, req *model
 		Format:     "wav",
 		BitDepth:   bitDepth,
 		SampleRate: sampleRate,
-		ExpiresAt:  nil,
+		ExpiresAt:  model.ExpiresPtr(expiry),
 	}, nil
 }
 
@@ -256,10 +256,10 @@ func (s *ExportService) ExportStems(ctx context.Context, userID string, req *mod
 		return nil, fmt.Errorf("ZIP creation failed: %w", err)
 	}
 
-	// outputKey is public (exports/), so URLFor returns a permanent CDN URL;
-	// resp.OutputURL from audio-service is unsigned and is never handed
-	// directly to the client.
-	fileURL, _, err := s.r2Client.URLFor(ctx, outputKey)
+	// outputKey lives in the private bucket, so URLFor returns a signed URL
+	// with an expiry; resp.OutputURL from audio-service is unsigned and is
+	// never handed directly to the client.
+	fileURL, expiry, err := s.r2Client.URLFor(ctx, outputKey)
 	if err != nil {
 		return nil, fmt.Errorf("could not generate the export URL: %w", err)
 	}
@@ -268,7 +268,7 @@ func (s *ExportService) ExportStems(ctx context.Context, userID string, req *mod
 		FileURL:   fileURL,
 		Size:      resp.Size,
 		FileCount: resp.FileCount,
-		ExpiresAt: nil,
+		ExpiresAt: model.ExpiresPtr(expiry),
 	}, nil
 }
 
@@ -283,7 +283,7 @@ func (s *ExportService) exportMP3Mock(userID string, quality int) (*model.Export
 		Size:      5242880, // ~5MB
 		Format:    "mp3",
 		Quality:   quality,
-		ExpiresAt: nil, // the mock export is public/permanent too, no expiry
+		ExpiresAt: nil, // mock URL is unsigned, no expiry
 	}, nil
 }
 
@@ -298,7 +298,7 @@ func (s *ExportService) exportWAVMock(userID string, bitDepth, sampleRate int) (
 		Format:     "wav",
 		BitDepth:   bitDepth,
 		SampleRate: sampleRate,
-		ExpiresAt:  nil, // the mock export is public/permanent too, no expiry
+		ExpiresAt:  nil, // mock URL is unsigned, no expiry
 	}, nil
 }
 
@@ -320,6 +320,6 @@ func (s *ExportService) exportStemsMock(userID string, req *model.ExportStemsReq
 		FileURL:   client.UnsignedURL(key, s.r2Cfg),
 		Size:      52428800, // ~50MB
 		FileCount: fileCount,
-		ExpiresAt: nil, // the mock export is public/permanent too, no expiry
+		ExpiresAt: nil, // mock URL is unsigned, no expiry
 	}, nil
 }
