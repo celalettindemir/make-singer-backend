@@ -310,7 +310,9 @@ func main() {
 	// Initialize services
 	lyricsService := service.NewLyricsService(lyricsSelector)
 	draftService := service.NewDraftService(lyricsSelector, cfg.Draft.Timeout)
-	renderService := service.NewRenderService(jobStore, asynqClient, storage, &cfg.R2).WithCredits(creditService).WithVocalRanges(jobStore)
+	renderService := service.NewRenderService(jobStore, asynqClient, storage, &cfg.R2).WithCredits(creditService).WithVocalRanges(jobStore).
+		WithAlternate(cfg.Render.AlternateEnabled, cfg.Render.AlternateWindow,
+			service.AlternateCosts{Mix: cfg.Credits.Costs.RenderMix, Alternate: cfg.Credits.Costs.RenderAlternate})
 	masterService := service.NewMasterService(jobStore, asynqClient, storage, &cfg.R2).WithCredits(creditService)
 	exportService := service.NewExportService(storage, audioClient, &cfg.R2)
 	uploadService := service.NewUploadService(storage, &cfg.R2)
@@ -519,6 +521,9 @@ func main() {
 	render.Get("/status/:jobId", renderHandler.Status)
 	render.Get("/result/:jobId", renderHandler.Result)
 	render.Post("/cancel/:jobId", renderHandler.Cancel)
+	// First extra version (native 19c): the start shares the render bucket.
+	render.Get("/alternate/:jobId", jobsRead, renderHandler.QuoteAlternate)
+	render.Post("/alternate/:jobId", rateLimiter.RenderLimit(cfg.RateLimit.RenderPerHour), renderHandler.StartAlternate)
 
 	// Master routes
 	master := api.Group("/master", rateLimiter.MasterLimit(cfg.RateLimit.MasterPerHour))

@@ -114,6 +114,11 @@ import:
 draft:
   timeout: "8s" # DRAFT_TIMEOUT
 
+# First extra version of a render (the unused second Suno track)
+render:
+  alternate_enabled: true # RENDER_ALTERNATE_ENABLED, kill switch
+  alternate_window: "312h" # RENDER_ALTERNATE_WINDOW, 13 days (Suno keeps files 14)
+
 # Hum (melody) uploads: OpenAI speech-to-text and Suno Upload and Cover weights
 hum:
   transcribe_model: "gpt-4o-transcribe" # HUM_TRANSCRIBE_MODEL

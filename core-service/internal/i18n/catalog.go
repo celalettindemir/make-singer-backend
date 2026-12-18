@@ -35,6 +35,7 @@ var (
 	KeyJobNotCompleted      = Key{"job_not_completed"}
 	KeyJobAlreadyCompleted  = Key{"job_already_completed"}
 	KeyJobActive            = Key{"job_active"}
+	KeyAlternateUnavailable = Key{"alternate_unavailable"}
 	KeyJobNotRetryable      = Key{"job_not_retryable"}
 	KeyStemSettingsInvalid  = Key{"stem_settings_invalid"}
 	KeyGuideLyricsInvalid   = Key{"guide_lyrics_invalid"}
@@ -174,6 +175,7 @@ var catalog = map[Key]texts{
 	KeyJobNotFound:          {"İş bulunamadı.", "Job not found."},
 	KeyJobNotCompleted:      {"İş henüz tamamlanmadı.", "The job has not completed yet."},
 	KeyJobAlreadyCompleted:  {"İş zaten tamamlandı.", "The job has already completed."},
+	KeyAlternateUnavailable: {"İlk ek sürüm artık kullanılamıyor.", "The first extra version is no longer available."},
 	KeyJobActive:            {"Bu proje için zaten çalışan bir söz işi var.", "A lyrics job is already running for this project."},
 	KeyJobNotRetryable:      {"Bu iş yeniden denenemez.", "This job cannot be retried."},
 	KeyStemSettingsInvalid:  {"Geçersiz stem ayarları: mod, odak enstrümanı ve enstrüman listesini kontrol edin.", "Invalid stem settings: check mode, focusInstrument and instrument list."},

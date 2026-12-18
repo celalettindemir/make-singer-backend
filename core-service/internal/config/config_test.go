@@ -712,3 +712,18 @@ func TestConfig_ImportDefaults(t *testing.T) {
 		t.Errorf("ImportPerHour = %d, want 10", cfg.RateLimit.ImportPerHour)
 	}
 }
+
+func TestLoad_RenderAlternateDefaults(t *testing.T) {
+	for _, k := range []string{"RENDER_ALTERNATE_ENABLED", "RENDER_ALTERNATE_WINDOW"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+	t.Setenv("APPSTORE_BUNDLE_ID", "com.example.app")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if !cfg.Render.AlternateEnabled || cfg.Render.AlternateWindow != 312*time.Hour {
+		t.Errorf("render = %+v, want enabled and 312h", cfg.Render)
+	}
+}

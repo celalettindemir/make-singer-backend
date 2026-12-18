@@ -43,6 +43,7 @@ type Config struct {
 	Anthropic AnthropicConfig
 	Lyrics    LyricsConfig
 	Draft     DraftConfig
+	Render    RenderConfig
 	R2        R2Config
 	Suno      SunoConfig
 	Audio     AudioConfig
@@ -283,6 +284,15 @@ type AnthropicConfig struct {
 	TemperatureRewrite  float64
 }
 
+// RenderConfig configures the first extra version of a render (native 19c).
+type RenderConfig struct {
+	// AlternateEnabled is the kill switch of the offer.
+	AlternateEnabled bool
+	// AlternateWindow is how long after the generation the second track is
+	// offered; Suno keeps the files 14 days.
+	AlternateWindow time.Duration
+}
+
 // DraftConfig configures POST /api/songs/draft.
 type DraftConfig struct {
 	// Timeout is the AI budget; after it the draft answers with the defaults.
@@ -505,6 +515,8 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("ratelimit.hum_per_min", "RATELIMIT_HUM_PER_MIN")
 	_ = viper.BindEnv("ratelimit.draft_per_min", "RATELIMIT_DRAFT_PER_MIN")
 	_ = viper.BindEnv("draft.timeout", "DRAFT_TIMEOUT")
+	_ = viper.BindEnv("render.alternate_enabled", "RENDER_ALTERNATE_ENABLED")
+	_ = viper.BindEnv("render.alternate_window", "RENDER_ALTERNATE_WINDOW")
 	_ = viper.BindEnv("hum.transcribe_model", "HUM_TRANSCRIBE_MODEL")
 	_ = viper.BindEnv("hum.transcribe_fallback_model", "HUM_TRANSCRIBE_FALLBACK_MODEL")
 	_ = viper.BindEnv("hum.transcribe_timeout", "HUM_TRANSCRIBE_TIMEOUT")
@@ -582,6 +594,8 @@ func Load() (*Config, error) {
 	viper.SetDefault("ratelimit.hum_per_min", 10)
 	viper.SetDefault("ratelimit.draft_per_min", 10)
 	viper.SetDefault("draft.timeout", "8s")
+	viper.SetDefault("render.alternate_enabled", true)
+	viper.SetDefault("render.alternate_window", "312h")
 	viper.SetDefault("hum.transcribe_model", "gpt-4o-transcribe")
 	viper.SetDefault("hum.transcribe_fallback_model", "whisper-1")
 	viper.SetDefault("hum.transcribe_timeout", "20s")
@@ -793,6 +807,10 @@ func Load() (*Config, error) {
 			TemperatureRewrite:  viper.GetFloat64("anthropic.temperature_rewrite"),
 		},
 		Draft: DraftConfig{Timeout: viper.GetDuration("draft.timeout")},
+		Render: RenderConfig{
+			AlternateEnabled: viper.GetBool("render.alternate_enabled"),
+			AlternateWindow:  viper.GetDuration("render.alternate_window"),
+		},
 		Lyrics: LyricsConfig{
 			DefaultProvider: viper.GetString("lyrics.default_provider"),
 		},
