@@ -150,7 +150,7 @@ func (s *LyricsService) GenerateStream(ctx context.Context, req *model.LyricsGen
 		return s.streamMock(ctx, mockLines(mock.Drafts[0], mock.Cues[0]), onLine)
 	}
 	temperature, _ := c.Temperatures()
-	return streamChat(ctx, name, c, buildStreamSystemPrompt(language), buildStreamGeneratePrompt(req, language), temperature, language, onLine)
+	return streamChat(ctx, name, c, buildStreamSystemPrompt(language), buildStreamGeneratePrompt(req, language), temperature, language, streamLimit(req.LyricsContext), onLine)
 }
 
 // RewriteStream streams the rewritten lines.
@@ -165,15 +165,23 @@ func (s *LyricsService) RewriteStream(ctx context.Context, req *model.LyricsRewr
 		return s.streamMock(ctx, mockLines(mock.Lines, mock.Cues), onLine)
 	}
 	_, temperature := c.Temperatures()
-	return streamChat(ctx, name, c, buildStreamSystemPrompt(language), buildStreamRewritePrompt(req, language), temperature, language, onLine)
+	return streamChat(ctx, name, c, buildStreamSystemPrompt(language), buildStreamRewritePrompt(req, language), temperature, language, streamLimit(req.LyricsContext), onLine)
+}
+
+// streamLimit is the line limit of one stream. A section with fitLines may
+// have more than maxStreamLines lines; the limit then leaves room for one
+// extra line so that an overflow is seen, not silently cut.
+func streamLimit(ctx model.LyricsContext) int {
+	return max(maxStreamLines, len(ctx.FitLines)+1)
 }
 
 // streamChat runs one provider stream under streamTimeout and returns the
 // number of lines emitted. Hitting the line limit is a normal end.
-func streamChat(ctx context.Context, name lyricsprovider.Name, c client.ChatClient, system, user string, temperature float64, language model.Language, onLine func(model.LyricLine) error) (int, error) {
+func streamChat(ctx context.Context, name lyricsprovider.Name, c client.ChatClient, system, user string, temperature float64, language model.Language, limit int, onLine func(model.LyricLine) error) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, streamTimeout)
 	defer cancel()
 	split := newLineSplitter(language, onLine)
+	split.limit = limit
 	err := c.ChatStream(ctx, system, user, temperature, split.Write)
 	if err == nil {
 		err = split.Close()

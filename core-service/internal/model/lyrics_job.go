@@ -23,6 +23,10 @@ const (
 type LyricsJobSection struct {
 	Index        int    `json:"index" validate:"min=0"`
 	Instructions string `json:"instructions,omitempty" validate:"max=500"`
+	// FitLines holds the syllable count of each line the section must have
+	// (spec 19 section 5.2): the section is written with exactly that many
+	// lines or it fails. Allowed in both modes.
+	FitLines []int `json:"fitLines,omitempty" validate:"omitempty,min=1,max=32,dive,min=1,max=40"`
 }
 
 // LyricsJobRequest is the body of POST /api/lyrics/jobs.
@@ -73,7 +77,7 @@ func (r *LyricsJobRequest) GenerateFor(sec LyricsJobSection, song []LyricsSongSe
 	idx := sec.Index
 	req := &LyricsGenerateRequest{
 		Genre: r.Genre, Vibes: r.Vibes, Language: r.Language,
-		LyricsContext: LyricsContext{Topic: r.Topic, BPM: r.BPM, Song: song, SectionIndex: &idx, HumLines: r.HumLines},
+		LyricsContext: LyricsContext{Topic: r.Topic, BPM: r.BPM, Song: song, SectionIndex: &idx, HumLines: r.HumLines, FitLines: sec.FitLines},
 	}
 	if idx >= 0 && idx < len(song) {
 		req.SectionType = song[idx].Type
@@ -87,7 +91,7 @@ func (r *LyricsJobRequest) RewriteFor(sec LyricsJobSection, song []LyricsSongSec
 	idx := sec.Index
 	req := &LyricsRewriteRequest{
 		Genre: r.Genre, Vibes: r.Vibes, Language: r.Language, Instructions: sec.Instructions,
-		LyricsContext: LyricsContext{Topic: r.Topic, BPM: r.BPM, Song: song, SectionIndex: &idx, HumLines: r.HumLines},
+		LyricsContext: LyricsContext{Topic: r.Topic, BPM: r.BPM, Song: song, SectionIndex: &idx, HumLines: r.HumLines, FitLines: sec.FitLines},
 	}
 	if idx >= 0 && idx < len(r.Song) {
 		req.SectionType = r.Song[idx].Type
