@@ -303,6 +303,9 @@ type DraftConfig struct {
 	ReasoningEffort string
 	// MaxTokens caps the draft answer (the JSON is small); 0 = the provider's.
 	MaxTokens int
+	// Provider pins the draft call to one provider (groq, openai, anthropic),
+	// whatever the lyrics provider is. Empty = follow the lyrics provider.
+	Provider string
 }
 
 // LyricsConfig picks the lyrics provider used when the admin has not chosen one.
@@ -523,6 +526,7 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("draft.timeout", "DRAFT_TIMEOUT")
 	_ = viper.BindEnv("draft.reasoning_effort", "DRAFT_REASONING_EFFORT")
 	_ = viper.BindEnv("draft.max_tokens", "DRAFT_MAX_TOKENS")
+	_ = viper.BindEnv("draft.provider", "DRAFT_PROVIDER")
 	_ = viper.BindEnv("render.alternate_enabled", "RENDER_ALTERNATE_ENABLED")
 	_ = viper.BindEnv("render.alternate_window", "RENDER_ALTERNATE_WINDOW")
 	_ = viper.BindEnv("hum.transcribe_model", "HUM_TRANSCRIBE_MODEL")
@@ -820,6 +824,7 @@ func Load() (*Config, error) {
 			Timeout:         viper.GetDuration("draft.timeout"),
 			ReasoningEffort: viper.GetString("draft.reasoning_effort"),
 			MaxTokens:       viper.GetInt("draft.max_tokens"),
+			Provider:        viper.GetString("draft.provider"),
 		},
 		Render: RenderConfig{
 			AlternateEnabled: viper.GetBool("render.alternate_enabled"),

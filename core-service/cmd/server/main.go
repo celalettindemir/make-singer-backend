@@ -215,13 +215,23 @@ func main() {
 	groqClient := client.NewGroqClient(&cfg.Groq)
 	openaiClient := client.NewOpenAIClient(&cfg.OpenAI)
 	anthropicClient := client.NewAnthropicClient(&cfg.Anthropic)
-	lyricsSelector, err := newLyricsSelector(cfg, map[lyricsprovider.Name]client.ChatClient{
+	chatClients := map[lyricsprovider.Name]client.ChatClient{
 		lyricsprovider.Groq:      groqClient,
 		lyricsprovider.OpenAI:    openaiClient,
 		lyricsprovider.Anthropic: anthropicClient,
-	}, lyricsprovider.NewPostgresStore(creditPool))
+	}
+	lyricsSelector, err := newLyricsSelector(cfg, chatClients, lyricsprovider.NewPostgresStore(creditPool))
 	if err != nil {
 		log.Fatalf("FATAL: %v", err)
+	}
+	// The draft may run on its own (faster) provider (DRAFT_PROVIDER).
+	var draftSource service.ClientSource = lyricsSelector
+	if cfg.Draft.Provider != "" {
+		name, perr := lyricsprovider.ParseName(cfg.Draft.Provider)
+		if perr != nil {
+			log.Fatalf("FATAL: DRAFT_PROVIDER: %v", perr)
+		}
+		draftSource = service.PinnedSource{Name: name, Client: chatClients[name], Fallback: lyricsSelector}
 	}
 	sunoClient := client.NewSunoClient(&cfg.Suno)
 	if cfg.Suno.CallbackToken != "" {
@@ -309,7 +319,7 @@ func main() {
 
 	// Initialize services
 	lyricsService := service.NewLyricsService(lyricsSelector)
-	draftService := service.NewDraftService(lyricsSelector, cfg.Draft.Timeout).
+	draftService := service.NewDraftService(draftSource, cfg.Draft.Timeout).
 		WithChatOptions(client.ChatOptions{ReasoningEffort: cfg.Draft.ReasoningEffort, MaxTokens: cfg.Draft.MaxTokens})
 	renderService := service.NewRenderService(jobStore, asynqClient, storage, &cfg.R2).WithCredits(creditService).WithVocalRanges(jobStore).
 		WithAlternate(cfg.Render.AlternateEnabled, cfg.Render.AlternateWindow,

@@ -371,3 +371,23 @@ func TestDraft_OnlyBlankLinesIsInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestPinnedSource_UsesItsClientWhenConfigured(t *testing.T) {
+	pinned, other := newFake(`{}`), newFake(`{}`)
+	src := PinnedSource{Name: lyricsprovider.Groq, Client: pinned, Fallback: lyricsprovider.Fixed(other)}
+	name, c := src.Active(context.Background())
+	if name != lyricsprovider.Groq || c != client.ChatClient(pinned) {
+		t.Fatalf("got %q %v, want the pinned groq client", name, c)
+	}
+}
+
+func TestPinnedSource_FallsBackWithoutAKey(t *testing.T) {
+	pinned, other := &fakeChat{configured: false}, newFake(`{}`)
+	src := PinnedSource{Name: lyricsprovider.Groq, Client: pinned, Fallback: lyricsprovider.Fixed(other)}
+	if _, c := src.Active(context.Background()); c != client.ChatClient(other) {
+		t.Fatalf("got %v, want the fallback client", c)
+	}
+	if _, c := (PinnedSource{Fallback: lyricsprovider.Fixed(other)}).Active(context.Background()); c != client.ChatClient(other) {
+		t.Fatalf("nil client: got %v, want the fallback client", c)
+	}
+}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/makeasinger/api/internal/client"
 	"github.com/makeasinger/api/internal/i18n"
+	"github.com/makeasinger/api/internal/lyricsprovider"
 	"github.com/makeasinger/api/internal/model"
 )
 
@@ -39,6 +40,22 @@ type DraftService struct {
 func (s *DraftService) WithChatOptions(o client.ChatOptions) *DraftService {
 	s.opts, s.hasOpts = o, true
 	return s
+}
+
+// PinnedSource always hands out one provider's client, and falls back to
+// another source while that client is not configured (no API key).
+type PinnedSource struct {
+	Name     lyricsprovider.Name
+	Client   client.ChatClient
+	Fallback ClientSource
+}
+
+// Active implements ClientSource.
+func (p PinnedSource) Active(ctx context.Context) (lyricsprovider.Name, client.ChatClient) {
+	if p.Client != nil && p.Client.IsConfigured() {
+		return p.Name, p.Client
+	}
+	return p.Fallback.Active(ctx)
 }
 
 // NewDraftService creates a draft service; timeout is the AI budget.
