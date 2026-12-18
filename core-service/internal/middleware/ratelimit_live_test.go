@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"strconv"
@@ -230,5 +231,41 @@ func TestLiveLimit_WSTicketAndSign(t *testing.T) {
 				t.Errorf("TTL = %v (err %v), want 0 < ttl <= 60s", ttl, err)
 			}
 		})
+	}
+}
+
+func TestLimit_429CarriesRetryAfterSeconds(t *testing.T) {
+	rdb := liveRedis(t)
+	app := liveApp(rdb, "u1", "render", 5, time.Hour)
+	for i := 1; i <= 5; i++ {
+		resp, err := app.Test(httptest.NewRequest("GET", "/uc", nil), -1)
+		if err != nil || resp.StatusCode != fiber.StatusOK {
+			t.Fatalf("request %d: %v %v", i, err, resp)
+		}
+	}
+	resp, err := app.Test(httptest.NewRequest("GET", "/uc", nil), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != fiber.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429", resp.StatusCode)
+	}
+	var body struct {
+		Error struct {
+			Code    string `json:"code"`
+			Details struct {
+				RetryAfterSeconds int `json:"retryAfterSeconds"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	n := body.Error.Details.RetryAfterSeconds
+	if body.Error.Code != "RATE_LIMITED" || n < 1 || n > 3600 {
+		t.Fatalf("code %q retryAfterSeconds %d", body.Error.Code, n)
+	}
+	if h := resp.Header.Get("Retry-After"); h != strconv.Itoa(n) {
+		t.Fatalf("Retry-After %q != details %d", h, n)
 	}
 }

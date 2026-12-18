@@ -88,6 +88,13 @@ func NotFound(c *fiber.Ctx, msg i18n.Key) error {
 	return Error(c, fiber.StatusNotFound, CodeNotFound, msg, nil)
 }
 
+// RateLimitedAfter is RateLimited with details.retryAfterSeconds, the same
+// value as the Retry-After header.
+func RateLimitedAfter(c *fiber.Ctx, seconds int) error {
+	return Error(c, fiber.StatusTooManyRequests, CodeRateLimited, i18n.KeyRateLimited,
+		map[string]int{"retryAfterSeconds": seconds})
+}
+
 func RateLimited(c *fiber.Ctx) error {
 	return Error(c, fiber.StatusTooManyRequests, CodeRateLimited, i18n.KeyRateLimited, nil)
 }

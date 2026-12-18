@@ -17,6 +17,10 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// overflowFunc writes the 429 answer; seconds is the same value that goes
+// into the Retry-After header.
+type overflowFunc func(c *fiber.Ctx, seconds int) error
+
 type RateLimiter struct {
 	redis *redis.Client
 	// cloudflare lists the Cloudflare edge ranges; CF-Connecting-IP is
@@ -30,7 +34,7 @@ func NewRateLimiter(redisClient *redis.Client, cloudflare clientip.CIDRs) *RateL
 
 // Limit creates a rate limiting middleware
 func (rl *RateLimiter) Limit(keyPrefix string, maxRequests int, window time.Duration) fiber.Handler {
-	return rl.perUser(keyPrefix, maxRequests, window, response.RateLimited)
+	return rl.perUser(keyPrefix, maxRequests, window, response.RateLimitedAfter)
 }
 
 // LimitWithCode is the form of Limit that, on overflow, returns 429 with
@@ -38,12 +42,12 @@ func (rl *RateLimiter) Limit(keyPrefix string, maxRequests int, window time.Dura
 // whose contract asks for its own code (e.g. Discover comments: 429
 // "RATE_LIMITED"). message is rendered in the request's language.
 func (rl *RateLimiter) LimitWithCode(keyPrefix string, maxRequests int, window time.Duration, code string, message i18n.Key) fiber.Handler {
-	return rl.perUser(keyPrefix, maxRequests, window, func(c *fiber.Ctx) error {
-		return response.Error(c, fiber.StatusTooManyRequests, code, message, nil)
+	return rl.perUser(keyPrefix, maxRequests, window, func(c *fiber.Ctx, seconds int) error {
+		return response.Error(c, fiber.StatusTooManyRequests, code, message, map[string]int{"retryAfterSeconds": seconds})
 	})
 }
 
-func (rl *RateLimiter) perUser(keyPrefix string, maxRequests int, window time.Duration, overflow fiber.Handler) fiber.Handler {
+func (rl *RateLimiter) perUser(keyPrefix string, maxRequests int, window time.Duration, overflow overflowFunc) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		userID := GetUserID(c)
 		if userID == "" {
@@ -90,16 +94,16 @@ func (rl *RateLimiter) LimitIP(keyPrefix string, maxRequests int, window time.Du
 					if webVisitorMax > 0 {
 						if visitor := net.ParseIP(strings.TrimSpace(c.Get(VisitorIPHeader))); visitor != nil {
 							key := fmt.Sprintf("ratelimit:%s:web:ip:%s", keyPrefix, ipKey(visitor.String()))
-							if done, err := rl.count(c, key, webVisitorMax, window, response.RateLimited); done {
+							if done, err := rl.count(c, key, webVisitorMax, window, response.RateLimitedAfter); done {
 								return err
 							}
 						}
 					}
-					return rl.hit(c, fmt.Sprintf("ratelimit:%s:web", keyPrefix), webMax, window, response.RateLimited)
+					return rl.hit(c, fmt.Sprintf("ratelimit:%s:web", keyPrefix), webMax, window, response.RateLimitedAfter)
 				}
 			}
 		}
-		return rl.hit(c, fmt.Sprintf("ratelimit:%s:ip:%s", keyPrefix, rl.clientIP(c)), maxRequests, window, response.RateLimited)
+		return rl.hit(c, fmt.Sprintf("ratelimit:%s:ip:%s", keyPrefix, rl.clientIP(c)), maxRequests, window, response.RateLimitedAfter)
 	}
 }
 
@@ -143,7 +147,7 @@ func ipKey(raw string) string {
 // hit increments the key's counter within the window; once maxRequests is
 // exceeded it returns the overflow response, otherwise it continues the
 // chain.
-func (rl *RateLimiter) hit(c *fiber.Ctx, key string, maxRequests int, window time.Duration, overflow fiber.Handler) error {
+func (rl *RateLimiter) hit(c *fiber.Ctx, key string, maxRequests int, window time.Duration, overflow overflowFunc) error {
 	if done, err := rl.count(c, key, maxRequests, window, overflow); done {
 		return err
 	}
@@ -154,7 +158,7 @@ func (rl *RateLimiter) hit(c *fiber.Ctx, key string, maxRequests int, window tim
 // answered here (done == true: a 429 or 503 response was written and err is
 // its result). When done is false the request is within the limit and the
 // caller decides whether to continue the chain.
-func (rl *RateLimiter) count(c *fiber.Ctx, key string, maxRequests int, window time.Duration, overflow fiber.Handler) (done bool, err error) {
+func (rl *RateLimiter) count(c *fiber.Ctx, key string, maxRequests int, window time.Duration, overflow overflowFunc) (done bool, err error) {
 	ctx := context.Background()
 
 	// Incrementing the counter and setting the TTL happen in ONE
@@ -210,7 +214,7 @@ func (rl *RateLimiter) count(c *fiber.Ctx, key string, maxRequests int, window t
 			seconds = 1
 		}
 		c.Set("Retry-After", fmt.Sprintf("%d", seconds))
-		return true, overflow(c)
+		return true, overflow(c, seconds)
 	}
 
 	// Add rate limit headers
