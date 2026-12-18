@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -183,5 +184,40 @@ func TestPrompt_SingabilityAndMarksPerLanguage(t *testing.T) {
 	}
 	if !strings.Contains(singabilityGuidance[model.LanguageTR], "(a, e, ı, i)") {
 		t.Fatal("tr vowels")
+	}
+}
+
+func TestGeneratePrompt_FitLinesOverridesTarget(t *testing.T) {
+	ctx := contextSong() // section 1 has 8 bars: the bar-based target is 4 lines
+	ctx.Song[1].Bars = ip(12)
+	ctx.FitLines = []int{8, 8, 7, 9}
+	for name, p := range map[string]string{
+		"stream": buildStreamGeneratePrompt(genWith(ctx, model.SectionChorus), model.LanguageTR),
+		"sync":   buildGeneratePrompt(genWith(ctx, model.SectionChorus), model.LanguageTR),
+	} {
+		if !strings.Contains(p, "exactly 4 lines") || !strings.Contains(p, "8, 8, 7, 9") {
+			t.Errorf("%s prompt lacks the fit: %s", name, p)
+		}
+		if strings.Contains(p, "6 lines") || strings.Contains(p, "6-6") {
+			t.Errorf("%s prompt still has the bar-based range", name)
+		}
+	}
+	rew := &model.LyricsRewriteRequest{Genre: "pop", SectionType: model.SectionChorus, Vibes: []string{"sad"},
+		CurrentLyrics: "a\nb\nc\nd", LyricsContext: ctx}
+	if p := buildStreamRewritePrompt(rew, model.LanguageTR); !strings.Contains(p, "exactly 4 lines") || !strings.Contains(p, "8, 8, 7, 9") {
+		t.Errorf("rewrite prompt lacks the fit: %s", p)
+	}
+}
+
+func TestStreamSplitter_FitLinesRaiseTheLimit(t *testing.T) {
+	var got []string
+	s := newLineSplitter(model.LanguageEN, func(l model.LyricLine) error { got = append(got, l.Text); return nil })
+	s.limit = 21
+	var in strings.Builder
+	for i := 0; i < 30; i++ {
+		in.WriteString("line\n")
+	}
+	if err := s.Write(in.String()); !errors.Is(err, errLineLimit) || len(got) != 21 {
+		t.Fatalf("err %v lines %d", err, len(got))
 	}
 }

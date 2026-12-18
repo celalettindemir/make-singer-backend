@@ -238,6 +238,18 @@ type RenderResultRecord struct {
 	Guide     *GuideRecord       `json:"guide,omitempty"`
 	// LyricTimeline mirrors the response field; nil is JSON null.
 	LyricTimeline []LyricTimelineSection `json:"lyricTimeline"`
+	// Alternate is the unused second Suno track of a paid mix+vocal
+	// generation (native 19c). Server-side only: BuildResult never copies it.
+	Alternate *AlternateTrackRecord `json:"alternate,omitempty"`
+}
+
+// AlternateTrackRecord names the second track of a generation. ClaimedBy is
+// the job id of the alternate render that took it; empty while unused.
+type AlternateTrackRecord struct {
+	TaskID      string    `json:"taskId"`
+	AudioID     string    `json:"audioId"`
+	GeneratedAt time.Time `json:"generatedAt"`
+	ClaimedBy   string    `json:"claimedBy,omitempty"`
 }
 
 // GuideRecord is the stored form of the guide: an object key, not a URL.
@@ -261,3 +273,27 @@ type RenderCancelResponse struct {
 	JobID   string    `json:"jobId"`
 	Status  JobStatus `json:"status"`
 }
+
+// RenderAlternateQuote is the answer of the first-extra-version quote
+// (native 19c, R-REN-11). Suno ids are never part of it.
+type RenderAlternateQuote struct {
+	Available      bool       `json:"available"`
+	Cost           int        `json:"cost"`
+	AvailableUntil *time.Time `json:"availableUntil"`
+	Reason         *string    `json:"reason"`
+}
+
+// RenderAlternateRequest starts the first extra version.
+type RenderAlternateRequest struct {
+	LyricsHash  string `json:"lyricsHash" validate:"required,len=64,hexadecimal"`
+	ProjectName string `json:"projectName,omitempty" validate:"max=120"`
+}
+
+// Reasons an alternate is not offered (RenderAlternateQuote.Reason).
+const (
+	AlternateReasonNone          = "none"
+	AlternateReasonUsed          = "used"
+	AlternateReasonExpired       = "expired"
+	AlternateReasonLyricsChanged = "lyrics_changed"
+	AlternateReasonDisabled      = "disabled"
+)

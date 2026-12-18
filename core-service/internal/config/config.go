@@ -42,6 +42,8 @@ type Config struct {
 	Import    ImportConfig
 	Anthropic AnthropicConfig
 	Lyrics    LyricsConfig
+	Draft     DraftConfig
+	Render    RenderConfig
 	R2        R2Config
 	Suno      SunoConfig
 	Audio     AudioConfig
@@ -78,7 +80,9 @@ type RedisConfig struct {
 type RateLimitConfig struct {
 	// HumPerMin is the per-minute per-user limit shared by POST /api/hum and
 	// DELETE /api/hum/{humId}.
-	HumPerMin     int
+	HumPerMin int
+	// DraftPerMin is the per-minute per-user limit of POST /api/songs/draft.
+	DraftPerMin   int
 	LyricsPerMin  int
 	RenderPerHour int
 	MasterPerHour int
@@ -151,13 +155,14 @@ type JobsConfig struct {
 // CreditCosts is the credit price of each billable operation. It mirrors
 // credit.Costs; main converts, so config never imports internal/credit.
 type CreditCosts struct {
-	RenderMix      int
-	RenderFocus    int
-	RenderStems    int
-	LyricsGenerate int
-	LyricsRewrite  int
-	Master         int
-	Import         int
+	RenderMix       int
+	RenderFocus     int
+	RenderStems     int
+	RenderAlternate int
+	LyricsGenerate  int
+	LyricsRewrite   int
+	Master          int
+	Import          int
 }
 
 // CreditConfig is the configuration of the credit system.
@@ -277,6 +282,30 @@ type AnthropicConfig struct {
 	Effort              string
 	TemperatureGenerate float64
 	TemperatureRewrite  float64
+}
+
+// RenderConfig configures the first extra version of a render (native 19c).
+type RenderConfig struct {
+	// AlternateEnabled is the kill switch of the offer.
+	AlternateEnabled bool
+	// AlternateWindow is how long after the generation the second track is
+	// offered; Suno keeps the files 14 days.
+	AlternateWindow time.Duration
+}
+
+// DraftConfig configures POST /api/songs/draft.
+type DraftConfig struct {
+	// Timeout is the AI budget; after it the draft answers with the defaults.
+	Timeout time.Duration
+	// ReasoningEffort is the lowest effort the provider takes; it applies to
+	// the draft call only, never to the lyrics calls. Empty = the provider's
+	// own setting.
+	ReasoningEffort string
+	// MaxTokens caps the draft answer (the JSON is small); 0 = the provider's.
+	MaxTokens int
+	// Provider pins the draft call to one provider (groq, openai, anthropic),
+	// whatever the lyrics provider is. Empty = follow the lyrics provider.
+	Provider string
 }
 
 // LyricsConfig picks the lyrics provider used when the admin has not chosen one.
@@ -493,6 +522,13 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("ratelimit.purchases_per_min", "RATELIMIT_PURCHASES_PER_MIN")
 	_ = viper.BindEnv("ratelimit.webhooks_per_min", "RATELIMIT_WEBHOOKS_PER_MIN")
 	_ = viper.BindEnv("ratelimit.hum_per_min", "RATELIMIT_HUM_PER_MIN")
+	_ = viper.BindEnv("ratelimit.draft_per_min", "RATELIMIT_DRAFT_PER_MIN")
+	_ = viper.BindEnv("draft.timeout", "DRAFT_TIMEOUT")
+	_ = viper.BindEnv("draft.reasoning_effort", "DRAFT_REASONING_EFFORT")
+	_ = viper.BindEnv("draft.max_tokens", "DRAFT_MAX_TOKENS")
+	_ = viper.BindEnv("draft.provider", "DRAFT_PROVIDER")
+	_ = viper.BindEnv("render.alternate_enabled", "RENDER_ALTERNATE_ENABLED")
+	_ = viper.BindEnv("render.alternate_window", "RENDER_ALTERNATE_WINDOW")
 	_ = viper.BindEnv("hum.transcribe_model", "HUM_TRANSCRIBE_MODEL")
 	_ = viper.BindEnv("hum.transcribe_fallback_model", "HUM_TRANSCRIBE_FALLBACK_MODEL")
 	_ = viper.BindEnv("hum.transcribe_timeout", "HUM_TRANSCRIBE_TIMEOUT")
@@ -518,6 +554,7 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("credits.costs.render_mix", "CREDITS_COST_RENDER_MIX")
 	_ = viper.BindEnv("credits.costs.render_focus", "CREDITS_COST_RENDER_FOCUS")
 	_ = viper.BindEnv("credits.costs.render_stems", "CREDITS_COST_RENDER_STEMS")
+	_ = viper.BindEnv("credits.costs.render_alternate", "CREDITS_COST_RENDER_ALTERNATE")
 	_ = viper.BindEnv("credits.costs.lyrics_generate", "CREDITS_COST_LYRICS_GENERATE")
 	_ = viper.BindEnv("credits.costs.lyrics_rewrite", "CREDITS_COST_LYRICS_REWRITE")
 	_ = viper.BindEnv("credits.costs.master", "CREDITS_COST_MASTER")
@@ -567,6 +604,12 @@ func Load() (*Config, error) {
 	viper.SetDefault("ratelimit.purchases_per_min", 20)
 	viper.SetDefault("ratelimit.webhooks_per_min", 120)
 	viper.SetDefault("ratelimit.hum_per_min", 10)
+	viper.SetDefault("ratelimit.draft_per_min", 10)
+	viper.SetDefault("draft.timeout", "8s")
+	viper.SetDefault("draft.reasoning_effort", "minimal")
+	viper.SetDefault("draft.max_tokens", 1500)
+	viper.SetDefault("render.alternate_enabled", true)
+	viper.SetDefault("render.alternate_window", "312h")
 	viper.SetDefault("hum.transcribe_model", "gpt-4o-transcribe")
 	viper.SetDefault("hum.transcribe_fallback_model", "whisper-1")
 	viper.SetDefault("hum.transcribe_timeout", "20s")
@@ -593,6 +636,7 @@ func Load() (*Config, error) {
 	viper.SetDefault("credits.costs.render_mix", 23)
 	viper.SetDefault("credits.costs.render_focus", 43)
 	viper.SetDefault("credits.costs.render_stems", 63)
+	viper.SetDefault("credits.costs.render_alternate", 10)
 	viper.SetDefault("credits.costs.lyrics_generate", 2)
 	viper.SetDefault("credits.costs.lyrics_rewrite", 1)
 	viper.SetDefault("credits.costs.master", 3)
@@ -725,6 +769,7 @@ func Load() (*Config, error) {
 			PurchasesPerMin:          viper.GetInt("ratelimit.purchases_per_min"),
 			WebhooksPerMin:           viper.GetInt("ratelimit.webhooks_per_min"),
 			HumPerMin:                viper.GetInt("ratelimit.hum_per_min"),
+			DraftPerMin:              viper.GetInt("ratelimit.draft_per_min"),
 		},
 		Groq: GroqConfig{
 			APIKey:  viper.GetString("groq.api_key"),
@@ -774,6 +819,16 @@ func Load() (*Config, error) {
 			Effort:              viper.GetString("anthropic.effort"),
 			TemperatureGenerate: viper.GetFloat64("anthropic.temperature_generate"),
 			TemperatureRewrite:  viper.GetFloat64("anthropic.temperature_rewrite"),
+		},
+		Draft: DraftConfig{
+			Timeout:         viper.GetDuration("draft.timeout"),
+			ReasoningEffort: viper.GetString("draft.reasoning_effort"),
+			MaxTokens:       viper.GetInt("draft.max_tokens"),
+			Provider:        viper.GetString("draft.provider"),
+		},
+		Render: RenderConfig{
+			AlternateEnabled: viper.GetBool("render.alternate_enabled"),
+			AlternateWindow:  viper.GetDuration("render.alternate_window"),
 		},
 		Lyrics: LyricsConfig{
 			DefaultProvider: viper.GetString("lyrics.default_provider"),
@@ -832,13 +887,14 @@ func Load() (*Config, error) {
 			PlanPlus: viper.GetInt("credits.plan_plus"),
 			PlanPro:  viper.GetInt("credits.plan_pro"),
 			Costs: CreditCosts{
-				RenderMix:      viper.GetInt("credits.costs.render_mix"),
-				RenderFocus:    viper.GetInt("credits.costs.render_focus"),
-				RenderStems:    viper.GetInt("credits.costs.render_stems"),
-				LyricsGenerate: viper.GetInt("credits.costs.lyrics_generate"),
-				LyricsRewrite:  viper.GetInt("credits.costs.lyrics_rewrite"),
-				Master:         viper.GetInt("credits.costs.master"),
-				Import:         viper.GetInt("credits.costs.import"),
+				RenderMix:       viper.GetInt("credits.costs.render_mix"),
+				RenderFocus:     viper.GetInt("credits.costs.render_focus"),
+				RenderStems:     viper.GetInt("credits.costs.render_stems"),
+				RenderAlternate: viper.GetInt("credits.costs.render_alternate"),
+				LyricsGenerate:  viper.GetInt("credits.costs.lyrics_generate"),
+				LyricsRewrite:   viper.GetInt("credits.costs.lyrics_rewrite"),
+				Master:          viper.GetInt("credits.costs.master"),
+				Import:          viper.GetInt("credits.costs.import"),
 			},
 			RefundGrace:    viper.GetDuration("credits.refund_grace"),
 			RefillInterval: viper.GetDuration("credits.refill_interval"),

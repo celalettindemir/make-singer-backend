@@ -25,6 +25,7 @@ ratelimit:
   public_web_visitor_per_min: 30 # per visitor (X-Visitor-Ip) within the web requests, also checked; <=0 disables
   purchases_per_min: 20 # RATELIMIT_PURCHASES_PER_MIN: POST /api/purchases/*, per user
   webhooks_per_min: 120 # RATELIMIT_WEBHOOKS_PER_MIN: store webhooks, per IP
+  draft_per_min: 10 # RATELIMIT_DRAFT_PER_MIN: POST /api/songs/draft, per user
   hum_per_min: 10 # RATELIMIT_HUM_PER_MIN: POST/DELETE /api/hum, per user
   import_per_hour: 10 # RATELIMIT_IMPORT_PER_HOUR: bring-your-own-track uploads and retries, per user
   # Cloudflare edge ranges whose CF-Connecting-IP is trusted for per-IP limits (comma-separated CIDRs).
@@ -54,6 +55,7 @@ credits:
     render_mix: 23 # CREDITS_COST_RENDER_MIX
     render_focus: 43 # CREDITS_COST_RENDER_FOCUS
     render_stems: 63 # CREDITS_COST_RENDER_STEMS
+    render_alternate: 10 # CREDITS_COST_RENDER_ALTERNATE
     lyrics_generate: 2 # CREDITS_COST_LYRICS_GENERATE
     lyrics_rewrite: 1 # CREDITS_COST_LYRICS_REWRITE
     master: 3 # CREDITS_COST_MASTER
@@ -107,6 +109,18 @@ import:
   source_retention: "24h" # IMPORT_SOURCE_RETENTION: failed imports keep the source this long
   stale_sweep_interval: "15m" # IMPORT_STALE_SWEEP_INTERVAL: stale import sweep, <= 0 disables
   stale_after: "2h" # IMPORT_STALE_AFTER: no activity this long = failed and refunded
+
+# Song draft (quick flow): AI budget before the defaults are returned
+draft:
+  timeout: "8s" # DRAFT_TIMEOUT
+  reasoning_effort: "minimal" # DRAFT_REASONING_EFFORT: draft call only; empty = provider's own
+  max_tokens: 1500 # DRAFT_MAX_TOKENS: draft call only (the JSON is small)
+  provider: "" # DRAFT_PROVIDER: groq, openai or anthropic; empty = the lyrics provider
+
+# First extra version of a render (the unused second Suno track)
+render:
+  alternate_enabled: true # RENDER_ALTERNATE_ENABLED, kill switch
+  alternate_window: "312h" # RENDER_ALTERNATE_WINDOW, 13 days (Suno keeps files 14)
 
 # Hum (melody) uploads: OpenAI speech-to-text and Suno Upload and Cover weights
 hum:

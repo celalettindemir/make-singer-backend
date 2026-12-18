@@ -16,3 +16,28 @@ type ChatClient interface {
 }
 
 var _ ChatClient = (*GroqClient)(nil)
+
+// ChatOptions overrides the client's settings for one call. Zero values keep
+// the client's own.
+type ChatOptions struct {
+	// ReasoningEffort is the provider's effort level (OpenAI reasoning_effort,
+	// Anthropic output_config.effort). A level the provider does not know is
+	// mapped to its lowest one; Groq ignores it.
+	ReasoningEffort string
+	// MaxTokens caps the answer (reasoning included).
+	MaxTokens int
+}
+
+// OptionChatClient is a ChatClient that can take per-call options. The draft
+// call uses it to ask for a fast, short answer without touching the lyrics
+// settings.
+type OptionChatClient interface {
+	ChatClient
+	ChatCompletionWith(ctx context.Context, system, user string, temperature float64, opts ChatOptions) (string, error)
+}
+
+var (
+	_ OptionChatClient = (*OpenAIClient)(nil)
+	_ OptionChatClient = (*AnthropicClient)(nil)
+	_ OptionChatClient = (*GroqClient)(nil)
+)

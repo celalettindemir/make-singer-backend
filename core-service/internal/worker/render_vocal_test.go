@@ -28,6 +28,17 @@ type vocalSuno struct {
 	words         []client.AlignedWord
 	wordsErr      error
 	wordsArgs     [2]string
+
+	// TrackByID (the alternate path)
+	trackByID     *client.Track
+	trackByIDErr  error
+	trackByIDArgs [2]string
+}
+
+func (s *vocalSuno) TrackByID(_ context.Context, taskID, audioID string) (*client.Track, error) {
+	s.calls = append(s.calls, "TrackByID")
+	s.trackByIDArgs = [2]string{taskID, audioID}
+	return s.trackByID, s.trackByIDErr
 }
 
 func (s *vocalSuno) GenerateMusic(ctx context.Context, r *client.GenerateMusicRequest) (string, error) {
@@ -625,4 +636,71 @@ func TestTransposeKey(t *testing.T) {
 			t.Errorf("TransposeKey(%s, %d) = %s, want %s", c.in, c.n, got, c.want)
 		}
 	}
+}
+
+func TestRenderVocalMix_StoresAlternate(t *testing.T) {
+	s, _, _, w := vocalSetup(t)
+	s.track.SecondID = "a2"
+	at := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	w.now = func() time.Time { return at }
+	res, err := w.generateWithSuno(context.Background(), vocalPayload(), noProgress, claimOK)
+	if err != nil {
+		t.Fatalf("generateWithSuno: %v", err)
+	}
+	want := model.AlternateTrackRecord{TaskID: "t1", AudioID: "a2", GeneratedAt: at}
+	if res.Alternate == nil || *res.Alternate != want {
+		t.Errorf("alternate = %+v, want %+v", res.Alternate, want)
+	}
+}
+
+func TestRender_NoAlternateFor(t *testing.T) {
+	focus := model.InstrumentPiano
+	cases := map[string]func(p *model.RenderJobPayload){
+		"instrumental": func(p *model.RenderJobPayload) { p.Vocal = nil },
+		"focus": func(p *model.RenderJobPayload) {
+			p.StemMode, p.FocusInstrument = model.StemModeFocus, &focus
+		},
+		"stems": func(p *model.RenderJobPayload) { p.StemMode = model.StemModeStems },
+	}
+	for name, mod := range cases {
+		t.Run(name, func(t *testing.T) {
+			s, _, _, w := vocalSetup(t)
+			s.track.SecondID = "a2"
+			s.stems = []client.Stem{{Instrument: model.InstrumentDrums, URL: s.track.AudioURL}}
+			s.isolated = &client.IsolatedStem{ExtractURL: s.track.AudioURL, RemoveURL: s.track.AudioURL}
+			s.stemsVocalURL = s.track.AudioURL
+			p := vocalPayload()
+			mod(p)
+			res, err := w.generateWithSuno(context.Background(), p, noProgress, claimOK)
+			if err != nil {
+				t.Fatalf("generateWithSuno: %v", err)
+			}
+			if res.Alternate != nil {
+				t.Errorf("alternate = %+v, want nil", res.Alternate)
+			}
+		})
+	}
+	t.Run("one track", func(t *testing.T) {
+		_, _, _, w := vocalSetup(t)
+		res, err := w.generateWithSuno(context.Background(), vocalPayload(), noProgress, claimOK)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Alternate != nil {
+			t.Errorf("alternate = %+v, want nil", res.Alternate)
+		}
+	})
+	t.Run("itself an alternate payload", func(t *testing.T) {
+		s, _, _, w := vocalSetup(t)
+		s.track.SecondID = "a2"
+		p := vocalPayload()
+		p.Alternate = &model.AlternateSource{SourceJobID: "j0", TaskID: "t0", AudioID: "x"}
+		res, err := w.generateWithSuno(context.Background(), p, noProgress, claimOK)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Alternate != nil {
+			t.Errorf("alternate = %+v, want nil", res.Alternate)
+		}
+	})
 }

@@ -215,13 +215,23 @@ func main() {
 	groqClient := client.NewGroqClient(&cfg.Groq)
 	openaiClient := client.NewOpenAIClient(&cfg.OpenAI)
 	anthropicClient := client.NewAnthropicClient(&cfg.Anthropic)
-	lyricsSelector, err := newLyricsSelector(cfg, map[lyricsprovider.Name]client.ChatClient{
+	chatClients := map[lyricsprovider.Name]client.ChatClient{
 		lyricsprovider.Groq:      groqClient,
 		lyricsprovider.OpenAI:    openaiClient,
 		lyricsprovider.Anthropic: anthropicClient,
-	}, lyricsprovider.NewPostgresStore(creditPool))
+	}
+	lyricsSelector, err := newLyricsSelector(cfg, chatClients, lyricsprovider.NewPostgresStore(creditPool))
 	if err != nil {
 		log.Fatalf("FATAL: %v", err)
+	}
+	// The draft may run on its own (faster) provider (DRAFT_PROVIDER).
+	var draftSource service.ClientSource = lyricsSelector
+	if cfg.Draft.Provider != "" {
+		name, perr := lyricsprovider.ParseName(cfg.Draft.Provider)
+		if perr != nil {
+			log.Fatalf("FATAL: DRAFT_PROVIDER: %v", perr)
+		}
+		draftSource = service.PinnedSource{Name: name, Client: chatClients[name], Fallback: lyricsSelector}
 	}
 	sunoClient := client.NewSunoClient(&cfg.Suno)
 	if cfg.Suno.CallbackToken != "" {
@@ -309,7 +319,11 @@ func main() {
 
 	// Initialize services
 	lyricsService := service.NewLyricsService(lyricsSelector)
-	renderService := service.NewRenderService(jobStore, asynqClient, storage, &cfg.R2).WithCredits(creditService).WithVocalRanges(jobStore)
+	draftService := service.NewDraftService(draftSource, cfg.Draft.Timeout).
+		WithChatOptions(client.ChatOptions{ReasoningEffort: cfg.Draft.ReasoningEffort, MaxTokens: cfg.Draft.MaxTokens})
+	renderService := service.NewRenderService(jobStore, asynqClient, storage, &cfg.R2).WithCredits(creditService).WithVocalRanges(jobStore).
+		WithAlternate(cfg.Render.AlternateEnabled, cfg.Render.AlternateWindow,
+			service.AlternateCosts{Mix: cfg.Credits.Costs.RenderMix, Alternate: cfg.Credits.Costs.RenderAlternate})
 	masterService := service.NewMasterService(jobStore, asynqClient, storage, &cfg.R2).WithCredits(creditService)
 	exportService := service.NewExportService(storage, audioClient, &cfg.R2)
 	uploadService := service.NewUploadService(storage, &cfg.R2)
@@ -364,6 +378,7 @@ func main() {
 	exportHandler := handler.NewExportHandler(exportService, validate)
 	uploadHandler := handler.NewUploadHandler(uploadService, validate)
 	humHandler := handler.NewHumHandler(humService)
+	draftHandler := handler.NewDraftHandler(draftService, validate)
 	importHandler := handler.NewImportHandler(importService, cfg.Import.MaxBytes, cfg.Import.MinMs, cfg.Import.MaxMs)
 	fileHandler := handler.NewFileHandler(fileService, validate)
 	wsTicketHandler := handler.NewWSTicketHandler(wsTicketService, validate)
@@ -489,6 +504,9 @@ func main() {
 	lyrics.Post("/rewrite/stream", lyricsHandler.RewriteStream)
 	lyrics.Post("/jobs", lyricsHandler.StartJob)
 
+	// Quick-flow song draft (spec 19 section 5.1): free, no credits.
+	api.Post("/songs/draft", rateLimiter.Limit("draft", cfg.RateLimit.DraftPerMin, time.Minute), draftHandler.Create)
+
 	// Jobs of every type (spec 11): catch-up, detail, replay, cancel, retry.
 	jobsRead := rateLimiter.Limit("job-read", jobsReadPerMin, time.Minute)
 	jobsAct := rateLimiter.Limit("job-action", jobsActPerMin, time.Minute)
@@ -514,6 +532,9 @@ func main() {
 	render.Get("/status/:jobId", renderHandler.Status)
 	render.Get("/result/:jobId", renderHandler.Result)
 	render.Post("/cancel/:jobId", renderHandler.Cancel)
+	// First extra version (native 19c): the start shares the render bucket; a refused 409 start gives its slot back.
+	render.Get("/alternate/:jobId", jobsRead, renderHandler.QuoteAlternate)
+	render.Post("/alternate/:jobId", rateLimiter.RenderAlternateLimit(cfg.RateLimit.RenderPerHour), renderHandler.StartAlternate)
 
 	// Master routes
 	master := api.Group("/master", rateLimiter.MasterLimit(cfg.RateLimit.MasterPerHour))
@@ -909,13 +930,14 @@ func creditSettings(cfg *config.Config) credit.Settings {
 		PlanCredits: map[credit.Tier]int{credit.TierPlus: c.PlanPlus, credit.TierPro: c.PlanPro},
 		RefundGrace: c.RefundGrace,
 		Costs: credit.Costs{
-			RenderMix:      c.Costs.RenderMix,
-			RenderFocus:    c.Costs.RenderFocus,
-			RenderStems:    c.Costs.RenderStems,
-			LyricsGenerate: c.Costs.LyricsGenerate,
-			LyricsRewrite:  c.Costs.LyricsRewrite,
-			Master:         c.Costs.Master,
-			Import:         c.Costs.Import,
+			RenderMix:       c.Costs.RenderMix,
+			RenderFocus:     c.Costs.RenderFocus,
+			RenderStems:     c.Costs.RenderStems,
+			RenderAlternate: c.Costs.RenderAlternate,
+			LyricsGenerate:  c.Costs.LyricsGenerate,
+			LyricsRewrite:   c.Costs.LyricsRewrite,
+			Master:          c.Costs.Master,
+			Import:          c.Costs.Import,
 		},
 	}
 }

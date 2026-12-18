@@ -140,3 +140,26 @@ func TestChatCompletion_OtherErrorsAreNotRetried(t *testing.T) {
 		t.Errorf("calls = %d, want 1", calls)
 	}
 }
+
+func TestGroq_ChatCompletionWithSendsEffortOnlyForThatCall(t *testing.T) {
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body = nil
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{}"}}]}`))
+	}))
+	defer srv.Close()
+	c := NewGroqClient(&config.GroqConfig{APIKey: "k", BaseURL: srv.URL, Model: "m", MaxTokens: 4000})
+	if _, err := c.ChatCompletionWith(context.Background(), "s", "u", 0.4, ChatOptions{ReasoningEffort: "minimal", MaxTokens: 1500}); err != nil {
+		t.Fatal(err)
+	}
+	if body["reasoning_effort"] != "low" || body["max_tokens"] != float64(1500) {
+		t.Fatalf("override: %v", body)
+	}
+	if _, err := c.ChatCompletion(context.Background(), "s", "u", 0.8); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := body["reasoning_effort"]; ok || body["max_tokens"] != float64(4000) {
+		t.Fatalf("lyrics call changed: %v", body)
+	}
+}

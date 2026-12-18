@@ -68,6 +68,7 @@ type RenderWorker struct {
 	guideAudio      client.GuideAudio    // nil: vocal renders skip the analysis
 	coverWeights    CoverWeights         // hum cover weights
 	isLastAttempt   func(context.Context) bool
+	now             func() time.Time // test seam; nil is time.Now
 
 	// afterStatusCheck is a test seam called after the attempt-start status
 	// check, to commit a cancel in the gap before the claim.
@@ -126,6 +127,9 @@ func (w *RenderWorker) ProcessTask(ctx context.Context, t *asynq.Task) error {
 		return err
 	}
 	op := service.RenderOperation(payload.StemMode)
+	if payload.Alternate != nil {
+		op = credit.OpRenderAlternate
+	}
 
 	// A job canceled while queued must not reach Suno. Its cancel already
 	// refunded; the refund here is a no-op then (one row per jobId), and it
@@ -163,13 +167,17 @@ func (w *RenderWorker) ProcessTask(ctx context.Context, t *asynq.Task) error {
 // processWithSuno handles real rendering using Suno API
 func (w *RenderWorker) processWithSuno(ctx context.Context, jobID string, op credit.Operation, payload *model.RenderJobPayload) error {
 	var claimStatus model.JobStatus
-	result, err := w.generateWithSuno(ctx, payload, func(p int, step string) {
-		w.updateProgress(ctx, jobID, p, step)
-	}, func() (bool, error) {
+	progress := func(p int, step string) { w.updateProgress(ctx, jobID, p, step) }
+	claim := func() (bool, error) {
 		claimed, st, err := w.renderService.ClaimRun(ctx, jobID)
 		claimStatus = st
 		return claimed, err
-	})
+	}
+	generate := w.generateWithSuno
+	if payload.Alternate != nil {
+		generate = w.generateAlternate
+	}
+	result, err := generate(ctx, payload, progress, claim)
 	if errors.Is(err, errJobCanceled) {
 		// Only a canceled job is refunded; a job that finished meanwhile
 		// (succeeded/failed) already has its outcome.
@@ -227,7 +235,7 @@ func (w *RenderWorker) generateWithSuno(ctx context.Context, payload *model.Rend
 
 	// The mode is resolved BEFORE the paid call: if the focus instrument
 	// cannot be mapped, 12 credits must not be spent and then fail.
-	mode, focusName, err := stemPlan(payload)
+	mode, _, err := stemPlan(payload)
 	if err != nil {
 		return nil, fmt.Errorf("invalid stem setting, Suno was not called: %w: %w", err, asynq.SkipRetry)
 	}
@@ -315,9 +323,6 @@ func (w *RenderWorker) generateWithSuno(ctx context.Context, payload *model.Rend
 		}
 		return nil, fmt.Errorf("music generation failed: %w", err)
 	}
-	charged := func(what string, err error) error {
-		return fmt.Errorf("%s: %w: %w", what, err, asynq.SkipRetry)
-	}
 	// A panic is also an error: asynq catches it and RETRIES the job, and
 	// Suno is charged again. A panic after the fee is paid is converted to
 	// SkipRetry.
@@ -333,7 +338,52 @@ func (w *RenderWorker) generateWithSuno(ctx context.Context, payload *model.Rend
 	if err != nil {
 		return nil, charged("music generation failed", err)
 	}
+	generatedAt := w.clock()
 	log.Printf("Render: suno task %s, audio %s", taskID, track.ID)
+
+	result, err = w.generateFromTrack(ctx, payload, taskID, track, progress)
+	if err != nil {
+		return nil, err
+	}
+	// The unused second track is kept for the first extra version: only a
+	// paid mix + vocal generation that is neither a hum cover nor itself an
+	// alternate has one to offer.
+	if vocal && mode == model.StemModeMix && payload.Hum == nil && payload.Alternate == nil && track.SecondID != "" {
+		result.Alternate = &model.AlternateTrackRecord{TaskID: taskID, AudioID: track.SecondID, GeneratedAt: generatedAt}
+	}
+	return result, nil
+}
+
+// charged marks an error on the paid path: a retry would pay Suno again.
+func charged(what string, err error) error {
+	return fmt.Errorf("%s: %w: %w", what, err, asynq.SkipRetry)
+}
+
+// generateFromTrack is the part of a render after the track exists: it
+// separates, times the lyrics, uploads and finishes the vocal. It is shared
+// by the normal render (a fresh generation) and the alternate (the stored
+// second track). Everything here is on the paid path: every error is
+// SkipRetry, a panic too.
+func (w *RenderWorker) generateFromTrack(ctx context.Context, payload *model.RenderJobPayload, taskID string, track *client.Track, progress func(int, string)) (result *model.RenderResultRecord, retErr error) {
+	// A panic is also an error: asynq catches it and RETRIES the job, and
+	// Suno is charged again. A panic after the fee is paid is converted to
+	// SkipRetry.
+	defer func() {
+		if r := recover(); r != nil {
+			result = nil
+			retErr = charged("render panic", fmt.Errorf("%v", r))
+		}
+	}()
+	mode, focusName, err := stemPlan(payload)
+	if err != nil {
+		return nil, charged("invalid stem setting", err)
+	}
+	vocalSep, err := w.vocalSeparator(payload)
+	if err != nil {
+		return nil, charged("vocal render unavailable", err)
+	}
+	vocal := vocalSep != nil
+	analyze := w.analyzeVocal(payload)
 
 	// If Suno returns no duration, it is estimated from the structure.
 	duration := track.Duration
@@ -685,6 +735,13 @@ func (w *RenderWorker) failFinal(ctx context.Context, jobID string, op credit.Op
 // refundRender refunds the render debit.
 func (w *RenderWorker) refundRender(ctx context.Context, op credit.Operation, jobID string) {
 	w.refund(ctx, op, jobID)
+}
+
+func (w *RenderWorker) clock() time.Time {
+	if w.now != nil {
+		return w.now()
+	}
+	return time.Now()
 }
 
 func (w *RenderWorker) lastAttempt(ctx context.Context) bool {

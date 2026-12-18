@@ -99,7 +99,7 @@ func testSettings(enforce bool) Settings {
 	return Settings{
 		Enforce:     enforce,
 		PlanCredits: map[Tier]int{TierPlus: 300, TierPro: 1000},
-		Costs:       Costs{RenderMix: 23, RenderFocus: 43, RenderStems: 63, LyricsGenerate: 2, LyricsRewrite: 1, Master: 3, Import: 23},
+		Costs:       Costs{RenderMix: 23, RenderFocus: 43, RenderStems: 63, RenderAlternate: 10, LyricsGenerate: 2, LyricsRewrite: 1, Master: 3, Import: 23},
 		RefundGrace: 168 * time.Hour,
 	}
 }
@@ -299,7 +299,7 @@ func TestLyrics_ActionChargesLots(t *testing.T) {
 	assertLotLedger(t, store)
 }
 
-const getCreditsFixture = `{"balance": 84, "debt": 0, "lots": [{"source": "plan", "amount": 60, "expiresAt": "2026-11-01T00:00:00Z"}, {"source": "campaign", "amount": 24, "expiresAt": "2026-12-31T23:59:59Z"}], "plan": {"tier": "plus", "period": "monthly", "status": "active", "periodEnd": "2026-11-01T00:00:00Z", "autoRenew": true, "pendingTier": null}, "planCredits": {"plus": 300, "pro": 1000}, "costs": {"render": {"mix": 23, "focus": 43, "stems": 63}, "lyrics": {"generate": 2, "rewrite": 1}, "master": 3, "import": 23}, "gift": {"amount": 24, "expiresAt": "2026-12-31T23:59:59Z"}, "storeAccountToken": "3f6c1a52-8d47-4b1e-9a60-2c5d7e91b0a4", "enforced": true}`
+const getCreditsFixture = `{"balance": 84, "debt": 0, "lots": [{"source": "plan", "amount": 60, "expiresAt": "2026-11-01T00:00:00Z"}, {"source": "campaign", "amount": 24, "expiresAt": "2026-12-31T23:59:59Z"}], "plan": {"tier": "plus", "period": "monthly", "status": "active", "periodEnd": "2026-11-01T00:00:00Z", "autoRenew": true, "pendingTier": null}, "planCredits": {"plus": 300, "pro": 1000}, "costs": {"render": {"mix": 23, "focus": 43, "stems": 63, "alternate": 10}, "lyrics": {"generate": 2, "rewrite": 1}, "master": 3, "import": 23}, "gift": {"amount": 24, "expiresAt": "2026-12-31T23:59:59Z"}, "storeAccountToken": "3f6c1a52-8d47-4b1e-9a60-2c5d7e91b0a4", "enforced": true}`
 
 func decodeJSON(t *testing.T, v any) any {
 	t.Helper()
@@ -622,7 +622,7 @@ func TestSummary_CostsHaveNoGuide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(b) != `{"mix":23,"focus":43,"stems":63}` {
+	if string(b) != `{"mix":23,"focus":43,"stems":63,"alternate":10}` {
 		t.Fatalf("render costs = %s", b)
 	}
 }
@@ -682,5 +682,59 @@ func TestRefund_ImportUsesRenderRefundKind(t *testing.T) {
 	}
 	if n := count(t, store, `SELECT count(*) FROM credit.movements WHERE kind = 'render_refund' AND ref = 'i1'`); n != 1 {
 		t.Fatalf("render_refund rows = %d, want 1", n)
+	}
+}
+
+func TestCosts_RenderAlternate(t *testing.T) {
+	if got := testSettings(true).Costs.Of(OpRenderAlternate); got != 10 {
+		t.Fatalf("Of(OpRenderAlternate) = %d, want 10", got)
+	}
+	if OpRenderAlternate != Operation("render_alternate") {
+		t.Fatalf("OpRenderAlternate = %q", OpRenderAlternate)
+	}
+}
+
+func TestSpend_AlternateDebits10(t *testing.T) {
+	l := &fakeLedger{bal: 100}
+	bal, err := newTestService(l, true).Spend(context.Background(), "u1", OpRenderAlternate, "job1", "p1")
+	if err != nil || bal != 90 {
+		t.Fatalf("Spend = %d, %v; want 90", bal, err)
+	}
+	if l.debit.amount != 10 || l.debit.kind != "render" || l.debit.meta.Reason != "render_mix" {
+		t.Fatalf("debit = %+v", l.debit)
+	}
+}
+
+func TestRefund_Alternate(t *testing.T) {
+	store, u := newStore(t)
+	seed(t, store, u, 0, 40)
+	ctx := context.Background()
+	s := newTestService(store, true)
+	if _, err := s.Spend(ctx, u, OpRenderAlternate, "alt1", "3f2c8a10-5b7e-4c1d-9a2f-6e8b0c4d2a71"); err != nil {
+		t.Fatal(err)
+	}
+	if b := balance(t, store, u, lotNow); b != 30 {
+		t.Fatalf("balance after spend = %d, want 30", b)
+	}
+	if err := s.Refund(ctx, OpRenderAlternate, "alt1"); err != nil {
+		t.Fatal(err)
+	}
+	if b := balance(t, store, u, lotNow); b != 40 {
+		t.Fatalf("balance after refund = %d, want 40", b)
+	}
+	if n := count(t, store, `SELECT count(*) FROM credit.movements WHERE kind = 'render_refund' AND ref = 'alt1'`); n != 1 {
+		t.Fatalf("render_refund rows = %d, want 1", n)
+	}
+}
+
+func TestHistory_AlternateShowsAsRenderMix(t *testing.T) {
+	l := &fakeLedger{pages: Page{Items: []Movement{{ID: 1, Kind: "render", Reason: "render_mix", Amount: -10}}}}
+	p, err := newTestService(l, true).History(context.Background(), "u1", "", "")
+	if err != nil || len(p.Items) != 1 {
+		t.Fatalf("history = %+v, %v", p, err)
+	}
+	it := p.Items[0]
+	if it.Operation == nil || *it.Operation != "render_mix" || it.Amount != -10 {
+		t.Fatalf("item = %+v", it)
 	}
 }

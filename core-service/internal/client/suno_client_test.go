@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -512,5 +513,59 @@ func TestWaitStems_NoVocal_EmptyString(t *testing.T) {
 	_, vocal, err := c.WaitStems(context.Background(), "s1", time.Millisecond, time.Second)
 	if err != nil || vocal != "" {
 		t.Fatalf("vocal = %q, err = %v", vocal, err)
+	}
+}
+
+func twoTrackSuno(t *testing.T, status string, tracks ...any) *SunoClient {
+	t.Helper()
+	return testSuno(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/generate/record-info" || r.URL.Query().Get("taskId") != "t1" {
+			t.Errorf("request = %s?%s", r.URL.Path, r.URL.RawQuery)
+		}
+		writeEnvelope(w, 200, map[string]any{"status": status, "response": map[string]any{"sunoData": tracks}})
+	})
+}
+
+func TestWaitMusic_ReturnsSecondID(t *testing.T) {
+	c := twoTrackSuno(t, "SUCCESS",
+		map[string]any{"id": "a1", "audio_url": "u1", "duration": 10.0},
+		map[string]any{"id": "a2", "audio_url": "u2", "duration": 9.0})
+	tr, err := c.WaitMusic(context.Background(), "t1", time.Millisecond, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.ID != "a1" || tr.SecondID != "a2" {
+		t.Errorf("track = %+v", tr)
+	}
+}
+
+func TestWaitMusic_OneTrack(t *testing.T) {
+	c := twoTrackSuno(t, "SUCCESS", map[string]any{"id": "a1", "audio_url": "u1", "duration": 10.0})
+	tr, err := c.WaitMusic(context.Background(), "t1", time.Millisecond, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.SecondID != "" {
+		t.Errorf("SecondID = %q, want empty", tr.SecondID)
+	}
+}
+
+func TestTrackByID_PicksTheTrack(t *testing.T) {
+	c := twoTrackSuno(t, "SUCCESS",
+		map[string]any{"id": "a1", "audio_url": "u1", "duration": 10.0},
+		map[string]any{"id": "a2", "audio_url": "u2", "duration": 9.0})
+	tr, err := c.TrackByID(context.Background(), "t1", "a2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.ID != "a2" || tr.AudioURL != "u2" || tr.Duration != 9.0 {
+		t.Errorf("track = %+v", tr)
+	}
+}
+
+func TestTrackByID_MissingIsErrTrackMissing(t *testing.T) {
+	c := twoTrackSuno(t, "SUCCESS", map[string]any{"id": "a1", "audio_url": "u1", "duration": 10.0})
+	if _, err := c.TrackByID(context.Background(), "t1", "a2"); !errors.Is(err, ErrTrackMissing) {
+		t.Errorf("err = %v, want ErrTrackMissing", err)
 	}
 }

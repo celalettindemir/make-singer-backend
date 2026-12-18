@@ -247,3 +247,37 @@ func TestRenderService_BuildResultCarriesStemMode(t *testing.T) {
 		t.Errorf("response stemMode = %q", resp.StemMode)
 	}
 }
+
+func TestBuildResult_OmitsAlternate(t *testing.T) {
+	s := NewRenderService(nil, nil, &fakeStorage{}, testR2Cfg())
+	record := &model.RenderResultRecord{
+		ID:        "r1",
+		Stems:     []model.StemResultRecord{{ID: "s1", Instrument: model.Instrument("mix"), FileKey: "stems/u/p/s1.mp3"}},
+		Alternate: &model.AlternateTrackRecord{TaskID: "t1", AudioID: "a2", GeneratedAt: time.Now(), ClaimedBy: "j9"},
+	}
+	resp, err := s.BuildResult(context.Background(), record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(resp)
+	for _, bad := range []string{"alternate", "taskId", "a2", "claimedBy"} {
+		if strings.Contains(string(data), bad) {
+			t.Errorf("response contains %q: %s", bad, data)
+		}
+	}
+}
+
+func TestRenderResultRecord_OldJSONDecodes(t *testing.T) {
+	old := `{"id":"r1","bpm":120,"duration":10,"key":{"tonic":"C","scale":"major"},"createdAt":"2026-01-01T00:00:00Z","stemMode":"mix","stems":[{"id":"s1","instrument":"mix","fileKey":"stems/u/p/s1.mp3","duration":10,"waveformData":[]}],"lyricTimeline":null}`
+	var rec model.RenderResultRecord
+	if err := json.Unmarshal([]byte(old), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Alternate != nil {
+		t.Errorf("alternate = %+v", rec.Alternate)
+	}
+	s := NewRenderService(nil, nil, &fakeStorage{}, testR2Cfg())
+	if _, err := s.BuildResult(context.Background(), &rec); err != nil {
+		t.Errorf("BuildResult: %v", err)
+	}
+}

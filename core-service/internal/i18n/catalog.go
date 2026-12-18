@@ -35,6 +35,7 @@ var (
 	KeyJobNotCompleted      = Key{"job_not_completed"}
 	KeyJobAlreadyCompleted  = Key{"job_already_completed"}
 	KeyJobActive            = Key{"job_active"}
+	KeyAlternateUnavailable = Key{"alternate_unavailable"}
 	KeyJobNotRetryable      = Key{"job_not_retryable"}
 	KeyStemSettingsInvalid  = Key{"stem_settings_invalid"}
 	KeyGuideLyricsInvalid   = Key{"guide_lyrics_invalid"}
@@ -112,6 +113,7 @@ var (
 	KeyBioLength                 = Key{"bio_length"}
 	KeyTextFieldsNUL             = Key{"text_fields_nul"}
 	KeyTitleLength               = Key{"title_length"}
+	KeyDraftDefaultTitle         = Key{"draft_default_title"}
 	KeyDescriptionLength         = Key{"description_length"}
 	KeyDescriptionNUL            = Key{"description_nul"}
 	KeyDescriptionInvalidChars   = Key{"description_invalid_chars"}
@@ -174,6 +176,7 @@ var catalog = map[Key]texts{
 	KeyJobNotFound:          {"İş bulunamadı.", "Job not found."},
 	KeyJobNotCompleted:      {"İş henüz tamamlanmadı.", "The job has not completed yet."},
 	KeyJobAlreadyCompleted:  {"İş zaten tamamlandı.", "The job has already completed."},
+	KeyAlternateUnavailable: {"İlk ek sürüm artık kullanılamıyor.", "The first extra version is no longer available."},
 	KeyJobActive:            {"Bu proje için zaten çalışan bir söz işi var.", "A lyrics job is already running for this project."},
 	KeyJobNotRetryable:      {"Bu iş yeniden denenemez.", "This job cannot be retried."},
 	KeyStemSettingsInvalid:  {"Geçersiz stem ayarları: mod, odak enstrümanı ve enstrüman listesini kontrol edin.", "Invalid stem settings: check mode, focusInstrument and instrument list."},
@@ -249,6 +252,7 @@ var catalog = map[Key]texts{
 	KeyBioLength:                 {"Biyografi en çok 160 karakter olabilir.", "Bio can be at most 160 characters."},
 	KeyTextFieldsNUL:             {"Metin alanları NUL karakteri içeremez.", "Text fields cannot contain NUL characters."},
 	KeyTitleLength:               {"Başlık 1-80 karakter olmalı.", "Title must be 1-80 characters."},
+	KeyDraftDefaultTitle:         {"Yeni şarkı", "New song"},
 	KeyDescriptionLength:         {"Açıklama en çok 300 karakter olabilir.", "Description can be at most 300 characters."},
 	KeyDescriptionNUL:            {"Açıklama NUL karakteri içeremez.", "Description cannot contain NUL characters."},
 	KeyDescriptionInvalidChars:   {"Açıklama geçersiz karakter içeriyor.", "Description contains invalid characters."},

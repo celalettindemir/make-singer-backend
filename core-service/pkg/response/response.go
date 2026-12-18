@@ -27,6 +27,7 @@ const (
 	CodeTargetPresent        = "TARGET_PRESENT"
 	CodeTargetDeleted        = "TARGET_DELETED"
 	CodeJobActive            = "JOB_ACTIVE"
+	CodeAlternateUnavailable = "ALTERNATE_UNAVAILABLE"
 	CodeJobNotRetryable      = "JOB_NOT_RETRYABLE"
 	CodeImportSourceGone     = "IMPORT_SOURCE_GONE"
 )
@@ -86,6 +87,13 @@ func Forbidden(c *fiber.Ctx, msg i18n.Key) error {
 
 func NotFound(c *fiber.Ctx, msg i18n.Key) error {
 	return Error(c, fiber.StatusNotFound, CodeNotFound, msg, nil)
+}
+
+// RateLimitedAfter is RateLimited with details.retryAfterSeconds, the same
+// value as the Retry-After header.
+func RateLimitedAfter(c *fiber.Ctx, seconds int) error {
+	return Error(c, fiber.StatusTooManyRequests, CodeRateLimited, i18n.KeyRateLimited,
+		map[string]int{"retryAfterSeconds": seconds})
 }
 
 func RateLimited(c *fiber.Ctx) error {
@@ -151,6 +159,13 @@ func BalanceTooLow(c *fiber.Ctx, balance int) error {
 func JobActive(c *fiber.Ctx, jobID string) error {
 	return Error(c, fiber.StatusConflict, CodeJobActive, i18n.KeyJobActive,
 		map[string]string{"jobId": jobID})
+}
+
+// AlternateUnavailable writes the 409 answer for a first extra version that is
+// not offered; details carry the reason and the price of a normal render.
+func AlternateUnavailable(c *fiber.Ctx, reason string, cost int) error {
+	return Error(c, fiber.StatusConflict, CodeAlternateUnavailable, i18n.KeyAlternateUnavailable,
+		map[string]any{"reason": reason, "cost": cost})
 }
 
 // JobNotRetryable writes the 400 answer for a job that cannot be retried.

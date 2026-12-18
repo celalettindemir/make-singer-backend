@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -83,7 +84,7 @@ Before answering, draft the section, sing it in your head against the meter, and
 }
 
 func buildGeneratePrompt(req *model.LyricsGenerateRequest, language model.Language) string {
-	minLines, maxLines := targetLines(req.SectionType, sectionBars(req.LyricsContext))
+	minLines, maxLines := sectionTarget(req.SectionType, req.LyricsContext)
 	var b strings.Builder
 	writeGenerateBody(&b, req, language, "Create 2 different draft versions. Each draft should have "+lineRange(minLines, maxLines)+" that fit the section type.")
 	fmt.Fprintf(&b, `
@@ -95,7 +96,7 @@ Example shape: {"drafts": [["line1","line2","line3","line4"], ["line1","line2","
 // buildStreamGeneratePrompt asks for one draft of plain lines; the context,
 // the section guidance and the chorus rule are the sync prompt's.
 func buildStreamGeneratePrompt(req *model.LyricsGenerateRequest, language model.Language) string {
-	minLines, maxLines := targetLines(req.SectionType, sectionBars(req.LyricsContext))
+	minLines, maxLines := sectionTarget(req.SectionType, req.LyricsContext)
 	var b strings.Builder
 	writeGenerateBody(&b, req, language, "Write one draft with "+lineRange(minLines, maxLines)+" that fit the section type.")
 	return b.String()
@@ -105,6 +106,7 @@ func buildStreamGeneratePrompt(req *model.LyricsGenerateRequest, language model.
 // share; ask is the sentence that sets the number of drafts and lines.
 func writeGenerateBody(b *strings.Builder, req *model.LyricsGenerateRequest, language model.Language, ask string) {
 	fmt.Fprintf(b, "Generate lyrics for a %s song's %s section.\n", req.Genre, req.SectionType)
+	writeFit(b, req.LyricsContext)
 	fmt.Fprintf(b, "Vibes/mood (for you; turn them into images, do not write these words in the lyric): %s\n", strings.Join(req.Vibes, ", "))
 	fmt.Fprintf(b, "Write ALL lyrics in %s, even if the vibes are given in another language.\n", langName(language))
 	writeContext(b, req.LyricsContext, false)
@@ -138,6 +140,7 @@ func buildStreamRewritePrompt(req *model.LyricsRewriteRequest, language model.La
 
 func writeRewriteBody(b *strings.Builder, req *model.LyricsRewriteRequest, language model.Language) {
 	fmt.Fprintf(b, "Rewrite the following lyrics for a %s song's %s section.\n", req.Genre, req.SectionType)
+	writeFit(b, req.LyricsContext)
 	fmt.Fprintf(b, "Current vibes/mood: %s\n", strings.Join(req.Vibes, ", "))
 	if req.Instructions != "" {
 		fmt.Fprintf(b, "Specific instructions: %s\n", req.Instructions)
@@ -148,8 +151,7 @@ Current lyrics:
 %s
 
 Keep the meaning but rework it with the craft rules: one meter, a clear rhyme pattern, concrete images and lines that lead into each other.
-Maintain the same number of lines.
-Write ALL lyrics in %s, translating them if the current lyrics are in another language.`, req.CurrentLyrics, langName(language))
+%sWrite ALL lyrics in %s, translating them if the current lyrics are in another language.`, req.CurrentLyrics, keepLines(req.LyricsContext), langName(language))
 }
 
 // writeContext adds the topic, tempo and song blocks when the request has them.
@@ -226,6 +228,43 @@ func songBlock(ctx model.LyricsContext, skipTargetLyrics bool) string {
 		}
 	}
 	return b.String()
+}
+
+// keepLines is the rewrite prompt's line-count rule.
+func keepLines(ctx model.LyricsContext) string {
+	if len(ctx.FitLines) > 0 {
+		return fmt.Sprintf("Write exactly %s.\n", lineCount(len(ctx.FitLines)))
+	}
+	return "Maintain the same number of lines.\n"
+}
+
+func lineCount(n int) string {
+	if n == 1 {
+		return "1 line"
+	}
+	return fmt.Sprintf("%d lines", n)
+}
+
+// writeFit tells the model the exact line count and the syllables per line
+// when the section has fitLines.
+func writeFit(b *strings.Builder, ctx model.LyricsContext) {
+	if len(ctx.FitLines) == 0 {
+		return
+	}
+	counts := make([]string, len(ctx.FitLines))
+	for i, n := range ctx.FitLines {
+		counts[i] = strconv.Itoa(n)
+	}
+	fmt.Fprintf(b, "The section must have exactly %s, because its melody and timing are fixed. Syllables per line, in order: %s. Stay within a syllable or two of each count and do not add or drop a line.\n",
+		lineCount(len(ctx.FitLines)), strings.Join(counts, ", "))
+}
+
+// sectionTarget is targetLines, except that fitLines fixes the count.
+func sectionTarget(section model.SectionType, ctx model.LyricsContext) (min, max int) {
+	if n := len(ctx.FitLines); n > 0 {
+		return n, n
+	}
+	return targetLines(section, sectionBars(ctx))
 }
 
 // targetLines is the line count to ask for: from the bars when known

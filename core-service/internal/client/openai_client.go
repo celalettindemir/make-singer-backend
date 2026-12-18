@@ -66,12 +66,24 @@ func (c *OpenAIClient) IsConfigured() bool {
 }
 
 // ChatCompletion sends one JSON-mode request and returns the first choice.
-func (c *OpenAIClient) ChatCompletion(ctx context.Context, system, user string, _ float64) (string, error) {
+func (c *OpenAIClient) ChatCompletion(ctx context.Context, system, user string, temperature float64) (string, error) {
+	return c.ChatCompletionWith(ctx, system, user, temperature, ChatOptions{})
+}
+
+// ChatCompletionWith is ChatCompletion with per-call overrides.
+func (c *OpenAIClient) ChatCompletionWith(ctx context.Context, system, user string, _ float64, opts ChatOptions) (string, error) {
+	maxTokens, effort := c.maxTokens, c.reasoningEffort
+	if opts.MaxTokens > 0 {
+		maxTokens = opts.MaxTokens
+	}
+	if opts.ReasoningEffort != "" {
+		effort = opts.ReasoningEffort
+	}
 	bodyBytes, err := json.Marshal(openAIRequest{
 		Model:               c.model,
 		Messages:            []ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: user}},
-		MaxCompletionTokens: c.maxTokens,
-		ReasoningEffort:     c.reasoningEffort,
+		MaxCompletionTokens: maxTokens,
+		ReasoningEffort:     effort,
 		ResponseFormat:      &ResponseFormat{Type: "json_object"},
 	})
 	if err != nil {

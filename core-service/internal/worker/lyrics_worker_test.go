@@ -104,6 +104,12 @@ type lyricsEnv struct {
 // given song indexes; result overrides the initial all-pending result.
 func newLyricsEnv(t *testing.T, mode string, indexes []int, result *model.LyricsJobResult, charges []model.LyricsCharge, steps ...step) *lyricsEnv {
 	t.Helper()
+	return newLyricsEnvFit(t, mode, indexes, nil, result, charges, steps...)
+}
+
+// newLyricsEnvFit is newLyricsEnv with fitLines on every requested section.
+func newLyricsEnvFit(t *testing.T, mode string, indexes []int, fit []int, result *model.LyricsJobResult, charges []model.LyricsCharge, steps ...step) *lyricsEnv {
+	t.Helper()
 	req := model.LyricsJobRequest{
 		ProjectID: "p1", Mode: mode, Genre: model.GenrePop, Vibes: []string{"happy"},
 		Song: []model.LyricsSongSection{
@@ -113,7 +119,7 @@ func newLyricsEnv(t *testing.T, mode string, indexes []int, result *model.Lyrics
 		},
 	}
 	for _, i := range indexes {
-		req.Sections = append(req.Sections, model.LyricsJobSection{Index: i})
+		req.Sections = append(req.Sections, model.LyricsJobSection{Index: i, FitLines: fit})
 	}
 	if result == nil {
 		result = model.NewLyricsJobResult(req.Sections)
@@ -417,5 +423,80 @@ func TestLyricsWorker_PadsMissingCuesBeforeAppend(t *testing.T) {
 	sr.AppendLine(model.LyricLine{Text: "yeni", Cues: []model.LyricCue{{SyllableIndex: 1, Kind: model.CueHold, At: 3}}})
 	if len(sr.Lines) != 2 || len(sr.Cues) != 2 || len(sr.Cues[0]) != 0 || sr.Cues[1][0].Kind != model.CueHold {
 		t.Fatal(sr.Cues)
+	}
+}
+
+func TestLyricsWorker_FitLinesMatch(t *testing.T) {
+	e := newLyricsEnvFit(t, "generate", []int{0}, []int{8, 8, 7, 9}, nil, nil,
+		step{lines: []string{"a", "b", "c", "d"}})
+	if err := e.process(t); err != nil {
+		t.Fatal(err)
+	}
+	_, res := e.job(t)
+	if res.Sections[0].Status != "done" || len(res.Sections[0].Lines) != 4 || e.gen.calls != 1 {
+		t.Fatalf("result %+v, calls %d", res.Sections, e.gen.calls)
+	}
+	if got := e.gen.genReqs[0].FitLines; !reflect.DeepEqual(got, []int{8, 8, 7, 9}) {
+		t.Errorf("request FitLines = %v", got)
+	}
+}
+
+func TestLyricsWorker_FitLinesMismatchRetriesOnceThenFails(t *testing.T) {
+	e := newLyricsEnvFit(t, "generate", []int{0}, []int{8, 8, 7, 9}, nil, nil,
+		step{lines: []string{"a", "b", "c"}}, step{lines: []string{"a", "b", "c"}})
+	if err := e.process(t); err != nil {
+		t.Fatal(err)
+	}
+	_, res := e.job(t)
+	if res.Sections[0].Status != "failed" || len(res.Sections[0].Lines) != 0 || e.gen.calls != 2 {
+		t.Fatalf("result %+v, calls %d", res.Sections, e.gen.calls)
+	}
+	kinds := e.kinds(t)
+	if count(kinds, jobs.KindSectionStarted) != 2 || count(kinds, jobs.KindSectionFailed) != 1 {
+		t.Errorf("events = %v", kinds)
+	}
+}
+
+func TestLyricsWorker_FitLinesMismatchThenMatchSucceeds(t *testing.T) {
+	e := newLyricsEnvFit(t, "rewrite", []int{0}, []int{8, 8}, nil, nil,
+		step{lines: []string{"a"}}, step{lines: []string{"a", "b"}})
+	if err := e.process(t); err != nil {
+		t.Fatal(err)
+	}
+	_, res := e.job(t)
+	if res.Sections[0].Status != "done" || len(res.Sections[0].Lines) != 2 || e.gen.calls != 2 {
+		t.Fatalf("result %+v, calls %d", res.Sections, e.gen.calls)
+	}
+	if got := e.gen.rewReqs[0].FitLines; !reflect.DeepEqual(got, []int{8, 8}) {
+		t.Errorf("rewrite FitLines = %v", got)
+	}
+}
+
+func TestLyricsWorker_FitLinesOverflowStopsStream(t *testing.T) {
+	six := []string{"1", "2", "3", "4", "5", "6"}
+	e := newLyricsEnvFit(t, "generate", []int{0}, []int{8, 8, 7, 9}, nil, nil,
+		step{lines: six}, step{lines: six})
+	if err := e.process(t); err != nil {
+		t.Fatal(err)
+	}
+	_, res := e.job(t)
+	if res.Sections[0].Status != "failed" {
+		t.Fatalf("result %+v", res.Sections)
+	}
+	kinds := e.kinds(t)
+	// 4 lines per attempt are stored and emitted, the 5th never is.
+	if count(kinds, jobs.KindLine) != 8 {
+		t.Errorf("line events = %d, want 8 (%v)", count(kinds, jobs.KindLine), kinds)
+	}
+}
+
+func TestLyricsWorker_NoFitLinesUnchanged(t *testing.T) {
+	e := newLyricsEnv(t, "generate", []int{0}, nil, nil, step{lines: []string{"a", "b", "c"}})
+	if err := e.process(t); err != nil {
+		t.Fatal(err)
+	}
+	_, res := e.job(t)
+	if res.Sections[0].Status != "done" || len(res.Sections[0].Lines) != 3 || e.gen.calls != 1 {
+		t.Fatalf("result %+v", res.Sections)
 	}
 }

@@ -22,6 +22,10 @@ var errLyricsCanceled = errors.New("lyrics job canceled")
 // sectionAttempts is the first try plus the one automatic retry.
 const sectionAttempts = 2
 
+// errFitOverflow stops a stream that offers more lines than the section's
+// fitLines allow.
+var errFitOverflow = errors.New("more lines than fitLines")
+
 // cancelPollEvery is how often a running section looks at its job row, for a
 // cancel whose task interrupt did not arrive.
 const cancelPollEvery = 3 * time.Second
@@ -168,7 +172,7 @@ func (w *LyricsWorker) writeSection(ctx context.Context, jobID string, in *model
 				return nil, outcomeCanceled, nil
 			}
 			return nil, outcomeInterrupted, ctx.Err()
-		case gerr == nil && len(lines) >= 1:
+		case gerr == nil && len(lines) >= 1 && (len(sec.FitLines) == 0 || len(lines) == len(sec.FitLines)):
 			err := w.repo.UpdateWith(ctx, jobID, func(j *model.Job, em jobs.Emitter) error {
 				if isTerminalLyrics(j.Status) {
 					return jobs.ErrSkipWrite
@@ -254,6 +258,9 @@ func (w *LyricsWorker) callProvider(ctx context.Context, jobID string, in *model
 	onLine := func(line model.LyricLine) error {
 		if strings.TrimSpace(line.Text) == "" {
 			return nil
+		}
+		if len(sec.FitLines) > 0 && len(lines) >= len(sec.FitLines) {
+			return errFitOverflow // neither stored nor emitted
 		}
 		if line.Cues == nil {
 			line.Cues = []model.LyricCue{}

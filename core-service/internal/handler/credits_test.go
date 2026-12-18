@@ -46,7 +46,7 @@ func (creditsLedger) History(_ context.Context, _, cursor string, filter credit.
 func newCreditsApp(userID string) *fiber.App {
 	svc := credit.NewService(creditsLedger{}, credit.Settings{
 		PlanCredits: map[credit.Tier]int{credit.TierPlus: 300, credit.TierPro: 1000},
-		Costs:       credit.Costs{RenderMix: 12, RenderFocus: 32, RenderStems: 62, LyricsGenerate: 2, LyricsRewrite: 1, Master: 3},
+		Costs:       credit.Costs{RenderMix: 12, RenderFocus: 32, RenderStems: 62, RenderAlternate: 10, LyricsGenerate: 2, LyricsRewrite: 1, Master: 3},
 	})
 	h := NewCreditsHandler(svc)
 	app := fiber.New()
@@ -155,5 +155,13 @@ func TestInsufficientCredits_Envelope(t *testing.T) {
 	d := e["details"].(map[string]any)
 	if d["required"] != float64(62) || d["balance"] != float64(10) || d["debt"] != float64(70) || e["message"] != "Yeterli krediniz yok." {
 		t.Fatalf("error = %v", e)
+	}
+}
+
+func TestCredits_CostsIncludeAlternate(t *testing.T) {
+	_, body := creditsRequest(t, newCreditsApp("u1"), http.MethodGet, "/api/credits/")
+	render := body["costs"].(map[string]any)["render"].(map[string]any)
+	if render["alternate"] != float64(10) {
+		t.Fatalf("costs.render = %v, want alternate 10", render)
 	}
 }

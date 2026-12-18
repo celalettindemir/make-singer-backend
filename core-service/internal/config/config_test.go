@@ -495,7 +495,7 @@ func TestLoad_CloudflareRangesYAMLList(t *testing.T) {
 func TestLoad_CreditDefaults(t *testing.T) {
 	for _, k := range []string{
 		"CREDITS_ENFORCE", "CREDITS_PLAN_PLUS", "CREDITS_PLAN_PRO", "CREDITS_REFUND_GRACE", "CREDITS_EXPIRE_INTERVAL", "CREDITS_COST_MASTER", "CREDITS_COST_IMPORT", "CREDITS_REFILL_INTERVAL",
-		"CREDITS_COST_RENDER_MIX", "CREDITS_COST_RENDER_FOCUS", "CREDITS_COST_RENDER_STEMS",
+		"CREDITS_COST_RENDER_MIX", "CREDITS_COST_RENDER_FOCUS", "CREDITS_COST_RENDER_STEMS", "CREDITS_COST_RENDER_ALTERNATE",
 		"CREDITS_COST_LYRICS_GENERATE", "CREDITS_COST_LYRICS_REWRITE",
 		"APPSTORE_PRODUCT_PREFIX", "RATELIMIT_PURCHASES_PER_MIN", "RATELIMIT_WEBHOOKS_PER_MIN",
 	} {
@@ -514,7 +514,7 @@ func TestLoad_CreditDefaults(t *testing.T) {
 	if c.RefundGrace != 168*time.Hour || c.ExpireInterval != time.Hour {
 		t.Errorf("grace/expire = %v/%v, want 168h/1h", c.RefundGrace, c.ExpireInterval)
 	}
-	want := CreditCosts{RenderMix: 23, RenderFocus: 43, RenderStems: 63, LyricsGenerate: 2, LyricsRewrite: 1, Master: 3, Import: 23}
+	want := CreditCosts{RenderMix: 23, RenderFocus: 43, RenderStems: 63, RenderAlternate: 10, LyricsGenerate: 2, LyricsRewrite: 1, Master: 3, Import: 23}
 	if c.Costs != want {
 		t.Errorf("costs = %+v, want %+v", c.Costs, want)
 	}
@@ -710,5 +710,31 @@ func TestConfig_ImportDefaults(t *testing.T) {
 	}
 	if cfg.RateLimit.ImportPerHour != 10 {
 		t.Errorf("ImportPerHour = %d, want 10", cfg.RateLimit.ImportPerHour)
+	}
+}
+
+func TestLoad_RenderAlternateDefaults(t *testing.T) {
+	for _, k := range []string{"RENDER_ALTERNATE_ENABLED", "RENDER_ALTERNATE_WINDOW"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+	t.Setenv("APPSTORE_BUNDLE_ID", "com.example.app")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if !cfg.Render.AlternateEnabled || cfg.Render.AlternateWindow != 312*time.Hour {
+		t.Errorf("render = %+v, want enabled and 312h", cfg.Render)
+	}
+}
+
+func TestConfig_DraftDefaults(t *testing.T) {
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	d := cfg.Draft
+	if d.Timeout != 8*time.Second || d.ReasoningEffort != "minimal" || d.MaxTokens != 1500 {
+		t.Errorf("draft = %+v", d)
 	}
 }

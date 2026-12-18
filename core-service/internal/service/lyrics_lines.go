@@ -32,16 +32,18 @@ type lineSplitter struct {
 	emit  func(line model.LyricLine) error
 	buf   strings.Builder
 	count int
+	// limit is how many lines may be emitted (maxStreamLines by default).
+	limit int
 }
 
 func newLineSplitter(lang model.Language, emit func(line model.LyricLine) error) *lineSplitter {
-	return &lineSplitter{lang: lang, emit: emit}
+	return &lineSplitter{lang: lang, emit: emit, limit: maxStreamLines}
 }
 
 // Write buffers chunk and emits every complete line. After the maxStreamLines-th
 // emitted line it returns errLineLimit.
 func (s *lineSplitter) Write(chunk string) error {
-	if s.count >= maxStreamLines {
+	if s.count >= s.limit {
 		return errLineLimit
 	}
 	s.buf.WriteString(chunk)
@@ -63,7 +65,7 @@ func (s *lineSplitter) Write(chunk string) error {
 
 // Close emits the trailing partial line unless the limit was already hit.
 func (s *lineSplitter) Close() error {
-	if s.count >= maxStreamLines {
+	if s.count >= s.limit {
 		return nil
 	}
 	tail := s.buf.String()
@@ -86,7 +88,7 @@ func (s *lineSplitter) line(raw string) error {
 		return err
 	}
 	s.count++
-	if s.count >= maxStreamLines {
+	if s.count >= s.limit {
 		return errLineLimit
 	}
 	return nil

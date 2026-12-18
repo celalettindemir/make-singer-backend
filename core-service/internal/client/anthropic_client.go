@@ -72,14 +72,30 @@ func (c *AnthropicClient) IsConfigured() bool {
 
 // params builds the request shared by ChatCompletion and ChatStream.
 func (c *AnthropicClient) params(system, user string) anthropic.MessageNewParams {
+	return c.paramsWith(system, user, ChatOptions{})
+}
+
+// paramsWith applies per-call overrides. Anthropic's lowest effort is "low",
+// so "minimal" and "none" map to it.
+func (c *AnthropicClient) paramsWith(system, user string, opts ChatOptions) anthropic.MessageNewParams {
+	maxTokens, effort := c.maxTokens, c.effort
+	if opts.MaxTokens > 0 {
+		maxTokens = opts.MaxTokens
+	}
+	if opts.ReasoningEffort != "" {
+		effort = opts.ReasoningEffort
+		if effort == "minimal" || effort == "none" {
+			effort = "low"
+		}
+	}
 	params := anthropic.MessageNewParams{
 		Model:     anthropic.Model(c.model),
-		MaxTokens: int64(c.maxTokens),
+		MaxTokens: int64(maxTokens),
 		System:    []anthropic.TextBlockParam{{Text: system}},
 		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(user))},
 	}
-	if c.effort != "" {
-		params.OutputConfig = anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffort(c.effort)}
+	if effort != "" {
+		params.OutputConfig = anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffort(effort)}
 	}
 	return params
 }
@@ -94,8 +110,13 @@ func fallbackOpts() []option.RequestOption {
 
 // ChatCompletion sends one message and returns its text blocks joined. A
 // refusal (after the server-side fallback) is an error.
-func (c *AnthropicClient) ChatCompletion(ctx context.Context, system, user string, _ float64) (string, error) {
-	msg, err := c.client.Messages.New(ctx, c.params(system, user), fallbackOpts()...)
+func (c *AnthropicClient) ChatCompletion(ctx context.Context, system, user string, temperature float64) (string, error) {
+	return c.ChatCompletionWith(ctx, system, user, temperature, ChatOptions{})
+}
+
+// ChatCompletionWith is ChatCompletion with per-call overrides.
+func (c *AnthropicClient) ChatCompletionWith(ctx context.Context, system, user string, _ float64, opts ChatOptions) (string, error) {
+	msg, err := c.client.Messages.New(ctx, c.paramsWith(system, user, opts), fallbackOpts()...)
 	if err != nil {
 		var apiErr *anthropic.Error
 		if errors.As(err, &apiErr) {

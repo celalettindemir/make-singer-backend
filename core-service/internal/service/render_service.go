@@ -54,6 +54,12 @@ type RenderService struct {
 	r2Cfg       *config.R2Config
 	credits     credit.Spender   // nil: no credit accounting
 	ranges      VocalRangeReader // nil: no stored-range fallback
+
+	// The first extra version (native 19c); off until WithAlternate.
+	altEnabled bool
+	altWindow  time.Duration
+	altCosts   AlternateCosts
+	now        func() time.Time // test seam; nil is time.Now
 }
 
 func NewRenderService(repo jobs.Repo, asynqClient *asynq.Client, r2Client client.StorageClient, r2Cfg *config.R2Config) *RenderService {
@@ -227,15 +233,7 @@ func (s *RenderService) StartRender(ctx context.Context, userID string, req *mod
 	}
 	// The note strip and key shift are a Plus right, decided here and never
 	// a reason to refuse the render. A plan read failure means no analysis.
-	guideAnalysis := false
-	if req.Vocal != nil && s.credits != nil {
-		plus, err := s.credits.HasPlan(ctx, userID, credit.TierPlus)
-		if err != nil {
-			log.Printf("User %s: could not check the plan, no note analysis: %v", userID, err)
-		} else {
-			guideAnalysis = plus
-		}
-	}
+	guideAnalysis := req.Vocal != nil && s.guideAnalysis(ctx, userID)
 
 	jobID := uuid.New().String()
 	now := time.Now()
@@ -380,6 +378,7 @@ func (s *RenderService) CancelRender(ctx context.Context, userID, jobID string) 
 	// Only a job that never left the queue is refunded: no Suno call was
 	// made. A running job keeps its charge (6-G2).
 	wasQueued := false
+	var alternate *model.AlternateSource
 	err := s.repo.Update(ctx, jobID, func(job *model.Job) error {
 		if !job.IsOwnedBy(userID) {
 			return ErrJobNotFound
@@ -388,6 +387,12 @@ func (s *RenderService) CancelRender(ctx context.Context, userID, jobID string) 
 			return ErrJobAlreadyCompleted
 		}
 		wasQueued = job.Status == model.JobStatusQueued
+		if wasQueued {
+			var p model.RenderJobPayload
+			if json.Unmarshal(job.Payload, &p) == nil {
+				alternate = p.Alternate
+			}
+		}
 		job.Status = model.JobStatusCanceled
 		now := time.Now()
 		job.CompletedAt = &now
@@ -400,6 +405,10 @@ func (s *RenderService) CancelRender(ctx context.Context, userID, jobID string) 
 		// The ledger refund is keyed by jobId within the render family, so
 		// any render operation names the right debit; no payload read needed.
 		s.refundJob(ctx, credit.OpRenderMix, jobID)
+		// A first extra version that never started gives its track back.
+		if alternate != nil {
+			s.releaseAlternate(ctx, alternate.SourceJobID, jobID)
+		}
 	}
 
 	return &model.RenderCancelResponse{

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"strconv"
@@ -230,5 +231,74 @@ func TestLiveLimit_WSTicketAndSign(t *testing.T) {
 				t.Errorf("TTL = %v (err %v), want 0 < ttl <= 60s", ttl, err)
 			}
 		})
+	}
+}
+
+func TestLimit_429CarriesRetryAfterSeconds(t *testing.T) {
+	rdb := liveRedis(t)
+	app := liveApp(rdb, "u1", "render", 5, time.Hour)
+	for i := 1; i <= 5; i++ {
+		resp, err := app.Test(httptest.NewRequest("GET", "/uc", nil), -1)
+		if err != nil || resp.StatusCode != fiber.StatusOK {
+			t.Fatalf("request %d: %v %v", i, err, resp)
+		}
+	}
+	resp, err := app.Test(httptest.NewRequest("GET", "/uc", nil), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != fiber.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429", resp.StatusCode)
+	}
+	var body struct {
+		Error struct {
+			Code    string `json:"code"`
+			Details struct {
+				RetryAfterSeconds int `json:"retryAfterSeconds"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	n := body.Error.Details.RetryAfterSeconds
+	if body.Error.Code != "RATE_LIMITED" || n < 1 || n > 3600 {
+		t.Fatalf("code %q retryAfterSeconds %d", body.Error.Code, n)
+	}
+	if h := resp.Header.Get("Retry-After"); h != strconv.Itoa(n) {
+		t.Fatalf("Retry-After %q != details %d", h, n)
+	}
+}
+
+// A start the handler refuses with 409 gives its slot back; accepted starts
+// and other statuses keep it; the shared bucket still stops the 6th.
+func TestLiveLimitRefundOn_409DoesNotUseASlot(t *testing.T) {
+	rdb := liveRedis(t)
+	rl := NewRateLimiter(rdb, nil)
+	status := fiber.StatusConflict
+	app := fiber.New()
+	app.Get("/uc", func(c *fiber.Ctx) error {
+		c.Locals("userId", "u-refund")
+		return c.Next()
+	}, rl.RenderAlternateLimit(5), func(c *fiber.Ctx) error {
+		return c.SendStatus(status)
+	})
+	for i := 0; i < 20; i++ {
+		if resp := liveRequest(t, app); resp.status != fiber.StatusConflict {
+			t.Fatalf("refused start %d: %d", i+1, resp.status)
+		}
+	}
+	got, _ := rdb.Get(context.Background(), "ratelimit:render:u-refund").Int()
+	if got != 0 {
+		t.Fatalf("counter = %d after 20 refused starts", got)
+	}
+	status = fiber.StatusAccepted
+	for i := 0; i < 5; i++ {
+		if resp := liveRequest(t, app); resp.status != fiber.StatusAccepted {
+			t.Fatalf("accepted start %d: %d", i+1, resp.status)
+		}
+	}
+	if resp := liveRequest(t, app); resp.status != fiber.StatusTooManyRequests {
+		t.Fatalf("6th start: %d", resp.status)
 	}
 }

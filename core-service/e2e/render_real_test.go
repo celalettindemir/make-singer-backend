@@ -109,7 +109,8 @@ func setupRealApp(t *testing.T) (*fiber.App, func()) {
 
 	// Services
 	lyricsService := service.NewLyricsService(lyricsprovider.Fixed(groqClient))
-	renderService := service.NewRenderService(jobs.NewMemoryStore(nil), asynqClient, nil, &cfg.R2)
+	renderService := service.NewRenderService(jobs.NewMemoryStore(nil), asynqClient, nil, &cfg.R2).
+		WithAlternate(true, 312*time.Hour, service.AlternateCosts{Mix: cfg.Credits.Costs.RenderMix, Alternate: cfg.Credits.Costs.RenderAlternate})
 	masterService := service.NewMasterService(jobs.NewMemoryStore(nil), asynqClient, nil, &cfg.R2)
 	exportService := service.NewExportService(nil, nil, &config.R2Config{})
 	uploadService := service.NewUploadService(nil, &config.R2Config{})
@@ -155,6 +156,8 @@ func setupRealApp(t *testing.T) (*fiber.App, func()) {
 	render.Get("/status/:jobId", renderHandler.Status)
 	render.Get("/result/:jobId", renderHandler.Result)
 	render.Post("/cancel/:jobId", renderHandler.Cancel)
+	render.Get("/alternate/:jobId", renderHandler.QuoteAlternate)
+	render.Post("/alternate/:jobId", rateLimiter.RenderLimit(10000), renderHandler.StartAlternate)
 
 	master := api.Group("/master", rateLimiter.MasterLimit(10000))
 	master.Post("/preview", masterHandler.Preview)

@@ -19,6 +19,10 @@ type LyricsContext struct {
 	// HumLines are the words the user sang in a hum (native 10); the lyricist
 	// writes lines that fit them.
 	HumLines []string `json:"humLines,omitempty" validate:"omitempty,max=8,dive,max=200"`
+	// FitLines are the syllable counts of the lines the section must have
+	// (lyrics jobs only; the public generate and rewrite routes do not take
+	// it, hence no JSON name).
+	FitLines []int `json:"-"`
 }
 
 // ErrSectionIndex is returned by CheckIndex.
