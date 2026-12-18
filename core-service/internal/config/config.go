@@ -42,6 +42,7 @@ type Config struct {
 	Import    ImportConfig
 	Anthropic AnthropicConfig
 	Lyrics    LyricsConfig
+	Draft     DraftConfig
 	R2        R2Config
 	Suno      SunoConfig
 	Audio     AudioConfig
@@ -78,7 +79,9 @@ type RedisConfig struct {
 type RateLimitConfig struct {
 	// HumPerMin is the per-minute per-user limit shared by POST /api/hum and
 	// DELETE /api/hum/{humId}.
-	HumPerMin     int
+	HumPerMin int
+	// DraftPerMin is the per-minute per-user limit of POST /api/songs/draft.
+	DraftPerMin   int
 	LyricsPerMin  int
 	RenderPerHour int
 	MasterPerHour int
@@ -277,6 +280,12 @@ type AnthropicConfig struct {
 	Effort              string
 	TemperatureGenerate float64
 	TemperatureRewrite  float64
+}
+
+// DraftConfig configures POST /api/songs/draft.
+type DraftConfig struct {
+	// Timeout is the AI budget; after it the draft answers with the defaults.
+	Timeout time.Duration
 }
 
 // LyricsConfig picks the lyrics provider used when the admin has not chosen one.
@@ -493,6 +502,8 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("ratelimit.purchases_per_min", "RATELIMIT_PURCHASES_PER_MIN")
 	_ = viper.BindEnv("ratelimit.webhooks_per_min", "RATELIMIT_WEBHOOKS_PER_MIN")
 	_ = viper.BindEnv("ratelimit.hum_per_min", "RATELIMIT_HUM_PER_MIN")
+	_ = viper.BindEnv("ratelimit.draft_per_min", "RATELIMIT_DRAFT_PER_MIN")
+	_ = viper.BindEnv("draft.timeout", "DRAFT_TIMEOUT")
 	_ = viper.BindEnv("hum.transcribe_model", "HUM_TRANSCRIBE_MODEL")
 	_ = viper.BindEnv("hum.transcribe_fallback_model", "HUM_TRANSCRIBE_FALLBACK_MODEL")
 	_ = viper.BindEnv("hum.transcribe_timeout", "HUM_TRANSCRIBE_TIMEOUT")
@@ -567,6 +578,8 @@ func Load() (*Config, error) {
 	viper.SetDefault("ratelimit.purchases_per_min", 20)
 	viper.SetDefault("ratelimit.webhooks_per_min", 120)
 	viper.SetDefault("ratelimit.hum_per_min", 10)
+	viper.SetDefault("ratelimit.draft_per_min", 10)
+	viper.SetDefault("draft.timeout", "8s")
 	viper.SetDefault("hum.transcribe_model", "gpt-4o-transcribe")
 	viper.SetDefault("hum.transcribe_fallback_model", "whisper-1")
 	viper.SetDefault("hum.transcribe_timeout", "20s")
@@ -725,6 +738,7 @@ func Load() (*Config, error) {
 			PurchasesPerMin:          viper.GetInt("ratelimit.purchases_per_min"),
 			WebhooksPerMin:           viper.GetInt("ratelimit.webhooks_per_min"),
 			HumPerMin:                viper.GetInt("ratelimit.hum_per_min"),
+			DraftPerMin:              viper.GetInt("ratelimit.draft_per_min"),
 		},
 		Groq: GroqConfig{
 			APIKey:  viper.GetString("groq.api_key"),
@@ -775,6 +789,7 @@ func Load() (*Config, error) {
 			TemperatureGenerate: viper.GetFloat64("anthropic.temperature_generate"),
 			TemperatureRewrite:  viper.GetFloat64("anthropic.temperature_rewrite"),
 		},
+		Draft: DraftConfig{Timeout: viper.GetDuration("draft.timeout")},
 		Lyrics: LyricsConfig{
 			DefaultProvider: viper.GetString("lyrics.default_provider"),
 		},

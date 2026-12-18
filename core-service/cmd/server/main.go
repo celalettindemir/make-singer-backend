@@ -309,6 +309,7 @@ func main() {
 
 	// Initialize services
 	lyricsService := service.NewLyricsService(lyricsSelector)
+	draftService := service.NewDraftService(lyricsSelector, cfg.Draft.Timeout)
 	renderService := service.NewRenderService(jobStore, asynqClient, storage, &cfg.R2).WithCredits(creditService).WithVocalRanges(jobStore)
 	masterService := service.NewMasterService(jobStore, asynqClient, storage, &cfg.R2).WithCredits(creditService)
 	exportService := service.NewExportService(storage, audioClient, &cfg.R2)
@@ -364,6 +365,7 @@ func main() {
 	exportHandler := handler.NewExportHandler(exportService, validate)
 	uploadHandler := handler.NewUploadHandler(uploadService, validate)
 	humHandler := handler.NewHumHandler(humService)
+	draftHandler := handler.NewDraftHandler(draftService, validate)
 	importHandler := handler.NewImportHandler(importService, cfg.Import.MaxBytes, cfg.Import.MinMs, cfg.Import.MaxMs)
 	fileHandler := handler.NewFileHandler(fileService, validate)
 	wsTicketHandler := handler.NewWSTicketHandler(wsTicketService, validate)
@@ -488,6 +490,9 @@ func main() {
 	lyrics.Post("/generate/stream", lyricsHandler.GenerateStream)
 	lyrics.Post("/rewrite/stream", lyricsHandler.RewriteStream)
 	lyrics.Post("/jobs", lyricsHandler.StartJob)
+
+	// Quick-flow song draft (spec 19 section 5.1): free, no credits.
+	api.Post("/songs/draft", rateLimiter.Limit("draft", cfg.RateLimit.DraftPerMin, time.Minute), draftHandler.Create)
 
 	// Jobs of every type (spec 11): catch-up, detail, replay, cancel, retry.
 	jobsRead := rateLimiter.Limit("job-read", jobsReadPerMin, time.Minute)

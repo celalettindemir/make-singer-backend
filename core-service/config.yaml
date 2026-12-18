@@ -25,6 +25,7 @@ ratelimit:
   public_web_visitor_per_min: 30 # per visitor (X-Visitor-Ip) within the web requests, also checked; <=0 disables
   purchases_per_min: 20 # RATELIMIT_PURCHASES_PER_MIN: POST /api/purchases/*, per user
   webhooks_per_min: 120 # RATELIMIT_WEBHOOKS_PER_MIN: store webhooks, per IP
+  draft_per_min: 10 # RATELIMIT_DRAFT_PER_MIN: POST /api/songs/draft, per user
   hum_per_min: 10 # RATELIMIT_HUM_PER_MIN: POST/DELETE /api/hum, per user
   import_per_hour: 10 # RATELIMIT_IMPORT_PER_HOUR: bring-your-own-track uploads and retries, per user
   # Cloudflare edge ranges whose CF-Connecting-IP is trusted for per-IP limits (comma-separated CIDRs).
@@ -107,6 +108,10 @@ import:
   source_retention: "24h" # IMPORT_SOURCE_RETENTION: failed imports keep the source this long
   stale_sweep_interval: "15m" # IMPORT_STALE_SWEEP_INTERVAL: stale import sweep, <= 0 disables
   stale_after: "2h" # IMPORT_STALE_AFTER: no activity this long = failed and refunded
+
+# Song draft (quick flow): AI budget before the defaults are returned
+draft:
+  timeout: "8s" # DRAFT_TIMEOUT
 
 # Hum (melody) uploads: OpenAI speech-to-text and Suno Upload and Cover weights
 hum:
