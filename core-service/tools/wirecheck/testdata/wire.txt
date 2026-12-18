@@ -1,9 +1,9 @@
-FILE	config-yaml	30b35f21e0b117b919a6619da1b757059bc7849291204ad27d8ba1ea4c557e10
+FILE	config-yaml	d8a6b28bd5e57e31eeb18326618adee9b15883341970a93fcb77cefbf3ac03f1
 FILE	credit-migration-001	4aaa839373cd1953c26d8f6595f1870955d5d3e1bae76f0ac2c191959a7ddbde
 FILE	credit-migration-002	c2af6eb4ba597eaa66c7846e071ac542ddd2b24ab80c09f17e604bd98f19c9fd
 FILE	credit-migration-003	7e2a1fde46192c1e4da0c02467f69d73bde5c7b885d8f7479b19ec5f0e8a826f
 FILE	credit-migration-004	7f518c0cd4dd802881bd4161e4e6980d2d91cf0c8d7bd841e63a35eb2e62ac0a
-FILE	env-example	e84be88ee78738ffa280407b8c9cec20022c1fe125660a65991504b8e7e107f7
+FILE	env-example	27c69b933f1e2c12547bc94dad974399c1284fcbe048d0786b8a5e642c28d066
 FILE	filter-list-en	0a2c237321d4aef807b39bda7769950ea7fbea99d626344b13254e21cb41baa3
 FILE	filter-list-fr	80977867fe0ce0a95593d7d031cb62babd8531a9fb692cf6891ee5d4a5e4fc52
 FILE	filter-list-tr	d765c47c9f9b316209ccf71eac899a7ff1d9b02f6eb50fee5797d562bf936017
@@ -195,6 +195,7 @@ STR	" ile giris yap"
 STR	" that fit the section type."
 STR	" that fit the section type."
 STR	" veya "
+STR	""
 STR	""
 STR	""
 STR	""
@@ -1564,6 +1565,7 @@ STR	"DID_FAIL_TO_RENEW"
 STR	"DID_RENEW"
 STR	"DID_RENEW"
 STR	"DRAFT_MAX_TOKENS"
+STR	"DRAFT_PROVIDER"
 STR	"DRAFT_REASONING_EFFORT"
 STR	"DRAFT_TIMEOUT"
 STR	"Dancing till the morning light"
@@ -2802,6 +2804,8 @@ STR	"draft"
 STR	"draft.max_tokens"
 STR	"draft.max_tokens"
 STR	"draft.max_tokens"
+STR	"draft.provider"
+STR	"draft.provider"
 STR	"draft.reasoning_effort"
 STR	"draft.reasoning_effort"
 STR	"draft.reasoning_effort"
