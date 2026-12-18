@@ -55,6 +55,7 @@ credits:
     render_mix: 23 # CREDITS_COST_RENDER_MIX
     render_focus: 43 # CREDITS_COST_RENDER_FOCUS
     render_stems: 63 # CREDITS_COST_RENDER_STEMS
+    render_alternate: 10 # CREDITS_COST_RENDER_ALTERNATE
     lyrics_generate: 2 # CREDITS_COST_LYRICS_GENERATE
     lyrics_rewrite: 1 # CREDITS_COST_LYRICS_REWRITE
     master: 3 # CREDITS_COST_MASTER

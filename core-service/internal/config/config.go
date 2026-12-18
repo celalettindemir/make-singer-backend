@@ -154,13 +154,14 @@ type JobsConfig struct {
 // CreditCosts is the credit price of each billable operation. It mirrors
 // credit.Costs; main converts, so config never imports internal/credit.
 type CreditCosts struct {
-	RenderMix      int
-	RenderFocus    int
-	RenderStems    int
-	LyricsGenerate int
-	LyricsRewrite  int
-	Master         int
-	Import         int
+	RenderMix       int
+	RenderFocus     int
+	RenderStems     int
+	RenderAlternate int
+	LyricsGenerate  int
+	LyricsRewrite   int
+	Master          int
+	Import          int
 }
 
 // CreditConfig is the configuration of the credit system.
@@ -529,6 +530,7 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("credits.costs.render_mix", "CREDITS_COST_RENDER_MIX")
 	_ = viper.BindEnv("credits.costs.render_focus", "CREDITS_COST_RENDER_FOCUS")
 	_ = viper.BindEnv("credits.costs.render_stems", "CREDITS_COST_RENDER_STEMS")
+	_ = viper.BindEnv("credits.costs.render_alternate", "CREDITS_COST_RENDER_ALTERNATE")
 	_ = viper.BindEnv("credits.costs.lyrics_generate", "CREDITS_COST_LYRICS_GENERATE")
 	_ = viper.BindEnv("credits.costs.lyrics_rewrite", "CREDITS_COST_LYRICS_REWRITE")
 	_ = viper.BindEnv("credits.costs.master", "CREDITS_COST_MASTER")
@@ -606,6 +608,7 @@ func Load() (*Config, error) {
 	viper.SetDefault("credits.costs.render_mix", 23)
 	viper.SetDefault("credits.costs.render_focus", 43)
 	viper.SetDefault("credits.costs.render_stems", 63)
+	viper.SetDefault("credits.costs.render_alternate", 10)
 	viper.SetDefault("credits.costs.lyrics_generate", 2)
 	viper.SetDefault("credits.costs.lyrics_rewrite", 1)
 	viper.SetDefault("credits.costs.master", 3)
@@ -847,13 +850,14 @@ func Load() (*Config, error) {
 			PlanPlus: viper.GetInt("credits.plan_plus"),
 			PlanPro:  viper.GetInt("credits.plan_pro"),
 			Costs: CreditCosts{
-				RenderMix:      viper.GetInt("credits.costs.render_mix"),
-				RenderFocus:    viper.GetInt("credits.costs.render_focus"),
-				RenderStems:    viper.GetInt("credits.costs.render_stems"),
-				LyricsGenerate: viper.GetInt("credits.costs.lyrics_generate"),
-				LyricsRewrite:  viper.GetInt("credits.costs.lyrics_rewrite"),
-				Master:         viper.GetInt("credits.costs.master"),
-				Import:         viper.GetInt("credits.costs.import"),
+				RenderMix:       viper.GetInt("credits.costs.render_mix"),
+				RenderFocus:     viper.GetInt("credits.costs.render_focus"),
+				RenderStems:     viper.GetInt("credits.costs.render_stems"),
+				RenderAlternate: viper.GetInt("credits.costs.render_alternate"),
+				LyricsGenerate:  viper.GetInt("credits.costs.lyrics_generate"),
+				LyricsRewrite:   viper.GetInt("credits.costs.lyrics_rewrite"),
+				Master:          viper.GetInt("credits.costs.master"),
+				Import:          viper.GetInt("credits.costs.import"),
 			},
 			RefundGrace:    viper.GetDuration("credits.refund_grace"),
 			RefillInterval: viper.GetDuration("credits.refill_interval"),

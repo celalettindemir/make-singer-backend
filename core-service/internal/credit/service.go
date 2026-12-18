@@ -118,7 +118,16 @@ func (s *Service) Spend(ctx context.Context, userID string, op Operation, ref, p
 		return 0, ErrUnknownOperation
 	}
 	return s.ledger.Debit(ctx, userID, debitKind(op), ref, s.set.Costs.Of(op),
-		Meta{Reason: string(op), ProjectID: projectID}, s.now())
+		Meta{Reason: movementReason(op), ProjectID: projectID}, s.now())
+}
+
+// movementReason is the reason stored with the debit. The history shows the
+// first extra version as a mix render (R-REN-11).
+func movementReason(op Operation) string {
+	if op == OpRenderAlternate {
+		return string(OpRenderMix)
+	}
+	return string(op)
 }
 
 // debitKind is the ledger kind (credit.movements.kind) of the debit of op.
@@ -138,7 +147,7 @@ func refundKind(op Operation) string { return debitKind(op) + "_refund" }
 
 func knownOperation(op Operation) bool {
 	switch op {
-	case OpRenderMix, OpRenderFocus, OpRenderStems, OpLyricsGenerate, OpLyricsRewrite, OpMaster, OpImport:
+	case OpRenderMix, OpRenderFocus, OpRenderStems, OpRenderAlternate, OpLyricsGenerate, OpLyricsRewrite, OpMaster, OpImport:
 		return true
 	}
 	return false
@@ -294,6 +303,8 @@ type RenderCosts struct {
 	Mix   int `json:"mix"`
 	Focus int `json:"focus"`
 	Stems int `json:"stems"`
+	// Alternate is the first extra version of a render.
+	Alternate int `json:"alternate"`
 }
 
 // LyricsCosts are the lyrics prices.
@@ -373,7 +384,7 @@ func (s *Service) Summary(ctx context.Context, userID string) (Summary, error) {
 		Lots:        []LotView{},
 		PlanCredits: PlanCredits{Plus: s.set.PlanCredits[TierPlus], Pro: s.set.PlanCredits[TierPro]},
 		Costs: CostTable{
-			Render: RenderCosts{Mix: c.RenderMix, Focus: c.RenderFocus, Stems: c.RenderStems},
+			Render: RenderCosts{Mix: c.RenderMix, Focus: c.RenderFocus, Stems: c.RenderStems, Alternate: c.RenderAlternate},
 			Lyrics: LyricsCosts{Generate: c.LyricsGenerate, Rewrite: c.LyricsRewrite},
 			Master: c.Master,
 			Import: c.Import,

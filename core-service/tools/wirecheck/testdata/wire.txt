@@ -1,9 +1,9 @@
-FILE	config-yaml	3c5d7128fcdaba16e2cdb1b3543c04ae46df382d0ec41f631b8482cd36be6080
+FILE	config-yaml	6bb07bfe9233176e0a7142ba0acb8ed17ec4f092c3961d09fc0f8d01d5ceb144
 FILE	credit-migration-001	4aaa839373cd1953c26d8f6595f1870955d5d3e1bae76f0ac2c191959a7ddbde
 FILE	credit-migration-002	c2af6eb4ba597eaa66c7846e071ac542ddd2b24ab80c09f17e604bd98f19c9fd
 FILE	credit-migration-003	7e2a1fde46192c1e4da0c02467f69d73bde5c7b885d8f7479b19ec5f0e8a826f
 FILE	credit-migration-004	7f518c0cd4dd802881bd4161e4e6980d2d91cf0c8d7bd841e63a35eb2e62ac0a
-FILE	env-example	8ced99b60903220fc9f48643c7149cf5c873dcb3d9e273a0827c9ab5df71dc89
+FILE	env-example	2955aff10b548a0e63379dd1801868e87c29d043a7d0d2d155e18ca19c862dc9
 FILE	filter-list-en	0a2c237321d4aef807b39bda7769950ea7fbea99d626344b13254e21cb41baa3
 FILE	filter-list-fr	80977867fe0ce0a95593d7d031cb62babd8531a9fb692cf6891ee5d4a5e4fc52
 FILE	filter-list-tr	d765c47c9f9b316209ccf71eac899a7ff1d9b02f6eb50fee5797d562bf936017
@@ -1455,6 +1455,7 @@ STR	"CREDITS_COST_IMPORT"
 STR	"CREDITS_COST_LYRICS_GENERATE"
 STR	"CREDITS_COST_LYRICS_REWRITE"
 STR	"CREDITS_COST_MASTER"
+STR	"CREDITS_COST_RENDER_ALTERNATE"
 STR	"CREDITS_COST_RENDER_FOCUS"
 STR	"CREDITS_COST_RENDER_MIX"
 STR	"CREDITS_COST_RENDER_STEMS"
@@ -2677,6 +2678,9 @@ STR	"credits.costs.lyrics_rewrite"
 STR	"credits.costs.master"
 STR	"credits.costs.master"
 STR	"credits.costs.master"
+STR	"credits.costs.render_alternate"
+STR	"credits.costs.render_alternate"
+STR	"credits.costs.render_alternate"
 STR	"credits.costs.render_focus"
 STR	"credits.costs.render_focus"
 STR	"credits.costs.render_focus"
@@ -3723,6 +3727,7 @@ STR	"render"
 STR	"render"
 STR	"render"
 STR	"render:process"
+STR	"render_alternate"
 STR	"render_focus"
 STR	"render_mix"
 STR	"render_refund"
@@ -4274,6 +4279,7 @@ TAG	json:"album" validate:"omitempty,max=200"
 TAG	json:"alignedWords"
 TAG	json:"aligned_key"
 TAG	json:"aligned_url"
+TAG	json:"alternate"
 TAG	json:"alternate,omitempty"
 TAG	json:"alternate,omitempty"
 TAG	json:"amount"

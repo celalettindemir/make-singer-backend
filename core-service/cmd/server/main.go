@@ -914,13 +914,14 @@ func creditSettings(cfg *config.Config) credit.Settings {
 		PlanCredits: map[credit.Tier]int{credit.TierPlus: c.PlanPlus, credit.TierPro: c.PlanPro},
 		RefundGrace: c.RefundGrace,
 		Costs: credit.Costs{
-			RenderMix:      c.Costs.RenderMix,
-			RenderFocus:    c.Costs.RenderFocus,
-			RenderStems:    c.Costs.RenderStems,
-			LyricsGenerate: c.Costs.LyricsGenerate,
-			LyricsRewrite:  c.Costs.LyricsRewrite,
-			Master:         c.Costs.Master,
-			Import:         c.Costs.Import,
+			RenderMix:       c.Costs.RenderMix,
+			RenderFocus:     c.Costs.RenderFocus,
+			RenderStems:     c.Costs.RenderStems,
+			RenderAlternate: c.Costs.RenderAlternate,
+			LyricsGenerate:  c.Costs.LyricsGenerate,
+			LyricsRewrite:   c.Costs.LyricsRewrite,
+			Master:          c.Costs.Master,
+			Import:          c.Costs.Import,
 		},
 	}
 }
