@@ -55,6 +55,16 @@ type RenderJobPayload struct {
 	GuideAnalysis bool `json:"guideAnalysis,omitempty"`
 	// Hum: the render is a cover of the user's hum (key already resolved).
 	Hum *HumJob `json:"hum,omitempty"`
+	// Alternate: the job separates the second track of an earlier
+	// generation instead of generating (native 19c, first extra version).
+	Alternate *AlternateSource `json:"alternate,omitempty"`
+}
+
+// AlternateSource names the earlier generation an alternate render reuses.
+type AlternateSource struct {
+	SourceJobID string `json:"sourceJobId"`
+	TaskID      string `json:"taskId"`
+	AudioID     string `json:"audioId"`
 }
 
 // MasterJobPayload contains the data for a master job

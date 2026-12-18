@@ -68,6 +68,7 @@ type RenderWorker struct {
 	guideAudio      client.GuideAudio    // nil: vocal renders skip the analysis
 	coverWeights    CoverWeights         // hum cover weights
 	isLastAttempt   func(context.Context) bool
+	now             func() time.Time // test seam; nil is time.Now
 
 	// afterStatusCheck is a test seam called after the attempt-start status
 	// check, to commit a cancel in the gap before the claim.
@@ -333,6 +334,7 @@ func (w *RenderWorker) generateWithSuno(ctx context.Context, payload *model.Rend
 	if err != nil {
 		return nil, charged("music generation failed", err)
 	}
+	generatedAt := w.clock()
 	log.Printf("Render: suno task %s, audio %s", taskID, track.ID)
 
 	// If Suno returns no duration, it is estimated from the structure.
@@ -453,6 +455,12 @@ func (w *RenderWorker) generateWithSuno(ctx context.Context, payload *model.Rend
 
 	result = w.generateResult(payload, mode, duration, records)
 	result.LyricTimeline = timeline
+	// The unused second track is kept for the first extra version: only a
+	// paid mix + vocal generation that is neither a hum cover nor itself an
+	// alternate has one to offer.
+	if vocal && mode == model.StemModeMix && payload.Hum == nil && payload.Alternate == nil && track.SecondID != "" {
+		result.Alternate = &model.AlternateTrackRecord{TaskID: taskID, AudioID: track.SecondID, GeneratedAt: generatedAt}
+	}
 	if analyze {
 		// The alignment reference: Suno's full track in the stems tier,
 		// otherwise the instrumental stem (mix, or the rest in focus),
@@ -685,6 +693,13 @@ func (w *RenderWorker) failFinal(ctx context.Context, jobID string, op credit.Op
 // refundRender refunds the render debit.
 func (w *RenderWorker) refundRender(ctx context.Context, op credit.Operation, jobID string) {
 	w.refund(ctx, op, jobID)
+}
+
+func (w *RenderWorker) clock() time.Time {
+	if w.now != nil {
+		return w.now()
+	}
+	return time.Now()
 }
 
 func (w *RenderWorker) lastAttempt(ctx context.Context) bool {

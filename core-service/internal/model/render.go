@@ -238,6 +238,18 @@ type RenderResultRecord struct {
 	Guide     *GuideRecord       `json:"guide,omitempty"`
 	// LyricTimeline mirrors the response field; nil is JSON null.
 	LyricTimeline []LyricTimelineSection `json:"lyricTimeline"`
+	// Alternate is the unused second Suno track of a paid mix+vocal
+	// generation (native 19c). Server-side only: BuildResult never copies it.
+	Alternate *AlternateTrackRecord `json:"alternate,omitempty"`
+}
+
+// AlternateTrackRecord names the second track of a generation. ClaimedBy is
+// the job id of the alternate render that took it; empty while unused.
+type AlternateTrackRecord struct {
+	TaskID      string    `json:"taskId"`
+	AudioID     string    `json:"audioId"`
+	GeneratedAt time.Time `json:"generatedAt"`
+	ClaimedBy   string    `json:"claimedBy,omitempty"`
 }
 
 // GuideRecord is the stored form of the guide: an object key, not a URL.

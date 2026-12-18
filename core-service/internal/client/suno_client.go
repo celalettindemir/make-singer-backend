@@ -53,6 +53,9 @@ type Track struct {
 	ID       string
 	AudioURL string
 	Duration float64
+	// SecondID is the audioId of the second track Suno returns with every
+	// generation; "" when it returned one track.
+	SecondID string
 }
 
 // Stem is a single instrument channel ready to download. The URL expires, so
@@ -203,6 +206,9 @@ func (c *SunoClient) WaitMusic(ctx context.Context, taskID string, interval, max
 			return false, fmt.Errorf("suno: SUCCESS but no track ID")
 		}
 		result = &Track{ID: p.ID, AudioURL: p.AudioURL, Duration: p.Duration}
+		if len(data.Response.SunoData) > 1 {
+			result.SecondID = data.Response.SunoData[1].ID
+		}
 		return true, nil
 	})
 	return result, err
