@@ -28,6 +28,17 @@ type vocalSuno struct {
 	words         []client.AlignedWord
 	wordsErr      error
 	wordsArgs     [2]string
+
+	// TrackByID (the alternate path)
+	trackByID     *client.Track
+	trackByIDErr  error
+	trackByIDArgs [2]string
+}
+
+func (s *vocalSuno) TrackByID(_ context.Context, taskID, audioID string) (*client.Track, error) {
+	s.calls = append(s.calls, "TrackByID")
+	s.trackByIDArgs = [2]string{taskID, audioID}
+	return s.trackByID, s.trackByIDErr
 }
 
 func (s *vocalSuno) GenerateMusic(ctx context.Context, r *client.GenerateMusicRequest) (string, error) {
