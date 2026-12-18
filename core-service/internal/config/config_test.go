@@ -727,3 +727,14 @@ func TestLoad_RenderAlternateDefaults(t *testing.T) {
 		t.Errorf("render = %+v, want enabled and 312h", cfg.Render)
 	}
 }
+
+func TestConfig_DraftDefaults(t *testing.T) {
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	d := cfg.Draft
+	if d.Timeout != 8*time.Second || d.ReasoningEffort != "minimal" || d.MaxTokens != 1500 {
+		t.Errorf("draft = %+v", d)
+	}
+}

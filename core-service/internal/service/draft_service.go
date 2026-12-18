@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/makeasinger/api/internal/client"
+	"github.com/makeasinger/api/internal/i18n"
 	"github.com/makeasinger/api/internal/model"
 )
 
@@ -26,6 +28,17 @@ func (e *DraftInvalidError) Unwrap() error { return ErrDraftInvalid }
 type DraftService struct {
 	source  ClientSource
 	timeout time.Duration
+	// opts are the draft call's own settings (low effort, small cap); the
+	// lyrics calls never see them.
+	opts    client.ChatOptions
+	hasOpts bool
+}
+
+// WithChatOptions gives the draft call its own model settings. It only takes
+// effect on providers that implement client.OptionChatClient.
+func (s *DraftService) WithChatOptions(o client.ChatOptions) *DraftService {
+	s.opts, s.hasOpts = o, true
+	return s
 }
 
 // NewDraftService creates a draft service; timeout is the AI budget.
@@ -49,16 +62,6 @@ type draftAnswer struct {
 	} `json:"sections"`
 }
 
-func nonBlankLines(text string) []string {
-	var out []string
-	for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
 func validateDraftRequest(req *model.SongDraftRequest) error {
 	d := map[string]string{}
 	idea, lyrics := strings.TrimSpace(req.Idea), strings.TrimSpace(req.Lyrics)
@@ -72,7 +75,7 @@ func validateDraftRequest(req *model.SongDraftRequest) error {
 		d["idea"] = "at most 500 characters"
 	case lyrics != "" && len([]rune(req.Lyrics)) > model.DraftLyricsMaxRunes:
 		d["lyrics"] = "at most 5000 characters"
-	case lyrics != "" && len(nonBlankLines(req.Lyrics)) > model.DraftMaxLyricLines:
+	case lyrics != "" && len(pastedLines(req.Lyrics)) > model.DraftMaxLyricLines:
 		d["lyrics"] = "at most 96 lines"
 	}
 	switch req.Language {
@@ -97,18 +100,24 @@ func (s *DraftService) Draft(ctx context.Context, req *model.SongDraftRequest) (
 	withSections := strings.TrimSpace(req.Lyrics) != ""
 	input := strings.TrimSpace(req.Idea)
 	if withSections {
-		input = strings.TrimSpace(req.Lyrics)
+		input = req.Lyrics
 	}
 
 	out := &model.SongDraft{Source: model.DraftSourceFallback}
 	applyDraftDefaults(out)
-	out.Title = fallbackTitle(input)
+	out.Title = fallbackTitle(input, req.Language)
 
 	var ans *draftAnswer
 	reason := "not_configured"
 	if _, c := s.source.Active(ctx); c != nil && c.IsConfigured() {
 		cctx, cancel := context.WithTimeout(ctx, s.timeout)
-		raw, err := c.ChatCompletion(cctx, draftSystemPrompt(withSections), draftUserPrompt(req), 0.4)
+		var raw string
+		var err error
+		if oc, ok := c.(client.OptionChatClient); ok && s.hasOpts {
+			raw, err = oc.ChatCompletionWith(cctx, draftSystemPrompt(withSections), draftUserPrompt(req), 0.4, s.opts)
+		} else {
+			raw, err = c.ChatCompletion(cctx, draftSystemPrompt(withSections), draftUserPrompt(req), 0.4)
+		}
 		cancel()
 		switch {
 		case err != nil && errors.Is(cctx.Err(), context.DeadlineExceeded):
@@ -126,6 +135,8 @@ func (s *DraftService) Draft(ctx context.Context, req *model.SongDraftRequest) (
 	}
 
 	if ans != nil {
+		// The title stands on its own (review M-8): the AI's is kept when it
+		// is valid (1-40 characters), also when the style falls back.
 		if t := strings.TrimSpace(ans.Title); t != "" && len([]rune(t)) <= model.DraftTitleMaxRunes {
 			out.Title = t
 		}
@@ -176,12 +187,23 @@ func applyDraftStyle(d *model.SongDraft, a *draftAnswer) bool {
 	return true
 }
 
-// checkedSections returns the AI's sections when they hold exactly the
-// input's lines in order and respect the limits, else SplitLyrics.
+// checkedSections returns the AI's grouping when its lines are exactly the
+// pasted lines in order (ends of a line ignored) and it respects the limits,
+// else SplitLyrics. Either way the lines in the answer are the pasted ones,
+// byte for byte. intro and instrumental are not sung, so a section the model
+// labels so becomes a verse.
 func checkedSections(a *draftAnswer, input string) []model.DraftSection {
+	if secs, ok := aiSections(a, input); ok {
+		return secs
+	}
+	return SplitLyrics(input)
+}
+
+// aiSections is the model's grouping when it is usable.
+func aiSections(a *draftAnswer, input string) ([]model.DraftSection, bool) {
 	if a != nil && len(a.Sections) >= 1 && len(a.Sections) <= model.DraftMaxSections {
-		want := nonBlankLines(input)
-		var got []string
+		want := pastedLines(input)
+		next := 0
 		out := make([]model.DraftSection, 0, len(a.Sections))
 		ok := true
 		for _, s := range a.Sections {
@@ -190,30 +212,44 @@ func checkedSections(a *draftAnswer, input string) []model.DraftSection {
 				ok = false
 				break
 			}
+			if typ == model.SectionIntro || typ == model.SectionInstrumental {
+				typ = model.SectionVerse
+			}
 			lines := make([]string, len(s.Lines))
 			for i, l := range s.Lines {
-				lines[i] = strings.TrimSpace(l)
+				if next >= len(want) || strings.TrimSpace(l) != strings.TrimSpace(want[next]) {
+					ok = false
+					break
+				}
+				lines[i] = want[next]
+				next++
 			}
-			got = append(got, lines...)
+			if !ok {
+				break
+			}
 			out = append(out, model.DraftSection{Type: typ, Lines: lines})
 		}
-		if ok && slices.Equal(got, want) {
-			return out
+		if ok && next == len(want) {
+			return out, true
 		}
 	}
-	return SplitLyrics(input)
+	return nil, false
 }
 
 // fallbackTitle is the first non-blank line, cut to 40 characters at a word
-// boundary.
-func fallbackTitle(input string) string {
-	lines := nonBlankLines(input)
+// boundary. It is never empty: when the cut leaves nothing (a line of
+// punctuation) the first 40 characters are used, and without any text the
+// catalog's default title in the request's language (fr uses English: the
+// catalog has tr and en).
+func fallbackTitle(input string, lang model.Language) string {
+	lines := pastedLines(input)
 	if len(lines) == 0 {
-		return ""
+		return defaultDraftTitle(lang)
 	}
-	r := []rune(lines[0])
+	first := strings.TrimSpace(lines[0])
+	r := []rune(first)
 	if len(r) <= model.DraftTitleMaxRunes {
-		return lines[0]
+		return first
 	}
 	cut := r[:model.DraftTitleMaxRunes]
 	if r[model.DraftTitleMaxRunes] != ' ' {
@@ -221,7 +257,20 @@ func fallbackTitle(input string) string {
 			cut = cut[:len(cut)-1-i]
 		}
 	}
-	return strings.TrimRight(strings.TrimSpace(string(cut)), ",.;:-")
+	if t := strings.TrimRight(strings.TrimSpace(string(cut)), ",.;:-"); t != "" {
+		return t
+	}
+	if t := strings.TrimSpace(string(r[:model.DraftTitleMaxRunes])); t != "" {
+		return t
+	}
+	return defaultDraftTitle(lang)
+}
+
+func defaultDraftTitle(lang model.Language) string {
+	if lang == model.LanguageTR {
+		return i18n.Message(i18n.TR, i18n.KeyDraftDefaultTitle)
+	}
+	return i18n.Message(i18n.EN, i18n.KeyDraftDefaultTitle)
 }
 
 func reverseRunes(r []rune) []rune {

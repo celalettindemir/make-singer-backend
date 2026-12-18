@@ -38,7 +38,9 @@ func TestSunoSecondTrack_Spike(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	step := func(name string, start time.Time) { t.Logf("STEP %s took %s", name, time.Since(start).Round(time.Second)) }
+	step := func(name string, start time.Time) {
+		t.Logf("STEP %s took %s", name, time.Since(start).Round(time.Second))
+	}
 
 	taskID := os.Getenv("SUNO_SPIKE_TASK_ID")
 	if taskID == "" {

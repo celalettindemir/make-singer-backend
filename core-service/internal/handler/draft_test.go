@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -106,9 +107,39 @@ func TestDraftHandler_401(t *testing.T) {
 	}
 }
 
-// A draft is free: the handler has no credit spender, and the answer
-// carries no balance or charge fields.
-func TestDraftHandler_NoCreditSpent(t *testing.T) {
+// A draft is free. The handler and the service it holds must not know
+// credits at all: no field of a type from the credit package, none whose
+// method set can spend or refund, whatever it is named. Wiring a spender in
+// later fails this test. The body check below catches a charge field.
+func TestDraftHandler_NoCreditSpender(t *testing.T) {
+	for _, typ := range []reflect.Type{reflect.TypeOf(DraftHandler{}), reflect.TypeOf(service.DraftService{})} {
+		for i := 0; i < typ.NumField(); i++ {
+			f := typ.Field(i)
+			for _, ft := range []reflect.Type{f.Type, reflect.PointerTo(f.Type)} {
+				if strings.Contains(ft.String(), "credit") {
+					t.Errorf("%s.%s has a credit type %s", typ.Name(), f.Name, ft)
+				}
+				for _, m := range []string{"Spend", "SpendCtx", "Refund", "Charge", "Debit"} {
+					if _, ok := ft.MethodByName(m); ok {
+						t.Errorf("%s.%s (%s) can %s", typ.Name(), f.Name, ft, m)
+					}
+				}
+			}
+			// An interface field is checked by its methods too (ClientSource
+			// and the like); a nested struct is walked one level.
+			if f.Type.Kind() == reflect.Interface {
+				for j := 0; j < f.Type.NumMethod(); j++ {
+					switch f.Type.Method(j).Name {
+					case "Spend", "Refund", "Charge", "Debit":
+						t.Errorf("%s.%s is an interface with %s", typ.Name(), f.Name, f.Type.Method(j).Name)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestDraftHandler_NoCreditFieldsInTheAnswer(t *testing.T) {
 	_, _, raw := draftPost(t, draftApp("u1", nil), ideaBody)
 	for _, w := range []string{"balance", "credit", "charge", "cost"} {
 		if strings.Contains(strings.ToLower(raw), w) {

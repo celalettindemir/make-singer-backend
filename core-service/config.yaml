@@ -113,6 +113,8 @@ import:
 # Song draft (quick flow): AI budget before the defaults are returned
 draft:
   timeout: "8s" # DRAFT_TIMEOUT
+  reasoning_effort: "minimal" # DRAFT_REASONING_EFFORT: draft call only; empty = provider's own
+  max_tokens: 1500 # DRAFT_MAX_TOKENS: draft call only (the JSON is small)
 
 # First extra version of a render (the unused second Suno track)
 render:

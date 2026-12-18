@@ -11,11 +11,32 @@ const (
 	splitChunk     = 8
 )
 
+// lineBreaks turns every line break of pasted text (CRLF, a lone CR, U+2028)
+// into LF.
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u2028", "\n")
+
+// pastedLines is the line rule of the draft (spec 19 section 5.1; contract
+// `createSongDraft`): the text is split at CRLF, CR, LF and U+2028; a line
+// with only whitespace is blank and is dropped (it separates blocks in
+// SplitLyrics); every other line is returned byte for byte, tabs and
+// trailing spaces included. A comparison with the model's echo ignores
+// whitespace at the ends of a line (sameLine), because the answer that is
+// sent back is always the pasted line itself, never the model's copy.
+func pastedLines(text string) []string {
+	var out []string
+	for _, l := range strings.Split(lineBreaks.Replace(text), "\n") {
+		if strings.TrimSpace(l) != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 // SplitLyrics is the fallback section split of pasted lyrics: blocks on
-// blank lines, a block repeated verbatim (trimmed, Turkish case-folded) is a
-// chorus, every other block a verse. A block over 16 lines is cut into
-// 8-line chunks; while more than 12 sections remain, the shortest adjacent
-// pair is merged. Lines are trimmed, never changed otherwise or reordered.
+// blank lines, a block repeated verbatim (edges trimmed, Turkish
+// case-folded) is a chorus, every other block a verse. A block over 16
+// lines is cut into 8-line chunks; while more than 12 sections remain, the
+// shortest adjacent pair is merged. Lines are never changed or reordered.
 func SplitLyrics(text string) []model.DraftSection {
 	var blocks [][]string
 	var cur []string
@@ -25,9 +46,8 @@ func SplitLyrics(text string) []model.DraftSection {
 			cur = nil
 		}
 	}
-	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" {
+	for _, line := range strings.Split(lineBreaks.Replace(text), "\n") {
+		if strings.TrimSpace(line) == "" {
 			flush()
 			continue
 		}
@@ -38,7 +58,11 @@ func SplitLyrics(text string) []model.DraftSection {
 	keys := make([]string, len(blocks))
 	seen := map[string]int{}
 	for i, b := range blocks {
-		keys[i] = foldTR(strings.Join(b, "\n"))
+		trimmed := make([]string, len(b))
+		for j, l := range b {
+			trimmed[j] = strings.TrimSpace(l)
+		}
+		keys[i] = foldTR(strings.Join(trimmed, "\n"))
 		seen[keys[i]]++
 	}
 

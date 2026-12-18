@@ -55,13 +55,13 @@ func TestSplitLyrics_LongBlockCutInto8LineChunks(t *testing.T) {
 	}
 }
 
-func TestSplitLyrics_FoldsTurkishCaseAndTrims(t *testing.T) {
+func TestSplitLyrics_FoldsTurkishCaseAndKeepsLinesRaw(t *testing.T) {
 	got := SplitLyrics("  A\nb\n\nKIŞ\n\nçay\n\nkış  \n")
 	// "KIŞ" and "kış  " are the same block, "A\nb" differs.
 	if len(got) != 4 || got[1].Type != "chorus" || got[3].Type != "chorus" || got[0].Type != "verse" {
 		t.Fatalf("got %v", got)
 	}
-	if got[0].Lines[0] != "A" {
-		t.Errorf("not trimmed: %q", got[0].Lines[0])
+	if got[0].Lines[0] != "  A" || got[3].Lines[0] != "kış  " {
+		t.Errorf("lines were changed: %q %q", got[0].Lines[0], got[3].Lines[0])
 	}
 }

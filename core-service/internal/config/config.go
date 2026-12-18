@@ -297,6 +297,12 @@ type RenderConfig struct {
 type DraftConfig struct {
 	// Timeout is the AI budget; after it the draft answers with the defaults.
 	Timeout time.Duration
+	// ReasoningEffort is the lowest effort the provider takes; it applies to
+	// the draft call only, never to the lyrics calls. Empty = the provider's
+	// own setting.
+	ReasoningEffort string
+	// MaxTokens caps the draft answer (the JSON is small); 0 = the provider's.
+	MaxTokens int
 }
 
 // LyricsConfig picks the lyrics provider used when the admin has not chosen one.
@@ -515,6 +521,8 @@ func Load() (*Config, error) {
 	_ = viper.BindEnv("ratelimit.hum_per_min", "RATELIMIT_HUM_PER_MIN")
 	_ = viper.BindEnv("ratelimit.draft_per_min", "RATELIMIT_DRAFT_PER_MIN")
 	_ = viper.BindEnv("draft.timeout", "DRAFT_TIMEOUT")
+	_ = viper.BindEnv("draft.reasoning_effort", "DRAFT_REASONING_EFFORT")
+	_ = viper.BindEnv("draft.max_tokens", "DRAFT_MAX_TOKENS")
 	_ = viper.BindEnv("render.alternate_enabled", "RENDER_ALTERNATE_ENABLED")
 	_ = viper.BindEnv("render.alternate_window", "RENDER_ALTERNATE_WINDOW")
 	_ = viper.BindEnv("hum.transcribe_model", "HUM_TRANSCRIBE_MODEL")
@@ -594,6 +602,8 @@ func Load() (*Config, error) {
 	viper.SetDefault("ratelimit.hum_per_min", 10)
 	viper.SetDefault("ratelimit.draft_per_min", 10)
 	viper.SetDefault("draft.timeout", "8s")
+	viper.SetDefault("draft.reasoning_effort", "minimal")
+	viper.SetDefault("draft.max_tokens", 1500)
 	viper.SetDefault("render.alternate_enabled", true)
 	viper.SetDefault("render.alternate_window", "312h")
 	viper.SetDefault("hum.transcribe_model", "gpt-4o-transcribe")
@@ -806,7 +816,11 @@ func Load() (*Config, error) {
 			TemperatureGenerate: viper.GetFloat64("anthropic.temperature_generate"),
 			TemperatureRewrite:  viper.GetFloat64("anthropic.temperature_rewrite"),
 		},
-		Draft: DraftConfig{Timeout: viper.GetDuration("draft.timeout")},
+		Draft: DraftConfig{
+			Timeout:         viper.GetDuration("draft.timeout"),
+			ReasoningEffort: viper.GetString("draft.reasoning_effort"),
+			MaxTokens:       viper.GetInt("draft.max_tokens"),
+		},
 		Render: RenderConfig{
 			AlternateEnabled: viper.GetBool("render.alternate_enabled"),
 			AlternateWindow:  viper.GetDuration("render.alternate_window"),

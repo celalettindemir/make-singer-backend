@@ -127,3 +127,22 @@ func TestOpenAI_IsConfiguredNeedsKey(t *testing.T) {
 	var _ ChatClient = c
 	var _ ChatClient = (*GroqClient)(nil)
 }
+
+func TestOpenAI_ChatCompletionWithOverridesOnlyThatCall(t *testing.T) {
+	var body map[string]any
+	srv := fakeOpenAI(t, 200, openAIReply, &body, nil)
+	c := NewOpenAIClient(openAIConfig(srv.URL))
+
+	if _, err := c.ChatCompletionWith(context.Background(), "s", "u", 0.4, ChatOptions{ReasoningEffort: "minimal", MaxTokens: 1500}); err != nil {
+		t.Fatal(err)
+	}
+	if body["reasoning_effort"] != "minimal" || body["max_completion_tokens"] != float64(1500) {
+		t.Fatalf("override not sent: %v", body)
+	}
+	if _, err := c.ChatCompletion(context.Background(), "s", "u", 0.8); err != nil {
+		t.Fatal(err)
+	}
+	if body["reasoning_effort"] != "low" || body["max_completion_tokens"] != float64(4000) {
+		t.Fatalf("the lyrics call changed: %v", body)
+	}
+}

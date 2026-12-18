@@ -307,7 +307,8 @@
       "render": {
         "mix": 12,
         "focus": 32,
-        "stems": 62
+        "stems": 62,
+        "alternate": 0
       },
       "lyrics": {
         "generate": 2,

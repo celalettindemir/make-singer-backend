@@ -309,7 +309,8 @@ func main() {
 
 	// Initialize services
 	lyricsService := service.NewLyricsService(lyricsSelector)
-	draftService := service.NewDraftService(lyricsSelector, cfg.Draft.Timeout)
+	draftService := service.NewDraftService(lyricsSelector, cfg.Draft.Timeout).
+		WithChatOptions(client.ChatOptions{ReasoningEffort: cfg.Draft.ReasoningEffort, MaxTokens: cfg.Draft.MaxTokens})
 	renderService := service.NewRenderService(jobStore, asynqClient, storage, &cfg.R2).WithCredits(creditService).WithVocalRanges(jobStore).
 		WithAlternate(cfg.Render.AlternateEnabled, cfg.Render.AlternateWindow,
 			service.AlternateCosts{Mix: cfg.Credits.Costs.RenderMix, Alternate: cfg.Credits.Costs.RenderAlternate})
@@ -521,9 +522,9 @@ func main() {
 	render.Get("/status/:jobId", renderHandler.Status)
 	render.Get("/result/:jobId", renderHandler.Result)
 	render.Post("/cancel/:jobId", renderHandler.Cancel)
-	// First extra version (native 19c): the start shares the render bucket.
+	// First extra version (native 19c): the start shares the render bucket; a refused 409 start gives its slot back.
 	render.Get("/alternate/:jobId", jobsRead, renderHandler.QuoteAlternate)
-	render.Post("/alternate/:jobId", rateLimiter.RenderLimit(cfg.RateLimit.RenderPerHour), renderHandler.StartAlternate)
+	render.Post("/alternate/:jobId", rateLimiter.RenderAlternateLimit(cfg.RateLimit.RenderPerHour), renderHandler.StartAlternate)
 
 	// Master routes
 	master := api.Group("/master", rateLimiter.MasterLimit(cfg.RateLimit.MasterPerHour))

@@ -269,3 +269,36 @@ func TestLimit_429CarriesRetryAfterSeconds(t *testing.T) {
 		t.Fatalf("Retry-After %q != details %d", h, n)
 	}
 }
+
+// A start the handler refuses with 409 gives its slot back; accepted starts
+// and other statuses keep it; the shared bucket still stops the 6th.
+func TestLiveLimitRefundOn_409DoesNotUseASlot(t *testing.T) {
+	rdb := liveRedis(t)
+	rl := NewRateLimiter(rdb, nil)
+	status := fiber.StatusConflict
+	app := fiber.New()
+	app.Get("/uc", func(c *fiber.Ctx) error {
+		c.Locals("userId", "u-refund")
+		return c.Next()
+	}, rl.RenderAlternateLimit(5), func(c *fiber.Ctx) error {
+		return c.SendStatus(status)
+	})
+	for i := 0; i < 20; i++ {
+		if resp := liveRequest(t, app); resp.status != fiber.StatusConflict {
+			t.Fatalf("refused start %d: %d", i+1, resp.status)
+		}
+	}
+	got, _ := rdb.Get(context.Background(), "ratelimit:render:u-refund").Int()
+	if got != 0 {
+		t.Fatalf("counter = %d after 20 refused starts", got)
+	}
+	status = fiber.StatusAccepted
+	for i := 0; i < 5; i++ {
+		if resp := liveRequest(t, app); resp.status != fiber.StatusAccepted {
+			t.Fatalf("accepted start %d: %d", i+1, resp.status)
+		}
+	}
+	if resp := liveRequest(t, app); resp.status != fiber.StatusTooManyRequests {
+		t.Fatalf("6th start: %d", resp.status)
+	}
+}

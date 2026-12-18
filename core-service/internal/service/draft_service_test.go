@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -196,5 +198,176 @@ func TestDraft_TitleCutAtWordBoundary(t *testing.T) {
 	got, _ := draftSvc(&fakeChat{err: errors.New("x"), configured: true}, time.Second).Draft(context.Background(), req)
 	if got.Title != "bu cok uzun bir fikir cumlesi ve kirk" || len([]rune(got.Title)) > 40 {
 		t.Fatalf("title = %q", got.Title)
+	}
+}
+
+// optFake is a provider that takes per-call options and records them.
+type optFake struct {
+	fakeChat
+	plain atomic.Int32
+	opts  client.ChatOptions
+	user  string
+}
+
+func (f *optFake) ChatCompletion(ctx context.Context, s, u string, t float64) (string, error) {
+	f.plain.Add(1)
+	return f.fakeChat.ChatCompletion(ctx, s, u, t)
+}
+
+func (f *optFake) ChatCompletionWith(ctx context.Context, s, u string, t float64, o client.ChatOptions) (string, error) {
+	f.opts, f.user = o, u
+	return f.fakeChat.ChatCompletion(ctx, s, u, t)
+}
+
+var _ client.OptionChatClient = (*optFake)(nil)
+
+const goodStyle = `"genre":"rock","structure":"standard","instruments":["drums"],"density":"full","groove":"swing"`
+
+func TestDraft_UsesItsOwnFastSettings(t *testing.T) {
+	f := &optFake{fakeChat: *newFake(`{"title":"T",` + goodStyle + `}`)}
+	svc := draftSvc(f, time.Second).WithChatOptions(client.ChatOptions{ReasoningEffort: "minimal", MaxTokens: 1500})
+	if _, err := svc.Draft(context.Background(), ideaReq()); err != nil {
+		t.Fatal(err)
+	}
+	if f.opts.ReasoningEffort != "minimal" || f.opts.MaxTokens != 1500 || f.plain.Load() != 0 {
+		t.Fatalf("opts = %+v, plain calls = %d", f.opts, f.plain.Load())
+	}
+}
+
+func TestDraft_IdeaWithBlankLyricsSendsTheIdea(t *testing.T) {
+	f := &optFake{fakeChat: *newFake(`{"title":"T",` + goodStyle + `}`)}
+	req := &model.SongDraftRequest{Idea: "deniz kenarı", Lyrics: "   ", Language: "tr", Mood: "sad"}
+	got, err := draftSvc(f, time.Second).WithChatOptions(client.ChatOptions{}).Draft(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.user, "Idea:\ndeniz kenarı") || strings.Contains(f.user, "Lyrics:") || got.Sections != nil {
+		t.Fatalf("prompt = %q sections = %v", f.user, got.Sections)
+	}
+}
+
+func TestDraft_FallbackTitleNeverEmpty(t *testing.T) {
+	fail := &fakeChat{err: errors.New("x"), configured: true}
+	cases := []struct {
+		name, text, lang, want string
+	}{
+		{"punctuation only over 40", strings.Repeat("-", 45), "tr", strings.Repeat("-", 40)},
+		{"blank-ish tr", " ", "tr", "Yeni şarkı"},
+		{"blank-ish en", " ", "en", "New song"},
+		{"blank-ish fr uses en", " ", "fr", "New song"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := fallbackTitle(c.text, model.Language(c.lang)); got != c.want {
+				t.Fatalf("title = %q, want %q", got, c.want)
+			}
+		})
+	}
+	got, _ := draftSvc(fail, time.Second).Draft(context.Background(),
+		&model.SongDraftRequest{Lyrics: strings.Repeat(".", 45), Language: "tr", Mood: "sad"})
+	if got.Title == "" {
+		t.Fatal("empty title")
+	}
+}
+
+// The title is valid on its own (review M-8): a valid AI title survives an
+// off-list style, an over-long or blank one is replaced by the text's.
+func TestDraft_FallbackKeepsOnlyAValidAITitle(t *testing.T) {
+	bad := `"genre":"nope","structure":"standard","instruments":["drums"],"density":"full","groove":"swing"`
+	for title, want := range map[string]string{
+		"AI Title":              "AI Title",
+		strings.Repeat("x", 41): "yaz yagmuru",
+		"   ":                   "yaz yagmuru",
+	} {
+		got, _ := draftSvc(newFake(`{"title":`+strconv.Quote(title)+`,`+bad+`}`), time.Second).Draft(context.Background(), ideaReq())
+		if got.Source != "fallback" || got.Title != want {
+			t.Fatalf("title %q: source %s title %q", title, got.Source, got.Title)
+		}
+	}
+}
+
+func TestDraft_SungSectionsNeverGetIntroOrInstrumental(t *testing.T) {
+	f := newFake(`{"title":"T",` + goodStyle + `,"sections":[{"type":"intro","lines":["a"]},{"type":"instrumental","lines":["b"]},{"type":"bridge","lines":["c"]}]}`)
+	req := &model.SongDraftRequest{Lyrics: "a\nb\nc", Language: "tr", Mood: "sad"}
+	got, _ := draftSvc(f, time.Second).Draft(context.Background(), req)
+	want := []model.DraftSection{{Type: "verse", Lines: []string{"a"}}, {Type: "verse", Lines: []string{"b"}}, {Type: "bridge", Lines: []string{"c"}}}
+	if !reflect.DeepEqual(got.Sections, want) {
+		t.Fatalf("sections = %+v", got.Sections)
+	}
+	if strings.Contains(draftSystemPrompt(true), "intro") || strings.Contains(draftSystemPrompt(true), "instrumental") {
+		t.Fatal("the prompt offers intro or instrumental")
+	}
+}
+
+// Pasted lines come back byte for byte; only blank lines are dropped.
+func TestDraft_PastedLinesComeBackExact(t *testing.T) {
+	long := strings.Repeat("ş", 500)
+	cases := []struct {
+		name, in string
+		want     [][]string // sections
+	}{
+		{"crlf", "a\r\nb\r\n\r\nc", [][]string{{"a", "b"}, {"c"}}},
+		{"lone cr", "a\rb\r\rc", [][]string{{"a", "b"}, {"c"}}},
+		{"u2028", "a b  c", [][]string{{"a", "b"}, {"c"}}},
+		{"tabs and trailing spaces kept", "\tla la  \n\t\tb \t", [][]string{{"\tla la  ", "\t\tb \t"}}},
+		{"emoji", "ay 🌙 gece\n💛", [][]string{{"ay 🌙 gece", "💛"}}},
+		{"500 chars", long + "\nx", [][]string{{long, "x"}}},
+		{"whitespace-only lines are separators", "a\n \t \nb", [][]string{{"a"}, {"b"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req := &model.SongDraftRequest{Lyrics: c.in, Language: "tr", Mood: "sad"}
+			// Fallback split.
+			got, err := draftSvc(&fakeChat{err: errors.New("x"), configured: true}, time.Second).Draft(context.Background(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(sectionLines(got.Sections), c.want) {
+				t.Fatalf("fallback sections = %q", sectionLines(got.Sections))
+			}
+			// An AI answer that echoes the lines with edges trimmed is accepted,
+			// but the answer still carries the pasted bytes.
+			var secs []string
+			for _, s := range c.want {
+				var ls []string
+				for _, l := range s {
+					ls = append(ls, strconv.Quote(strings.TrimSpace(l)))
+				}
+				secs = append(secs, `{"type":"verse","lines":[`+strings.Join(ls, ",")+`]}`)
+			}
+			f := newFake(`{"title":"T",` + goodStyle + `,"sections":[` + strings.Join(secs, ",") + `]}`)
+			got, _ = draftSvc(f, time.Second).Draft(context.Background(), req)
+			if !reflect.DeepEqual(sectionLines(got.Sections), c.want) {
+				t.Fatalf("ai sections = %q", sectionLines(got.Sections))
+			}
+		})
+	}
+}
+
+func sectionLines(ss []model.DraftSection) [][]string {
+	var out [][]string
+	for _, s := range ss {
+		out = append(out, s.Lines)
+	}
+	return out
+}
+
+func TestDraft_LineCountLimit(t *testing.T) {
+	for n, ok := range map[int]bool{96: true, 97: false} {
+		req := &model.SongDraftRequest{Lyrics: strings.ReplaceAll(repeatLines(n), "\n", "\r\n"), Language: "tr", Mood: "sad"}
+		_, err := draftSvc(&fakeChat{err: errors.New("x"), configured: true}, time.Second).Draft(context.Background(), req)
+		if ok != (err == nil) {
+			t.Fatalf("%d lines: err = %v", n, err)
+		}
+	}
+}
+
+func TestDraft_OnlyBlankLinesIsInvalid(t *testing.T) {
+	for _, in := range []string{"\n\n\n", "\r\n \r\n", "   \t", "\r\r"} {
+		req := &model.SongDraftRequest{Lyrics: in, Language: "tr", Mood: "sad"}
+		_, err := draftSvc(&fakeChat{configured: true}, time.Second).Draft(context.Background(), req)
+		if !errors.Is(err, ErrDraftInvalid) {
+			t.Fatalf("%q: err = %v", in, err)
+		}
 	}
 }

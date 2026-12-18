@@ -45,12 +45,15 @@ type ChatMessage struct {
 
 // ChatCompletionRequest represents the request body for chat completion
 type ChatCompletionRequest struct {
-	Model          string          `json:"model"`
-	Messages       []ChatMessage   `json:"messages"`
-	Temperature    float64         `json:"temperature"`
-	MaxTokens      int             `json:"max_tokens,omitempty"`
-	ResponseFormat *ResponseFormat `json:"response_format,omitempty"`
-	Stream         bool            `json:"stream,omitempty"`
+	Model       string        `json:"model"`
+	Messages    []ChatMessage `json:"messages"`
+	Temperature float64       `json:"temperature"`
+	MaxTokens   int           `json:"max_tokens,omitempty"`
+	// ReasoningEffort is only sent for a per-call override (gpt-oss models
+	// take low, medium and high).
+	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
+	ResponseFormat  *ResponseFormat `json:"response_format,omitempty"`
+	Stream          bool            `json:"stream,omitempty"`
 }
 
 // ResponseFormat turns on Groq's JSON mode. json_object guarantees valid JSON
@@ -123,6 +126,21 @@ func isJSONValidateFailed(status int, body []byte) bool {
 // The raw Groq body, including failed_generation, is only ever part of the
 // returned error, which handlers map to a generic i18n message.
 func (c *GroqClient) ChatCompletion(ctx context.Context, system, user string, temperature float64) (string, error) {
+	return c.ChatCompletionWith(ctx, system, user, temperature, ChatOptions{})
+}
+
+// ChatCompletionWith is ChatCompletion with per-call overrides. Groq's gpt-oss
+// models take reasoning_effort low, medium or high; "minimal" and "none" map
+// to low. The lyrics calls send no effort at all.
+func (c *GroqClient) ChatCompletionWith(ctx context.Context, system, user string, temperature float64, opts ChatOptions) (string, error) {
+	maxTokens := c.maxTokens
+	if opts.MaxTokens > 0 {
+		maxTokens = opts.MaxTokens
+	}
+	effort := opts.ReasoningEffort
+	if effort == "minimal" || effort == "none" {
+		effort = "low"
+	}
 	var lastErr error
 	for attempt := 0; attempt <= groqJSONRetries; attempt++ {
 		if attempt > 0 {
@@ -132,7 +150,7 @@ func (c *GroqClient) ChatCompletion(ctx context.Context, system, user string, te
 			case <-time.After(c.retryDelay):
 			}
 		}
-		out, retry, err := c.chatCompletionOnce(ctx, system, user, temperature)
+		out, retry, err := c.chatCompletionOnce(ctx, system, user, temperature, maxTokens, effort)
 		if err == nil {
 			return out, nil
 		}
@@ -144,18 +162,19 @@ func (c *GroqClient) ChatCompletion(ctx context.Context, system, user string, te
 	return "", lastErr
 }
 
-func (c *GroqClient) chatCompletionOnce(ctx context.Context, system, user string, temperature float64) (content string, retry bool, err error) {
+func (c *GroqClient) chatCompletionOnce(ctx context.Context, system, user string, temperature float64, maxTokens int, effort string) (content string, retry bool, err error) {
 	messages := []ChatMessage{
 		{Role: "system", Content: system},
 		{Role: "user", Content: user},
 	}
 
 	reqBody := ChatCompletionRequest{
-		Model:          c.model,
-		Messages:       messages,
-		Temperature:    temperature,
-		MaxTokens:      c.maxTokens,
-		ResponseFormat: &ResponseFormat{Type: "json_object"},
+		Model:           c.model,
+		Messages:        messages,
+		Temperature:     temperature,
+		MaxTokens:       maxTokens,
+		ReasoningEffort: effort,
+		ResponseFormat:  &ResponseFormat{Type: "json_object"},
 	}
 
 	bodyBytes, err := json.Marshal(reqBody)

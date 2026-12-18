@@ -47,6 +47,31 @@ func (rl *RateLimiter) LimitWithCode(keyPrefix string, maxRequests int, window t
 	})
 }
 
+// LimitRefundOn is Limit that gives the slot back when the handler answers
+// with refundStatus: a request the service refused (e.g. 409) did no work and
+// must not use up the user's window. The slot is returned with DECR on the
+// same key; a request already over the limit is answered 429 as usual.
+func (rl *RateLimiter) LimitRefundOn(keyPrefix string, maxRequests int, window time.Duration, refundStatus int) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		userID := GetUserID(c)
+		if userID == "" {
+			return response.Unauthorized(c, i18n.KeyUnauthenticated)
+		}
+		key := fmt.Sprintf("ratelimit:%s:%s", keyPrefix, userID)
+		if done, err := rl.count(c, key, maxRequests, window, response.RateLimitedAfter); done {
+			return err
+		}
+		err := c.Next()
+		if c.Response().StatusCode() == refundStatus {
+			// Best effort: a failed DECR only keeps the slot used.
+			if n, derr := rl.redis.Decr(context.Background(), key).Result(); derr == nil && n < 0 {
+				rl.redis.Del(context.Background(), key) // the window had ended
+			}
+		}
+		return err
+	}
+}
+
 func (rl *RateLimiter) perUser(keyPrefix string, maxRequests int, window time.Duration, overflow overflowFunc) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		userID := GetUserID(c)
@@ -232,6 +257,12 @@ func (rl *RateLimiter) LyricsLimit(maxPerMin int) fiber.Handler {
 // RenderLimit returns a rate limiter for render endpoints (5 req/hour)
 func (rl *RateLimiter) RenderLimit(maxPerHour int) fiber.Handler {
 	return rl.Limit("render", maxPerHour, time.Hour)
+}
+
+// RenderAlternateLimit is RenderLimit for the extra-version start: the same
+// "render" bucket, but a refused start (409) does not use a slot.
+func (rl *RateLimiter) RenderAlternateLimit(maxPerHour int) fiber.Handler {
+	return rl.LimitRefundOn("render", maxPerHour, time.Hour, fiber.StatusConflict)
 }
 
 // MasterLimit returns a rate limiter for master endpoints (10 req/hour)

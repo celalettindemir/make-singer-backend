@@ -113,6 +113,7 @@ var (
 	KeyBioLength                 = Key{"bio_length"}
 	KeyTextFieldsNUL             = Key{"text_fields_nul"}
 	KeyTitleLength               = Key{"title_length"}
+	KeyDraftDefaultTitle         = Key{"draft_default_title"}
 	KeyDescriptionLength         = Key{"description_length"}
 	KeyDescriptionNUL            = Key{"description_nul"}
 	KeyDescriptionInvalidChars   = Key{"description_invalid_chars"}
@@ -251,6 +252,7 @@ var catalog = map[Key]texts{
 	KeyBioLength:                 {"Biyografi en çok 160 karakter olabilir.", "Bio can be at most 160 characters."},
 	KeyTextFieldsNUL:             {"Metin alanları NUL karakteri içeremez.", "Text fields cannot contain NUL characters."},
 	KeyTitleLength:               {"Başlık 1-80 karakter olmalı.", "Title must be 1-80 characters."},
+	KeyDraftDefaultTitle:         {"Yeni şarkı", "New song"},
 	KeyDescriptionLength:         {"Açıklama en çok 300 karakter olabilir.", "Description can be at most 300 characters."},
 	KeyDescriptionNUL:            {"Açıklama NUL karakteri içeremez.", "Description cannot contain NUL characters."},
 	KeyDescriptionInvalidChars:   {"Açıklama geçersiz karakter içeriyor.", "Description contains invalid characters."},
