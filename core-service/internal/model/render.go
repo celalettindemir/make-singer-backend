@@ -273,3 +273,27 @@ type RenderCancelResponse struct {
 	JobID   string    `json:"jobId"`
 	Status  JobStatus `json:"status"`
 }
+
+// RenderAlternateQuote is the answer of the first-extra-version quote
+// (native 19c, R-REN-11). Suno ids are never part of it.
+type RenderAlternateQuote struct {
+	Available      bool       `json:"available"`
+	Cost           int        `json:"cost"`
+	AvailableUntil *time.Time `json:"availableUntil"`
+	Reason         *string    `json:"reason"`
+}
+
+// RenderAlternateRequest starts the first extra version.
+type RenderAlternateRequest struct {
+	LyricsHash  string `json:"lyricsHash" validate:"required,len=64,hexadecimal"`
+	ProjectName string `json:"projectName,omitempty" validate:"max=120"`
+}
+
+// Reasons an alternate is not offered (RenderAlternateQuote.Reason).
+const (
+	AlternateReasonNone          = "none"
+	AlternateReasonUsed          = "used"
+	AlternateReasonExpired       = "expired"
+	AlternateReasonLyricsChanged = "lyrics_changed"
+	AlternateReasonDisabled      = "disabled"
+)
