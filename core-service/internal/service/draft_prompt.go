@@ -16,13 +16,15 @@ func joinValues[T ~string](vs []T) string {
 }
 
 // draftSystemPrompt tells the model the only values it may answer with.
-func draftSystemPrompt(withSections bool) string {
+func draftSystemPrompt(withSections bool, structure model.Structure) string {
 	var b strings.Builder
 	b.WriteString("You are a music producer who sets up a song from a short brief. ")
 	b.WriteString("Answer with one JSON object and nothing else. Keys:\n")
 	b.WriteString("- \"title\": a short song title, at most 40 characters, in the requested language\n")
 	fmt.Fprintf(&b, "- \"genre\": one of %s\n", joinValues(model.ValidGenres))
-	fmt.Fprintf(&b, "- \"structure\": one of %s (one_verse is the shortest, extended the longest)\n", joinValues(model.ValidStructures))
+	if structure == "" {
+		fmt.Fprintf(&b, "- \"structure\": one of %s (one_verse is the shortest, extended the longest)\n", joinValues(model.ValidStructures))
+	}
 	fmt.Fprintf(&b, "- \"instruments\": 1 to 6 different values from %s\n", joinValues(model.DraftInstruments))
 	b.WriteString("- \"density\": one of minimal, medium, full\n")
 	b.WriteString("- \"groove\": one of straight, swing, half_time\n")

@@ -294,7 +294,7 @@ func TestDraft_SungSectionsNeverGetIntroOrInstrumental(t *testing.T) {
 	if !reflect.DeepEqual(got.Sections, want) {
 		t.Fatalf("sections = %+v", got.Sections)
 	}
-	if strings.Contains(draftSystemPrompt(true), "intro") || strings.Contains(draftSystemPrompt(true), "instrumental") {
+	if strings.Contains(draftSystemPrompt(true, ""), "intro") || strings.Contains(draftSystemPrompt(true, ""), "instrumental") {
 		t.Fatal("the prompt offers intro or instrumental")
 	}
 }
@@ -389,5 +389,68 @@ func TestPinnedSource_FallsBackWithoutAKey(t *testing.T) {
 	}
 	if _, c := (PinnedSource{Fallback: lyricsprovider.Fixed(other)}).Active(context.Background()); c != client.ChatClient(other) {
 		t.Fatalf("nil client: got %v, want the fallback client", c)
+	}
+}
+
+func TestDraft_GivenStructureKeptOnAIPath(t *testing.T) {
+	// The model's own structure (or none at all) never overrides the user's.
+	for _, answer := range []string{
+		`{"title":"T","genre":"rock","structure":"extended","instruments":["drums"],"density":"full","groove":"swing"}`,
+		`{"title":"T","genre":"rock","instruments":["drums"],"density":"full","groove":"swing"}`,
+	} {
+		req := ideaReq()
+		req.Structure = model.StructureOneVerse
+		got, err := draftSvc(newFake(answer), time.Second).Draft(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Source != "ai" || got.Structure != "one_verse" || got.Genre != "rock" {
+			t.Fatalf("got %+v", got)
+		}
+	}
+}
+
+func TestDraft_GivenStructureKeptOnFallbackPaths(t *testing.T) {
+	for name, f := range map[string]*fakeChat{
+		"provider error": {err: errors.New("boom"), configured: true},
+		"not configured": {configured: false},
+		"out of list":    newFake(`{"title":"T","genre":"kpop","instruments":["drums"],"density":"full","groove":"swing"}`),
+	} {
+		req := ideaReq()
+		req.Structure = model.StructureExtended
+		got, err := draftSvc(f, time.Second).Draft(context.Background(), req)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if got.Source != "fallback" || got.Structure != "extended" {
+			t.Fatalf("%s: got %+v", name, got)
+		}
+	}
+}
+
+func TestDraft_InvalidStructureRejected(t *testing.T) {
+	req := ideaReq()
+	req.Structure = "long"
+	_, err := draftSvc(newFake("{}"), time.Second).Draft(context.Background(), req)
+	var inv *DraftInvalidError
+	if !errors.As(err, &inv) || inv.Details["structure"] == "" {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDraft_PromptAsksForStructureOnlyWhenNotGiven(t *testing.T) {
+	if !strings.Contains(draftSystemPrompt(false, ""), `"structure"`) {
+		t.Fatal("absent: the model must be asked for a structure")
+	}
+	if strings.Contains(draftSystemPrompt(false, model.StructureSimple), `"structure"`) {
+		t.Fatal("given: the model must not be asked for a structure")
+	}
+}
+
+func TestDraft_AbsentStructureStillPicksByAI(t *testing.T) {
+	f := newFake(`{"title":"T","genre":"rock","structure":"standard","instruments":["drums"],"density":"full","groove":"swing"}`)
+	got, _ := draftSvc(f, time.Second).Draft(context.Background(), ideaReq())
+	if got.Structure != "standard" {
+		t.Fatalf("got %+v", got)
 	}
 }

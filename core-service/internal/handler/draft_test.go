@@ -164,3 +164,19 @@ func TestDraftHandler_11thRequestIn1MinIs429(t *testing.T) {
 		t.Fatalf("%d %v", code, got)
 	}
 }
+
+func TestDraftHandler_StructureGivenIsReturned(t *testing.T) {
+	code, got, _ := draftPost(t, draftApp("u1", nil), `{"idea":"a","language":"tr","mood":"sad","structure":"one_verse"}`)
+	if code != 200 || got["structure"] != "one_verse" {
+		t.Fatalf("%d %v", code, got)
+	}
+}
+
+func TestDraftHandler_400InvalidStructure(t *testing.T) {
+	code, got, _ := draftPost(t, draftApp("u1", nil), `{"idea":"a","language":"tr","mood":"sad","structure":"long"}`)
+	e, _ := got["error"].(map[string]any)
+	d, _ := e["details"].(map[string]any)
+	if code != 400 || e["code"] != "VALIDATION_ERROR" || d["structure"] == nil {
+		t.Fatalf("%d %v", code, got)
+	}
+}

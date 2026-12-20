@@ -100,6 +100,9 @@ func validateDraftRequest(req *model.SongDraftRequest) error {
 	default:
 		d["language"] = "must be tr, en or fr"
 	}
+	if req.Structure != "" && !slices.Contains(model.ValidStructures, req.Structure) {
+		d["structure"] = "must be one_verse, simple, standard, extended or chorus_first"
+	}
 	if !slices.Contains(model.ValidMoods, req.Mood) {
 		d["mood"] = "must be sad, energetic, romantic or dreamy"
 	}
@@ -121,7 +124,7 @@ func (s *DraftService) Draft(ctx context.Context, req *model.SongDraftRequest) (
 	}
 
 	out := &model.SongDraft{Source: model.DraftSourceFallback}
-	applyDraftDefaults(out)
+	applyDraftDefaults(out, req.Structure)
 	out.Title = fallbackTitle(input, req.Language)
 
 	var ans *draftAnswer
@@ -131,9 +134,9 @@ func (s *DraftService) Draft(ctx context.Context, req *model.SongDraftRequest) (
 		var raw string
 		var err error
 		if oc, ok := c.(client.OptionChatClient); ok && s.hasOpts {
-			raw, err = oc.ChatCompletionWith(cctx, draftSystemPrompt(withSections), draftUserPrompt(req), 0.4, s.opts)
+			raw, err = oc.ChatCompletionWith(cctx, draftSystemPrompt(withSections, req.Structure), draftUserPrompt(req), 0.4, s.opts)
 		} else {
-			raw, err = c.ChatCompletion(cctx, draftSystemPrompt(withSections), draftUserPrompt(req), 0.4)
+			raw, err = c.ChatCompletion(cctx, draftSystemPrompt(withSections, req.Structure), draftUserPrompt(req), 0.4)
 		}
 		cancel()
 		switch {
@@ -157,10 +160,10 @@ func (s *DraftService) Draft(ctx context.Context, req *model.SongDraftRequest) (
 		if t := strings.TrimSpace(ans.Title); t != "" && len([]rune(t)) <= model.DraftTitleMaxRunes {
 			out.Title = t
 		}
-		if ok := applyDraftStyle(out, ans); ok {
+		if ok := applyDraftStyle(out, ans, req.Structure); ok {
 			out.Source = model.DraftSourceAI
 		} else {
-			applyDraftDefaults(out)
+			applyDraftDefaults(out, req.Structure)
 			reason = "out_of_list"
 		}
 	}
@@ -172,18 +175,27 @@ func (s *DraftService) Draft(ctx context.Context, req *model.SongDraftRequest) (
 	return out, nil
 }
 
-func applyDraftDefaults(d *model.SongDraft) {
+// applyDraftDefaults sets the fallback style; the user's structure, when
+// given, wins over the default.
+func applyDraftDefaults(d *model.SongDraft, structure model.Structure) {
 	d.Genre = model.GenrePop
 	d.Structure = model.StructureSimple
+	if structure != "" {
+		d.Structure = structure
+	}
 	d.Instruments = []model.Instrument{model.InstrumentDrums, model.InstrumentBass, model.InstrumentPiano, model.InstrumentGuitar}
 	d.Density = model.DensityMedium
 	d.Groove = model.GrooveStraight
 }
 
 // applyDraftStyle sets the five style fields from the answer; it changes
-// nothing and returns false unless every one is a listed value.
-func applyDraftStyle(d *model.SongDraft, a *draftAnswer) bool {
+// nothing and returns false unless every one is a listed value. A structure
+// the user picked is kept and the answer's own is ignored.
+func applyDraftStyle(d *model.SongDraft, a *draftAnswer, picked model.Structure) bool {
 	genre, structure := model.Genre(a.Genre), model.Structure(a.Structure)
+	if picked != "" {
+		structure = picked
+	}
 	density, groove := model.Density(a.Density), model.Groove(a.Groove)
 	if !slices.Contains(model.ValidGenres, genre) ||
 		!slices.Contains(model.ValidStructures, structure) ||
