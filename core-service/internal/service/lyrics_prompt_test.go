@@ -154,11 +154,14 @@ func TestPrompt_TurkishGuidance(t *testing.T) {
 }
 
 func TestPrompt_CraftRulesUnchanged(t *testing.T) {
-	// guards the live v1.10.3 poet-musician brief: these lines stay verbatim
+	// guards the poet-musician brief (v1.10.3, deepened 2026-12-20): these lines stay verbatim
 	for _, lang := range []model.Language{model.LanguageTR, model.LanguageEN, model.LanguageFR} {
 		p := buildSystemPrompt(lang)
 		for _, s := range []string{
-			"a poet who is also a musician. Every line has to sit on the beat and feel good in the mouth.",
+			"a poet who is also a musician. Every line has to sit on the beat and feel good in the mouth, and the song has to move people.",
+			"- One idea that surprises:",
+			"- A chorus that says the feeling out loud:",
+			"- Development: the story moves.",
 			"- Sound: repeat vowels and consonants inside lines, and end lines on syllables a singer can hold.",
 			"If a line could be in any song, replace it.",
 			languageGuidance[lang],

@@ -25,7 +25,7 @@ const (
 	// LyricsQueue is the asynq queue of lyrics jobs.
 	LyricsQueue = "lyrics"
 	// LyricsSectionTimeout is the budget of one section attempt.
-	LyricsSectionTimeout = 90 * time.Second
+	LyricsSectionTimeout = 150 * time.Second
 	// lyricsJobTimeoutCap caps the asynq timeout of a whole job.
 	lyricsJobTimeoutCap = 10 * time.Minute
 	// lyricsRetrySpan is how long after finishing a job can be retried.
