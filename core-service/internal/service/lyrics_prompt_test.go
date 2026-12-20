@@ -154,16 +154,18 @@ func TestPrompt_TurkishGuidance(t *testing.T) {
 }
 
 func TestPrompt_CraftRulesUnchanged(t *testing.T) {
-	// guards the poet-musician brief (v1.10.3, deepened 2026-12-20): these lines stay verbatim
+	// guards the lyricist brief (rewritten 2026-12-20 from the songwriter-qualities note): these lines stay verbatim
 	for _, lang := range []model.Language{model.LanguageTR, model.LanguageEN, model.LanguageFR} {
 		p := buildSystemPrompt(lang)
 		for _, s := range []string{
-			"a poet who is also a musician. Every line has to sit on the beat and feel good in the mouth, and the song has to move people.",
-			"- One idea that surprises:",
-			"- A chorus that says the feeling out loud:",
-			"- Development: the story moves.",
-			"- Sound: repeat vowels and consonants inside lines, and end lines on syllables a singer can hold.",
-			"If a line could be in any song, replace it.",
+			"A lyric is heard once, at the speed of the music; the listener cannot go back and reread a line.",
+			"Say less.",
+			"Know the one idea.",
+			"Tell a story.",
+			"Show a scene.",
+			"Keep the detail personal and the feeling shared.",
+			"Write for the mouth.",
+			"Rhyme with purpose.",
 			languageGuidance[lang],
 		} {
 			if !strings.Contains(p, s) {

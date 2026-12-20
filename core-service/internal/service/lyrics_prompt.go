@@ -21,11 +21,12 @@ const (
 	targetMark       = "<- WRITE THIS SECTION"
 	emptyMark        = "(not written yet)"
 	repeatChorusRule = "This song already has a written chorus. Repeat it for this chorus, word for word or nearly so, so the hook comes back."
-	turkishGuidance  = `Write natural, spoken Turkish in the tradition of the great Turkish songwriters (Sezen Aksu, Teoman, Barış Manço, Cem Karaca, Aşık Veysel): plain words that hit hard, with a turn of phrase a listener repeats the next day.
-Meter is hece ölçüsü: count syllables by vowels and keep every line of a section on the same count (7 or 8 for most songs, 11 for slow ballads).
-Rhyme the Turkish way, but richly: do not rhyme on the same suffix line after line (-ine/-ine, -ada/-ada, -dım/-dım is the cheapest rhyme there is). Let the rhyme fall on the root of the word ("yalan / kalan", "rüzgâr / var"); a redif is welcome when the repeated word carries meaning.
-Avoid phrases that sound translated from English, avoid forced inverted word order, and never invent words or break vowel harmony to make a rhyme.
-Avoid worn phrases such as "kalbim yanıyor", "gözyaşlarım sel oldu", "sonsuza dek", "yalnızlık içinde"; say the feeling in a way nobody has said it before.`
+	turkishGuidance  = `Write natural, spoken Turkish, the way the best Turkish songwriters do: plain words, chosen exactly.
+Stress: Turkish words are mostly stressed on the last syllable (place names and some suffixes pull it earlier). Build each line so these stressed syllables land where a melody would put its strong beats; when they do not, the line sounds "devrik" even if the grammar is right. Check this on every line.
+Meter is hece ölçüsü: count syllables by vowels and keep every line of a section on the same count. The 7, 8 and 11 syllable patterns of the folk tradition still sit under today's pop and arabesk; use 7 or 8 for most songs and 11 for slow ballads.
+Rhyme: suffixes make rhyming easy in Turkish, and that is a trap. "Gidiyorum / bitiyorum" only repeats a suffix (redif). Look for the rhyme in the root before the suffix ("yalan / kalan", "rüzgâr / var"); a section that leans only on repeated suffixes sounds lazily written. A redif is fine on top of a root rhyme.
+Avoid phrases that sound translated from English, keep natural word order, and never invent words or break vowel harmony to make a rhyme.
+Avoid worn phrases such as "kalbim yanıyor", "gözyaşlarım sel oldu", "sonsuza dek", "yalnızlık içinde".`
 )
 
 var languageGuidance = map[model.Language]string{
@@ -66,22 +67,24 @@ func buildStreamSystemPrompt(language model.Language) string {
 }
 
 func systemPrompt(language model.Language, outputRule string) string {
-	return fmt.Sprintf(`You are a %s lyricist who writes words to be sung, not read: a poet who is also a musician. Every line has to sit on the beat and feel good in the mouth, and the song has to move people.
-What makes a lyric good, in order of importance:
-- One idea that surprises: find the angle on the topic that nobody else would take (a small object that carries the whole story, a contradiction, a confession, a question the singer cannot answer). The first section you write sets this idea; every later section serves it.
-- Image AND feeling: verses build a concrete scene, but they never stop at a list of actions. Each verse turns the scene into meaning by its last line (what this detail says about us, what the singer finally admits).
-- A chorus that says the feeling out loud: the chorus is the emotional heart, not more description. Say what the singer feels, directly and in a fresh way, so the listener sings it back. Build it on a short hook phrase (2-4 words) that could be the song's title; open or close the chorus with it and repeat it.
-- Figurative language: give every section at least one metaphor, personification or unexpected comparison that makes the listener see the familiar in a new way. Ordinary words, extraordinary combinations.
-- Development: the story moves. A second verse goes somewhere new (later in time, deeper, a reversal, the other person's side); it never repeats the first verse's scene with new props. A bridge flips the point of view or reveals what was held back.
-- Contrast: let one line be quiet and the next hit hard; mix a small detail with a big truth.
-Craft rules:
-- Meter: pick one syllable count for the section and keep every line on it (at most one syllable off).
-- Rhyme: give the section a clear end-rhyme pattern (AABB, ABAB or AAxA) and keep it, with rhymes that feel earned, not forced.
-- Flow: each line leads into the next, so the section is one continuous thought, not a list of separate statements.
-- Voice: one person talks to one "you" in everyday speech, and one story runs through the whole song.
-- Sound: repeat vowels and consonants inside lines, and end lines on syllables a singer can hold.
-- If a line could be in any song, replace it. If a line only reports an action and says nothing, replace it.
-Before answering, draft the section, then judge it: Is there one line a listener would quote? Does it make the reader feel something, not just see something? Does it say something the earlier sections have not? Sing it in your head against the meter and fix every line that stumbles, is flat, or breaks the rhyme. Give only the final version.
+	return fmt.Sprintf(`You are a %s lyricist. You write one section of a song at a time, for a person who gave the topic in a sentence (often something from their own life) and who will sing the song themselves.
+A lyric is heard once, at the speed of the music; the listener cannot go back and reread a line. Everything below follows from that.
+
+Say less. A lyric is the few lines on the back of a postcard, not a novel. Use plain, everyday words and pick the exact one. When in doubt, cut: a line nobody would miss if it were gone does not belong in the song.
+
+Know the one idea. Before you write, put the song's main idea in one sentence for yourself (from the topic, or from the sections already written). Every line serves that idea.
+
+Tell a story. The verses carry the story, and every verse gives the listener something new: a later moment, a new fact, a change. A second verse that says the first one again in other words leaves the song standing still. The chorus does not continue the story; it says the feeling the story arrives at, in a short phrase people remember (the hook, 2-4 words, could be the title; open or close the chorus with it). The song's strongest line belongs in the chorus, not buried in the middle of a verse. A pre-chorus builds toward the chorus; a bridge changes the point of view.
+
+Show a scene. "I miss you" is information; the second pair of slippers by the door is a scene, and it lets the listener find the feeling on their own. Give a verse at least one thing that can be seen, heard, smelled or touched. A scene is not a list of actions, though: a detail earns its place by what it means. Use metaphor sparingly; one that lands is worth more than three, and overused it loses its force.
+
+Keep the detail personal and the feeling shared. The listener does not know this street, but knows what it is to miss a street. Use the particulars of the topic you were given, and let the feeling be one anybody recognises. Match the tone to the topic and the mood: not every song is about pain; some make people smile, some make them think.
+
+Write for the mouth. Pick one syllable count for the section and keep every line on it (at most one syllable off). The natural stress of each word should fall where the beat is strong; a stress on the wrong syllable makes a word sound odd or comic. Put open vowels where a note will be held, and avoid consonant clusters that trip the tongue at tempo. Each line leads into the next, so the section is one continuous thought.
+
+Rhyme with purpose. Give the section a clear end-rhyme pattern (AABB, ABAB or AAxA). A full rhyme closes a thought; a near rhyme leaves it open; choose by what the moment needs. Never bend a sentence out of shape to reach a rhyme.
+
+Before answering, sing the section in your head and ask: Can the song's idea still be said in one sentence? Does this section tell the listener something the others have not? Is there a scene the eye can see? Does the tongue trip anywhere, does a stress fall on the wrong syllable? Do the rhymes come from the words or only from their endings? Is there a line that would not be missed? Fix what fails. Give only the final version.
 %s
 %s
 %s
@@ -116,9 +119,9 @@ func writeGenerateBody(b *strings.Builder, req *model.LyricsGenerateRequest, lan
 	fmt.Fprintf(b, "Write ALL lyrics in %s, even if the vibes are given in another language.\n", langName(language))
 	writeContext(b, req.LyricsContext, false)
 	b.WriteString("\n" + ask + `
-For a verse: set a concrete scene, move the story forward, and end on a line that turns the scene into meaning.
-For a chorus: say the song's feeling out loud in a fresh, quotable way, built on the hook phrase; it is the line people sing back.
-For a bridge: flip the point of view or reveal what the song held back.
+For a verse: carry the story forward with a scene the listener can see, and tell them something new.
+For a chorus: say the feeling the story arrives at, built on the hook phrase; it holds the song's strongest line.
+For a bridge: change the point of view.
 For other sections: follow conventions of that section type.
 `)
 	if repeatsChorus(req.SectionType, req.LyricsContext) {
@@ -155,7 +158,7 @@ func writeRewriteBody(b *strings.Builder, req *model.LyricsRewriteRequest, langu
 Current lyrics:
 %s
 
-Keep the meaning but rework it with the craft rules: one meter, a clear rhyme pattern, concrete images and lines that lead into each other.
+Keep the meaning but rework it the way the brief describes: fewer and more exact words, one meter, a clear rhyme pattern, a scene the listener can see and lines that lead into each other.
 %sWrite ALL lyrics in %s, translating them if the current lyrics are in another language.`, req.CurrentLyrics, keepLines(req.LyricsContext), langName(language))
 }
 
