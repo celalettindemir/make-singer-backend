@@ -51,6 +51,9 @@ type SongDraftRequest struct {
 	Lyrics   string   `json:"lyrics,omitempty"`
 	Language Language `json:"language"`
 	Mood     Mood     `json:"mood"`
+	// Structure is the length the user picked. Optional: absent, the AI
+	// picks it (old clients).
+	Structure Structure `json:"structure,omitempty"`
 }
 
 // DraftSection is one lyric section of a draft.

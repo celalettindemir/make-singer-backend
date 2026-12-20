@@ -24,7 +24,7 @@ func NewDraftHandler(svc *service.DraftService, v *validator.Validate) *DraftHan
 
 // Create handles POST /api/songs/draft
 // @Summary      Draft a quick song
-// @Description  Picks title, genre, length, instruments, density and groove from an idea, or splits pasted lyrics into sections. Free. Never fails for an AI reason: source is "fallback" then.
+// @Description  Picks title, genre, instruments, density and groove from an idea, or splits pasted lyrics into sections. The length is the optional request field structure (the user picks it; absent, the AI picks). Free. Never fails for an AI reason: source is "fallback" then.
 // @Tags         Songs
 // @Accept       json
 // @Produce      json
