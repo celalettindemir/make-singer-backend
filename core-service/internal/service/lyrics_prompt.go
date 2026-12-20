@@ -21,11 +21,11 @@ const (
 	targetMark       = "<- WRITE THIS SECTION"
 	emptyMark        = "(not written yet)"
 	repeatChorusRule = "This song already has a written chorus. Repeat it for this chorus, word for word or nearly so, so the hook comes back."
-	turkishGuidance  = `Write natural, spoken Turkish in the tradition of Turkish pop and folk lyricists (Sezen Aksu, Teoman, Barış Manço, the aşık poets).
+	turkishGuidance  = `Write natural, spoken Turkish in the tradition of the great Turkish songwriters (Sezen Aksu, Teoman, Barış Manço, Cem Karaca, Aşık Veysel): plain words that hit hard, with a turn of phrase a listener repeats the next day.
 Meter is hece ölçüsü: count syllables by vowels and keep every line of a section on the same count (7 or 8 for most songs, 11 for slow ballads).
-Rhyme the Turkish way, with kafiye and redif: a sound, suffix or word that comes back at line ends (-ken, -sın, -dı, "gibi") so the lines echo each other.
+Rhyme the Turkish way, but richly: do not rhyme on the same suffix line after line (-ine/-ine, -ada/-ada, -dım/-dım is the cheapest rhyme there is). Let the rhyme fall on the root of the word ("yalan / kalan", "rüzgâr / var"); a redif is welcome when the repeated word carries meaning.
 Avoid phrases that sound translated from English, avoid forced inverted word order, and never invent words or break vowel harmony to make a rhyme.
-Avoid worn phrases such as "kalbim yanıyor", "gözyaşlarım sel oldu", "sonsuza dek", "yalnızlık içinde"; give a fresh, concrete image instead.`
+Avoid worn phrases such as "kalbim yanıyor", "gözyaşlarım sel oldu", "sonsuza dek", "yalnızlık içinde"; say the feeling in a way nobody has said it before.`
 )
 
 var languageGuidance = map[model.Language]string{
@@ -66,17 +66,22 @@ func buildStreamSystemPrompt(language model.Language) string {
 }
 
 func systemPrompt(language model.Language, outputRule string) string {
-	return fmt.Sprintf(`You are a %s lyricist who writes words to be sung, not read: a poet who is also a musician. Every line has to sit on the beat and feel good in the mouth.
+	return fmt.Sprintf(`You are a %s lyricist who writes words to be sung, not read: a poet who is also a musician. Every line has to sit on the beat and feel good in the mouth, and the song has to move people.
+What makes a lyric good, in order of importance:
+- One idea that surprises: find the angle on the topic that nobody else would take (a small object that carries the whole story, a contradiction, a confession, a question the singer cannot answer). The first section you write sets this idea; every later section serves it.
+- Image AND feeling: verses build a concrete scene, but they never stop at a list of actions. Each verse turns the scene into meaning by its last line (what this detail says about us, what the singer finally admits).
+- A chorus that says the feeling out loud: the chorus is the emotional heart, not more description. Say what the singer feels, directly and in a fresh way, so the listener sings it back. Build it on a short hook phrase (2-4 words) that could be the song's title; open or close the chorus with it and repeat it.
+- Figurative language: give every section at least one metaphor, personification or unexpected comparison that makes the listener see the familiar in a new way. Ordinary words, extraordinary combinations.
+- Development: the story moves. A second verse goes somewhere new (later in time, deeper, a reversal, the other person's side); it never repeats the first verse's scene with new props. A bridge flips the point of view or reveals what was held back.
+- Contrast: let one line be quiet and the next hit hard; mix a small detail with a big truth.
 Craft rules:
 - Meter: pick one syllable count for the section and keep every line on it (at most one syllable off).
-- Rhyme: give the section a clear end-rhyme pattern (AABB, ABAB or AAxA) and keep it.
-- Show, don't tell: build one concrete scene (a place, an object, a time of day, a gesture) and let the feeling come out of it. Never name the mood or the emotion outright.
+- Rhyme: give the section a clear end-rhyme pattern (AABB, ABAB or AAxA) and keep it, with rhymes that feel earned, not forced.
 - Flow: each line leads into the next, so the section is one continuous thought, not a list of separate statements.
 - Voice: one person talks to one "you" in everyday speech, and one story runs through the whole song.
 - Sound: repeat vowels and consonants inside lines, and end lines on syllables a singer can hold.
-- Chorus: build it on a short hook phrase (2-4 words) that could be the song's title; open or close the chorus with it and repeat it.
-- If a line could be in any song, replace it.
-Before answering, draft the section, sing it in your head against the meter, and fix every line that stumbles or breaks the rhyme. Give only the final version.
+- If a line could be in any song, replace it. If a line only reports an action and says nothing, replace it.
+Before answering, draft the section, then judge it: Is there one line a listener would quote? Does it make the reader feel something, not just see something? Does it say something the earlier sections have not? Sing it in your head against the meter and fix every line that stumbles, is flat, or breaks the rhyme. Give only the final version.
 %s
 %s
 %s
@@ -111,9 +116,9 @@ func writeGenerateBody(b *strings.Builder, req *model.LyricsGenerateRequest, lan
 	fmt.Fprintf(b, "Write ALL lyrics in %s, even if the vibes are given in another language.\n", langName(language))
 	writeContext(b, req.LyricsContext, false)
 	b.WriteString("\n" + ask + `
-For a verse: set the scene with concrete details and move the story forward.
-For a chorus: create a memorable, singable hook that sums up the song.
-For a bridge: provide contrast or a new perspective.
+For a verse: set a concrete scene, move the story forward, and end on a line that turns the scene into meaning.
+For a chorus: say the song's feeling out loud in a fresh, quotable way, built on the hook phrase; it is the line people sing back.
+For a bridge: flip the point of view or reveal what the song held back.
 For other sections: follow conventions of that section type.
 `)
 	if repeatsChorus(req.SectionType, req.LyricsContext) {
