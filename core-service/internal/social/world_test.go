@@ -156,3 +156,54 @@ func TestPostgresStore_World(t *testing.T) {
 		t.Errorf("edited world = %q", rec.WorldID)
 	}
 }
+
+// The whole way over the real database: a song is published, another user opens it, sings over it and publishes the cover.
+func TestPublicationWorld_FromSongToCover(t *testing.T) {
+	_, store, singer, _, owner := setupFeed(t)
+	ctx := context.Background()
+	s := NewService(store, &fakeQueue{}, nil, testR2())
+	request := func(user, genre, world string) PublicationRequest {
+		req := validRequest()
+		req.MasterURL = "masters/" + user + "/p1/m1.wav"
+		req.Stems[0].URL = "stems/" + user + "/p1/drums.mp3"
+		req.Genre, req.WorldID = genre, &world
+		return req
+	}
+	publish := func(user string, req PublicationRequest) PublicationSummary {
+		t.Helper()
+		created, err := s.CreatePublication(ctx, user, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stems := []StemRecord{{ID: "drums", Instrument: "drums", Duration: 184, Key: "publications/" + created.ID + "/drums.mp3"}}
+		if err := store.Publish(ctx, created.ID, PreparationResult{MasterKey: "publications/" + created.ID + "/m.mp3", Stems: stems}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Publication(ctx, singer, created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		theirs, err := s.Publication(ctx, owner, created.ID)
+		if err != nil || theirs.WorldID != got.WorldID {
+			t.Fatalf("both users must see one picture: %q, %+v, %v", got.WorldID, theirs, err)
+		}
+		return got.PublicationSummary
+	}
+
+	original := publish(owner, request(owner, "folk", "folk-sad-1"))
+	if original.WorldID != "folk-sad-1" {
+		t.Fatalf("original = %+v", original)
+	}
+	start, err := s.StartCover(ctx, singer, original.ID)
+	if err != nil || start.Source.WorldID != "folk-sad-1" || start.Source.Genre != "folk" {
+		t.Fatalf("start = %+v, %v", start, err)
+	}
+	req := request(singer, "folk", "folk-sad-2")
+	req.Stems = nil
+	req.BackingEnabled = false
+	req.SourcePublicationID = &original.ID
+	cover := publish(singer, req)
+	if cover.WorldID != "folk-sad-2" || cover.Source == nil || cover.Source.WorldID != "folk-sad-1" || cover.Source.Genre != "folk" {
+		t.Fatalf("cover = %+v, source = %+v", cover, cover.Source)
+	}
+}

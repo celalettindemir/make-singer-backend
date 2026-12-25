@@ -173,7 +173,7 @@ func TestBootstrap_SocialRename(t *testing.T) {
 		versionRows = append(versionRows, v)
 	}
 	rows.Close()
-	if want := []string{"001_social.sql", "002_preparation_started.sql", "003_moderation.sql"}; !equalStrings(versionRows, want) {
+	if want := []string{"001_social.sql", "002_preparation_started.sql", "003_moderation.sql", "004_world.sql"}; !equalStrings(versionRows, want) {
 		t.Errorf("social.schema_migrations = %v, want %v", versionRows, want)
 	}
 	if relationExists(t, pool, "sosyal.yayin") {
