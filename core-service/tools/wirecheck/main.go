@@ -50,6 +50,7 @@ var assets = map[string]string{
 	"social-migration-001":       "internal/social/migrations/001_social.sql",
 	"social-migration-002":       "internal/social/migrations/002_preparation_started.sql",
 	"social-migration-003":       "internal/social/migrations/003_moderation.sql",
+	"social-migration-004":       "internal/social/migrations/004_world.sql",
 	"filter-list-en":             "internal/contentfilter/lists/en.txt",
 	"filter-list-fr":             "internal/contentfilter/lists/fr.txt",
 	"filter-list-tr":             "internal/contentfilter/lists/tr.txt",
