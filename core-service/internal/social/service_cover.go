@@ -131,7 +131,7 @@ func (s *Service) StartCover(ctx context.Context, userID, pubID string) (*CoverS
 		stems = append(stems, CoverStem{ID: stem.ID, Instrument: stem.Instrument, FileURL: url, Duration: stem.Duration})
 	}
 	return &CoverStart{
-		Source: SourceSummary{PublicationID: rec.ID, Title: rec.Title, OwnerUsername: rec.Owner.Username},
+		Source: SourceSummary{PublicationID: rec.ID, Title: rec.Title, OwnerUsername: rec.Owner.Username, Genre: rec.Genre, WorldID: rec.WorldID},
 		Genre:  rec.Genre, BPM: rec.BPM, MusicalKey: rec.MusicalKey, DurationSec: rec.DurationSec,
 		Structure: rec.Structure, Lyrics: rec.Lyrics, Stems: stems,
 	}, nil

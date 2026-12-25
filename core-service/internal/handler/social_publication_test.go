@@ -151,3 +151,12 @@ func TestSocialHandler_FilesMasterURL(t *testing.T) {
 		t.Fatalf("status=%d body=%v", status, body)
 	}
 }
+
+// The world the app chose reaches the service as it is.
+func TestSocialHandler_CreatePublicationWorld(t *testing.T) {
+	s := &fakeSocialService{pubResponse: &social.PublicationResponse{ID: "p1", Slug: "Ab3dEf9h", Status: social.StatusPreparing}}
+	status, _ := doSocialRequest(t, newSocialApp(s, socialTestUser), http.MethodPost, "/api/social/publications", `{"title":"Gece","worldId":"folk-sad-1"}`)
+	if status != 202 || s.lastRequest.WorldID == nil || *s.lastRequest.WorldID != "folk-sad-1" {
+		t.Fatalf("status %d, request = %+v", status, s.lastRequest)
+	}
+}

@@ -27,12 +27,16 @@ type Lyrics struct {
 }
 
 // SourceSummary is a cover's original. If the original was deleted, Deleted
-// is true and the other fields hold the last known values.
+// is true and the other fields hold the last known values. Genre and WorldID
+// say which picture the original has; they are absent when the original is
+// hidden from the viewer or has no world.
 type SourceSummary struct {
 	PublicationID string `json:"publicationId"`
 	Title         string `json:"title"`
 	OwnerUsername string `json:"ownerUsername"`
 	Deleted       bool   `json:"deleted"`
+	Genre         string `json:"genre,omitempty"`
+	WorldID       string `json:"worldId,omitempty"`
 }
 
 // PublicationSummary is contract §4.1. Source is VISIBLE as null on a
@@ -56,6 +60,8 @@ type PublicationSummary struct {
 	CreatedAt      time.Time      `json:"createdAt"`
 	// Removed is set only in the owner's own list when moderation removed it.
 	Removed bool `json:"removed,omitempty"`
+	// WorldID is the felt world the publication shows, as the app sent it.
+	WorldID string `json:"worldId,omitempty"`
 }
 
 // PublicationDetail is contract §4.1. Visibility is always sent.
@@ -95,6 +101,7 @@ type PublicationRequest struct {
 	MusicalKey          MusicalKey      `json:"key"`
 	DurationSec         int             `json:"durationSec"`
 	SourcePublicationID *string         `json:"sourcePublicationId"`
+	WorldID             *string         `json:"worldId"`
 }
 
 // PublicationResponse is the POST /publications 202 body.
@@ -166,6 +173,7 @@ type PublicationInsert struct {
 	SourcePublicationID string // "" means original
 	SourceTitle         string
 	SourceOwnerUsername string
+	WorldID             string // "" means none
 }
 
 // PublicationRecord is the detail read from the store plus the internal

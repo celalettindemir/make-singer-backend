@@ -12,6 +12,11 @@ import (
 // is the segment pattern without the extension.
 var stemIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
+// worldIDPattern is the shape of a felt world id. The server does not know the
+// list, so a new world needs no server change. \z: "$" would let a final
+// newline through.
+var worldIDPattern = regexp.MustCompile(`\A[a-z0-9-]{1,40}\z`)
+
 const (
 	maxTitleLen       = 80
 	maxDescriptionLen = 300
@@ -120,6 +125,12 @@ func normalizePublicationRequest(req *PublicationRequest) error {
 		}
 	}
 
+	if req.WorldID != nil && *req.WorldID == "" {
+		req.WorldID = nil
+	}
+	if req.WorldID != nil && !worldIDPattern.MatchString(*req.WorldID) {
+		return invalid(i18n.KeyWorldInvalid)
+	}
 	if req.SourcePublicationID != nil && *req.SourcePublicationID == "" {
 		req.SourcePublicationID = nil
 	}

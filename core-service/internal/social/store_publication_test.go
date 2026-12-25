@@ -171,7 +171,7 @@ func TestPostgresStore_CountersAndSource(t *testing.T) {
 	if err != nil || c.Source == nil {
 		t.Fatalf("cover = %+v, %v", c, err)
 	}
-	if *c.Source != (SourceSummary{PublicationID: original, Title: "Orijinal", OwnerUsername: "owner", Deleted: false}) {
+	if *c.Source != (SourceSummary{PublicationID: original, Title: "Orijinal", OwnerUsername: "owner", Deleted: false, Genre: "pop"}) {
 		t.Fatalf("live source = %+v", *c.Source)
 	}
 	if c.SourcePublicationID != original {

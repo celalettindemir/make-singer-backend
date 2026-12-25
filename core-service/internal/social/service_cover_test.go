@@ -50,7 +50,7 @@ func TestService_StartCover(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartCover: %v", err)
 	}
-	if b.Source != (SourceSummary{PublicationID: pubX, Title: "Orijinal", OwnerUsername: "owner"}) {
+	if b.Source != (SourceSummary{PublicationID: pubX, Title: "Orijinal", OwnerUsername: "owner", Genre: "pop"}) {
 		t.Fatalf("source = %+v", b.Source)
 	}
 	if b.Genre != "pop" || b.BPM != 120 || b.MusicalKey.Mode != "minor" || b.DurationSec != 180 || len(b.Structure) != 1 || len(b.Lyrics.Sections) != 1 {

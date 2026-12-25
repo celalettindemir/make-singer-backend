@@ -126,6 +126,9 @@ func (s *Service) CreatePublication(ctx context.Context, userID string, req Publ
 		CommentsEnabled: req.CommentsEnabled, Lyrics: req.Lyrics, Structure: req.Structure,
 		Preparation: Preparation{Stems: []PreparationStem{}},
 	}
+	if req.WorldID != nil {
+		insert.WorldID = *req.WorldID
+	}
 	if req.SourcePublicationID != nil {
 		source, err := s.resolveSource(ctx, *req.SourcePublicationID, id)
 		if err != nil {

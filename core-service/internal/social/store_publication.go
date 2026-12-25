@@ -61,8 +61,8 @@ type StaleSweeper interface {
 // is a LEFT JOIN: if the original was deleted permanently, the cover's last
 // known values are used. If a block exists between the viewer and the
 // source's owner, the source is moderation-removed, or its owner is suspended
-// (viewer not the owner), the source reads as deleted with no owner name and
-// no title.
+// (viewer not the owner), the source reads as deleted with no owner name, no
+// title, no genre and no world.
 var sourceMasked = `(` + blockExists("k.owner_id", "$1") + ` OR k.removed_at IS NOT NULL OR (k.owner_id <> $1 AND ` + suspendedExists("k.owner_id") + `))`
 
 var summarySelect = `
@@ -78,7 +78,10 @@ var summarySelect = `
 	(SELECT count(*) FROM social.publications cv
 	  WHERE cv.source_publication_id = y.id AND cv.status = 'published' AND cv.deleted_at IS NULL),
 	EXISTS (SELECT 1 FROM social.likes b WHERE b.publication_id = y.id AND b.user_id = $1),
-	y.removed_at IS NOT NULL`
+	y.removed_at IS NOT NULL,
+	COALESCE(y.world_id, ''),
+	CASE WHEN ` + sourceMasked + ` THEN '' ELSE COALESCE(k.genre, '') END,
+	CASE WHEN ` + sourceMasked + ` THEN '' ELSE COALESCE(k.world_id, '') END`
 
 const summaryFrom = `
 	FROM social.publications y
@@ -94,6 +97,8 @@ type summaryScanner struct {
 	sourceTitle     string
 	sourceUsername  string
 	sourceDeleted   bool
+	sourceGenre     string
+	sourceWorldID   string
 	waveform        []float64
 	createdAt       time.Time
 	likes, comments int
@@ -108,6 +113,7 @@ func (sc *summaryScanner) targets() []any {
 		&sc.base.Genre, &sc.base.BPM, &sc.tonic, &sc.mode, &sc.base.DurationSec, &sc.waveform, &sc.base.BackingEnabled,
 		&sc.sourceID, &sc.sourceTitle, &sc.sourceUsername, &sc.sourceDeleted,
 		&sc.createdAt, &sc.likes, &sc.comments, &sc.covers, &sc.likedByMe, &sc.base.Removed,
+		&sc.base.WorldID, &sc.sourceGenre, &sc.sourceWorldID,
 	}
 }
 
@@ -125,6 +131,7 @@ func (sc *summaryScanner) summary() PublicationSummary {
 		out.Source = &SourceSummary{
 			PublicationID: *sc.sourceID, Title: sc.sourceTitle,
 			OwnerUsername: sc.sourceUsername, Deleted: sc.sourceDeleted,
+			Genre: sc.sourceGenre, WorldID: sc.sourceWorldID,
 		}
 	}
 	return out
@@ -207,12 +214,12 @@ func (s *PostgresStore) InsertPublication(ctx context.Context, input Publication
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO social.publications (id, slug, owner_id, title, description, genre, bpm, key_tonic, key_mode,
 			duration_sec, visibility, backing_enabled, comments_enabled, lyrics, structure, preparation,
-			source_publication_id, source_title, source_owner_username, status)
+			source_publication_id, source_title, source_owner_username, world_id, status)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-			$17, NULLIF($18, ''), NULLIF($19, ''), 'preparing')`,
+			$17, NULLIF($18, ''), NULLIF($19, ''), NULLIF($20, ''), 'preparing')`,
 		input.ID, input.Slug, input.OwnerID, input.Title, input.Description, input.Genre, input.BPM, input.MusicalKey.Tonic, input.MusicalKey.Mode,
 		input.DurationSec, input.Visibility, input.BackingEnabled, input.CommentsEnabled, input.Lyrics, input.Structure, input.Preparation,
-		source, input.SourceTitle, input.SourceOwnerUsername)
+		source, input.SourceTitle, input.SourceOwnerUsername, input.WorldID)
 	if constraint, ok := uniqueViolation(err); ok && constraint == "publications_slug_key" {
 		return errSlugConflict
 	}

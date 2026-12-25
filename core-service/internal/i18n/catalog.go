@@ -121,6 +121,7 @@ var (
 	KeyScaleModeInvalid          = Key{"scale_mode_invalid"}
 	KeyTonicEmpty                = Key{"tonic_empty"}
 	KeyGenreLength               = Key{"genre_length"}
+	KeyWorldInvalid              = Key{"world_invalid"}
 	KeyDurationPositive          = Key{"duration_positive"}
 	KeyBPMRange                  = Key{"bpm_range"}
 	KeyMasterURLRequired         = Key{"master_url_required"}
@@ -260,6 +261,7 @@ var catalog = map[Key]texts{
 	KeyScaleModeInvalid:          {"musicalKey.mode major ya da minor olmalı.", "musicalKey.mode must be major or minor."},
 	KeyTonicEmpty:                {"musicalKey.tonic boş olamaz.", "musicalKey.tonic cannot be empty."},
 	KeyGenreLength:               {"Tür 1-40 karakter olmalı.", "Genre must be 1-40 characters."},
+	KeyWorldInvalid:              {"worldId en çok 40 küçük harf, rakam ya da tire olabilir.", "worldId can be at most 40 lowercase letters, digits or hyphens."},
 	KeyDurationPositive:          {"durationSec sıfırdan büyük olmalı.", "durationSec must be greater than zero."},
 	KeyBPMRange:                  {"BPM 20-300 aralığında olmalı.", "BPM must be between 20 and 300."},
 	KeyMasterURLRequired:         {"masterUrl zorunludur.", "masterUrl is required."},
